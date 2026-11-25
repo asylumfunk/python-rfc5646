@@ -2,6 +2,8 @@
 Test locale reference models and BCP 47 tag composition.
 """
 
+from unittest.mock import patch
+
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db import transaction
@@ -60,6 +62,9 @@ class LocaleModelTests(TestCase):
         self.assertEqual(
             str(Language(primary_language=spanish, region=region)), 'es-419'
         )
+        parsed = Language.from_string('ES-419')
+        self.assertEqual(parsed.primary_language, spanish)
+        self.assertEqual(parsed.region, region)
 
     def test_extlang_requires_its_registered_prefix(self) -> None:
         """
@@ -75,6 +80,9 @@ class LocaleModelTests(TestCase):
         tag = Language(primary_language=chinese, extlang=extlang)
         tag.full_clean()
         self.assertEqual(tag.tag, 'zh-yue')
+        self.assertEqual(Language.from_string('ZH-YUE').extlang, extlang)
+        with self.assertRaises(ValidationError):
+            Language.from_string('en-yue')
         tag.primary_language = english
         with self.assertRaisesMessage(ValidationError, 'requires a different prefix'):
             tag.full_clean()
@@ -113,3 +121,79 @@ class LocaleModelTests(TestCase):
             LanguageExtension.objects.create(
                 language=language, singleton='u', value='nu-latn'
             )
+
+    def test_from_string_round_trips_a_complete_tag(self) -> None:
+        """
+        Retain all components before and after saving a parsed tag.
+        """
+        PrimaryLanguageSubtag.objects.create(name='Slovenian', code='sl')
+        ScriptSubtag.objects.create(name='Latin', code='Latn')
+        RegionSubtag.objects.create(name='Slovenia', code='SI')
+        VariantSubtag.objects.create(name='Resian', code='rozaj')
+        VariantSubtag.objects.create(name='San Giorgio dialect', code='biske')
+        expected = 'sl-Latn-SI-rozaj-biske-t-en-u-ca-gregory-x-catalog-1'
+
+        language = Language.from_string(
+            'SL-latn-si-ROZAJ-biske-u-CA-GREGORY-t-EN-X-catalog-1'
+        )
+
+        self.assertIsNone(language.pk)
+        self.assertFalse(Language.objects.exists())
+        self.assertEqual(language.tag, expected)
+        language.save()
+        language.refresh_from_db()
+        language.save()
+
+        self.assertEqual(language.tag, expected)
+        self.assertEqual(language.variants.count(), 2)
+        self.assertEqual(language.extensions.count(), 2)
+
+    def test_from_string_rejects_invalid_tags(self) -> None:
+        """
+        Reject malformed syntax, unknown registry entries, and repeated parts.
+        """
+        PrimaryLanguageSubtag.objects.create(name='English', code='en')
+        RegionSubtag.objects.create(name='United States', code='US')
+        VariantSubtag.objects.create(name='Boontling', code='boont')
+        for tag in (
+            '',
+            'en_US',
+            ' en-US',
+            'en--US',
+            'zz-US',
+            'en-Qaaa',
+            'en-QQ',
+            'en-US-CA',
+            'en-abcde',
+            'en-boont-BOONT',
+            'en-a-aaa',
+            'en-u',
+            'en-u-ca-gregory-U-nu-latn',
+            'en-x',
+        ):
+            with self.subTest(tag=tag), self.assertRaises(ValidationError):
+                Language.from_string(tag)
+
+        self.assertFalse(Language.objects.exists())
+
+    def test_failed_save_rolls_back_parsed_components(self) -> None:
+        """
+        Preserve the unsaved tag for retry when a component insert fails.
+        """
+        PrimaryLanguageSubtag.objects.create(name='English', code='en')
+        VariantSubtag.objects.create(name='Boontling', code='boont')
+        language = Language.from_string('en-boont-u-ca-gregory')
+        with (
+            patch.object(
+                LanguageExtension.objects, 'using', side_effect=IntegrityError
+            ),
+            self.assertRaises(IntegrityError),
+        ):
+            language.save()
+
+        self.assertIsNone(language.pk)
+        self.assertFalse(Language.objects.exists())
+        self.assertFalse(LanguageVariant.objects.exists())
+        self.assertEqual(language.tag, 'en-boont-u-ca-gregory')
+        language.save()
+        self.assertEqual(language.tag, 'en-boont-u-ca-gregory')

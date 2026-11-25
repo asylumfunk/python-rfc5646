@@ -106,6 +106,11 @@ IANA whole tags, and preserves unrelated rows. If any input fails, the
 database changes roll back. The schema covers tags with a primary language,
 with legacy whole tags and private-use-only tags outside its scope.
 
+Use `Language.from_string('sr-Latn-RS')` to build an unsaved language tag
+from the imported subtags. It raises Django's `ValidationError` for invalid
+syntax, unknown registered subtags, or tags outside the model's scope.
+Call `save()` to store the tag and its variants and extensions together.
+
 ## Checks
 
 Run `make test` from the repository root after `make venv.install`.

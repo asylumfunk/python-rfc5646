@@ -2,9 +2,27 @@
 Store ISO countries and the components of structured BCP 47 language tags.
 """
 
+import re
+from collections.abc import Iterable
+
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db import router
+from django.db import transaction
+
+LANGUAGE_TAG_PATTERN = re.compile(
+    r'(?P<primary>[a-z]{2,8})'
+    r'(?:-(?P<extlang>[a-z]{3}))?'
+    r'(?:-(?P<script>[a-z]{4}))?'
+    r'(?:-(?P<region>[a-z]{2}|[0-9]{3}))?'
+    r'(?P<variants>(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*)'
+    r'(?P<extensions>(?:-[tu](?:-[a-z0-9]{2,8})+)*)'
+    r'(?:-x-(?P<private_use>[a-z0-9]{1,8}(?:-[a-z0-9]{1,8})*))?',
+    flags=re.IGNORECASE | re.ASCII,
+)
+EXTENSION_PATTERN = re.compile(r'-([tu])((?:-[a-z0-9]{2,8})+)')
 
 
 class Country(models.Model):
@@ -288,6 +306,123 @@ class Language(models.Model):
         null=True,
         help_text='IANA registration date for this whole tag, when available.',
     )
+    _parsed_variants: tuple[VariantSubtag, ...] = ()
+    _parsed_extensions: tuple[tuple[str, str], ...] = ()
+
+    @classmethod
+    def from_string(cls, tag: str) -> 'Language':
+        """
+        Build an unsaved tag using the imported subtag registry.
+
+        Raise ValidationError if its syntax or registered subtags are invalid
+        or the tag cannot be represented by this model.
+        """
+        match = LANGUAGE_TAG_PATTERN.fullmatch(tag)
+        if match is None:
+            raise ValidationError(f'Invalid or unsupported language tag: {tag!r}.')
+        parts = match.groupdict(default='')
+        primary_code = parts['primary'].lower()
+        extlang_code = parts['extlang'].lower()
+        if extlang_code and len(primary_code) > 3:
+            raise ValidationError('An extlang requires a two- or three-letter primary.')
+        script_code = parts['script'].title()
+        region_code = parts['region'].upper()
+        variant_codes = parts['variants'].lower().split('-')[1:]
+        if len(variant_codes) != len(set(variant_codes)):
+            raise ValidationError('A language tag cannot repeat a variant.')
+
+        extensions: dict[str, str] = {}
+        for singleton, suffix in EXTENSION_PATTERN.findall(parts['extensions'].lower()):
+            if singleton in extensions:
+                raise ValidationError('A language tag cannot repeat an extension.')
+            extension = LanguageExtension(singleton=singleton)
+            extensions[singleton] = extension._meta.get_field('value').clean(
+                suffix[1:], extension
+            )
+
+        try:
+            primary = PrimaryLanguageSubtag.objects.get(code=primary_code)
+            extlang = (
+                ExtendedLanguageSubtag.objects.select_related('language').get(
+                    language__code=extlang_code, prefix=primary
+                )
+                if extlang_code
+                else None
+            )
+            script = ScriptSubtag.objects.get(code=script_code) if script_code else None
+            region = RegionSubtag.objects.get(code=region_code) if region_code else None
+        except ObjectDoesNotExist as error:
+            raise ValidationError(
+                f'Language tag has an unknown or incompatible subtag: {tag!r}.'
+            ) from error
+
+        variants = VariantSubtag.objects.in_bulk(variant_codes, field_name='code')
+        if len(variants) != len(variant_codes):
+            raise ValidationError(f'Language tag has an unknown variant: {tag!r}.')
+        language = cls(
+            primary_language=primary,
+            extlang=extlang,
+            script=script,
+            region=region,
+        )
+        language.private_use = cls._meta.get_field('private_use').clean(
+            parts['private_use'].lower(), language
+        )
+        language._parsed_variants = tuple(variants[code] for code in variant_codes)
+        language._parsed_extensions = tuple(sorted(extensions.items()))
+        return language
+
+    def save(
+        self,
+        force_insert: bool | tuple[type[models.Model], ...] = False,
+        force_update: bool = False,
+        using: str | None = None,
+        update_fields: Iterable[str] | None = None,
+    ) -> None:
+        """
+        Persist any parsed variant and extension rows with the tag.
+        """
+        if update_fields is not None or not (
+            self._parsed_variants or self._parsed_extensions
+        ):
+            super().save(
+                force_insert=force_insert,
+                force_update=force_update,
+                using=using,
+                update_fields=update_fields,
+            )
+            return
+
+        database = using or router.db_for_write(type(self), instance=self)
+        original_pk = self.pk
+        original_db = self._state.db
+        was_adding = self._state.adding
+        try:
+            with transaction.atomic(using=database):
+                super().save(
+                    force_insert=force_insert, force_update=force_update, using=database
+                )
+                LanguageVariant.objects.using(database).bulk_create(
+                    [
+                        LanguageVariant(
+                            language=self, variant=variant, position=position
+                        )
+                        for position, variant in enumerate(self._parsed_variants)
+                    ],
+                )
+                LanguageExtension.objects.using(database).bulk_create(
+                    [
+                        LanguageExtension(language=self, singleton=key, value=value)
+                        for key, value in self._parsed_extensions
+                    ],
+                )
+        except Exception:
+            self.pk = original_pk
+            self._state.adding = was_adding
+            self._state.db = original_db
+            raise
+        self._parsed_variants = ()
+        self._parsed_extensions = ()
 
     def clean(self) -> None:
         """
@@ -321,7 +456,10 @@ class Language(models.Model):
             parts.append(self.script.code)
         if self.region_id:
             parts.append(self.region.code)
-        if not self._state.adding:
+        if self._state.adding:
+            parts.extend(variant.code for variant in self._parsed_variants)
+            parts.extend(f'{key}-{value}' for key, value in self._parsed_extensions)
+        else:
             parts.extend(
                 self.variant_links.order_by('position').values_list(
                     'variant__code', flat=True
