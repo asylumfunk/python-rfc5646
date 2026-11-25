@@ -75,7 +75,7 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes eight files in `etc/`. Use `--help` to see the destination
+It refreshes nine files in `etc/`. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.json`. A download or
 parsing failure preserves the affected file, and the command still attempts
 the other datasets before reporting errors.
@@ -83,7 +83,10 @@ the other datasets before reporting errors.
 The ISO country JSON combines public country datasets and preserves their
 available attributes. ISO 639-1 is derived from alpha-2 entries in the ISO
 639-2 table. UN M49 uses the English overview table, and the IANA registry
-is saved as published.
+is saved as published. The CLDR script metadata is saved as
+`etc/scripts_unicode-cldr-metadata.csv`. Use `--unicode-cldr-metadata-path`
+to override that destination.
+[Unicode CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv)
 
 The `locales` models store ISO 3166-1 countries and structured BCP 47 tags.
 A tag links to a primary language and can add an extlang, script, region,

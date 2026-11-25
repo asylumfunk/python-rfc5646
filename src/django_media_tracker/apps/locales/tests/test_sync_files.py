@@ -36,6 +36,9 @@ class LocaleSyncFilesTests(SimpleTestCase):
             b'File-Date: 2026-11-18\n%%\nType: language\nSubtag: zh\n'
             b'Scope: macrolanguage\nAdded: 2005-10-16\n'
         )
+        self.script_metadata = (
+            b',,,\r\nWR,Name,Script_Code,RTL?\r\n1,Arabic,Arab,Yes\r\n'
+        )
         self.sources = {
             sync_files.ISO_COUNTRY_ASSIGNMENTS_URL: (
                 b'{"3166-1":[{"alpha_2":"AU","alpha_3":"AUS","numeric":"036"}]}'
@@ -66,6 +69,7 @@ class LocaleSyncFilesTests(SimpleTestCase):
             sync_files.ISO_15924_URL: (
                 b'# header\nLatn;215;Latin;latin;Latin;1.1;2004-05-01\n'
             ),
+            sync_files.CLDR_SCRIPT_METADATA_URL: self.script_metadata,
             sync_files.IANA_URL: self.registry,
         }
 
@@ -81,6 +85,10 @@ class LocaleSyncFilesTests(SimpleTestCase):
 
         self.assertEqual(iana_path.read_bytes(), self.registry)
         self.assertFalse((self.output / 'language_iana-subtag-registry.txt').exists())
+        self.assertEqual(
+            (self.output / 'scripts_unicode-cldr-metadata.csv').read_bytes(),
+            self.script_metadata,
+        )
         for _, filename, _ in DATASETS[:-1]:
             self.assertTrue((self.output / filename).is_file())
         country = self.read_json('country_iso-3166-1.json')['countries'][0]
@@ -128,6 +136,27 @@ class LocaleSyncFilesTests(SimpleTestCase):
         ):
             call_command('locale_sync_files', stdout=StringIO())
         self.assertEqual(destination.read_bytes(), b'previous data')
+        self.assertEqual(
+            (self.output / 'language_iana-subtag-registry.txt').read_bytes(),
+            self.registry,
+        )
+
+    def test_invalid_cldr_response_preserves_previous_file(self) -> None:
+        """
+        Keep a prior CSV when the remote response lacks script metadata.
+        """
+        self.output.mkdir()
+        path = self.output / 'scripts_unicode-cldr-metadata.csv'
+        path.write_bytes(self.script_metadata)
+        self.sources[sync_files.CLDR_SCRIPT_METADATA_URL] = b'<html>Error</html>'
+
+        with (
+            patch.object(sync_files, 'download', side_effect=self.sources.__getitem__),
+            self.assertRaisesMessage(CommandError, 'Invalid Unicode CLDR'),
+        ):
+            call_command('locale_sync_files', stdout=StringIO())
+
+        self.assertEqual(path.read_bytes(), self.script_metadata)
         self.assertEqual(
             (self.output / 'language_iana-subtag-registry.txt').read_bytes(),
             self.registry,

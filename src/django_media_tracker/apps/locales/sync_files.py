@@ -28,6 +28,10 @@ ISO_639_2_URL = 'https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt'
 ISO_639_3_URL = 'https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab'
 ISO_639_5_URL = 'https://www.loc.gov/standards/iso639-5/id.php'
 ISO_15924_URL = 'https://www.unicode.org/iso15924/iso15924.txt'
+CLDR_SCRIPT_METADATA_URL = (
+    'https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/'
+    'src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv'
+)
 IANA_URL = (
     'https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry'
 )
@@ -324,6 +328,24 @@ def load_iso_scripts(fetch: Download) -> bytes:
     return encode_json('scripts', records)
 
 
+def load_cldr_script_metadata(fetch: Download) -> bytes:
+    """
+    Preserve the CLDR script metadata CSV after checking its columns and rows.
+    """
+    contents = fetch(CLDR_SCRIPT_METADATA_URL)
+    rows = csv.reader(StringIO(contents.decode('utf-8-sig')))
+    header = next((row for row in rows if 'Script_Code' in row), [])
+    if 'RTL?' not in header:
+        raise ValueError('Invalid Unicode CLDR script metadata header.')
+    code_column = header.index('Script_Code')
+    if not any(
+        len(row) == len(header) and re.fullmatch(r'[A-Z][a-z]{3}', row[code_column])
+        for row in rows
+    ):
+        raise ValueError('No Unicode CLDR script metadata rows found.')
+    return contents
+
+
 def load_iana_registry(fetch: Download) -> bytes:
     """
     Preserve the registry text byte for byte after checking its header.
@@ -370,6 +392,11 @@ DATASETS = (
         'iso-15924',
         'scripts_iso-15924.json',
         load_iso_scripts,
+    ),
+    (
+        'unicode-cldr-metadata',
+        'scripts_unicode-cldr-metadata.csv',
+        load_cldr_script_metadata,
     ),
     (
         'iana',
