@@ -88,6 +88,14 @@ is saved as published. The CLDR script metadata is saved as
 to override that destination.
 [Unicode CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv)
 
+For script lookups without a database, the `locales.data.scripts` modules
+`iso15924`, `unicode_cldr`, and `meta` each expose a read-only `SCRIPTS`
+mapping. They load the synced files in `etc/` on first access. Iterate over
+`SCRIPTS.values()` to get script objects or index by code, such as
+`meta.SCRIPTS['Arab']`. The combined mapping retains codes from either
+source and exposes both sets of attributes, including `rtl` from CLDR.
+CLDR flag values of `yes` and `no` are exposed as Python booleans.
+
 The `locales` models store ISO 3166-1 countries and structured BCP 47 tags.
 A tag links to a primary language and can add an extlang, script, region,
 ordered variants, extensions, and a private-use suffix. Numeric UN M49
