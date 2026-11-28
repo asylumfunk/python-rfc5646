@@ -5,8 +5,10 @@ Test loading locally synced ISO 3166 subdivisions and former countries.
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 from django_media_tracker.apps.locales.data.countries import CountryCollection
+from django_media_tracker.apps.locales.data.countries import iso3166_1
 from django_media_tracker.apps.locales.data.countries import iso3166_2
 from django_media_tracker.apps.locales.data.countries import iso3166_3
 
@@ -38,8 +40,30 @@ class ISO3166DataTests(TestCase):
         self.assertEqual(len(subdivisions), 2)
         self.assertEqual(subdivisions['az-bab'].name, 'Babək')
         self.assertEqual(subdivisions['az-bab'].type, 'Rayon')
-        self.assertEqual(subdivisions['az-bab'].parent, 'AZ-NX')
-        self.assertIsNone(subdivisions['az-nx'].parent)
+        self.assertEqual(subdivisions['az-bab'].parent_code, 'AZ-NX')
+        self.assertIsNone(subdivisions['az-nx'].parent_code)
+
+    def test_country_and_subdivision_relationships(self) -> None:
+        """
+        Resolve the same records in both directions using their code prefix.
+        """
+        azerbaijan = iso3166_1.ISO3166Country(
+            'AZ', 'AZE', '031', 'AZERBAIJAN', 'Azerbaijan'
+        )
+        subdivisions = {
+            'AZ-NX': iso3166_2.ISO3166Subdivision('AZ-NX', 'Naxçıvan', 'Region'),
+            'AZ-BAB': iso3166_2.ISO3166Subdivision('AZ-BAB', 'Babək', 'Rayon', 'AZ-NX'),
+            'AD-02': iso3166_2.ISO3166Subdivision('AD-02', 'Canillo', 'Parish'),
+        }
+        with (
+            patch.object(iso3166_1, 'COUNTRIES', {'AZ': azerbaijan}),
+            patch.object(iso3166_2, 'SUBDIVISIONS', subdivisions),
+        ):
+            self.assertIs(subdivisions['AZ-BAB'].parent, azerbaijan)
+            self.assertIsNone(subdivisions['AD-02'].parent)
+            self.assertEqual(len(azerbaijan.children), 2)
+            self.assertIs(azerbaijan.children[0], subdivisions['AZ-NX'])
+            self.assertIs(azerbaijan.children[1], subdivisions['AZ-BAB'])
 
     def test_former_country_lookup(self) -> None:
         """

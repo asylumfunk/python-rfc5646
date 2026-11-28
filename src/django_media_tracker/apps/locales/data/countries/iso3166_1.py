@@ -5,9 +5,15 @@ Represent countries and territories from the synced ISO 3166-1 snapshot.
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.data.countries import CountryCollection
+
+if TYPE_CHECKING:
+    from django_media_tracker.apps.locales.data.countries.iso3166_2 import (
+        ISO3166Subdivision,
+    )
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.json'
 
@@ -36,6 +42,22 @@ class ISO3166Country:
     short_name_lower_case_fr: str | None = None
     full_name_fr: str | None = None
     remarks_fr: str | None = None
+
+    @property
+    def children(self) -> 'tuple[ISO3166Subdivision, ...]':
+        """
+        Return all ISO 3166-2 subdivisions assigned to this country.
+        """
+        from django_media_tracker.apps.locales.data.countries.iso3166_2 import (
+            SUBDIVISIONS,
+        )
+
+        prefix = f'{self.alpha2_code.upper()}-'
+        return tuple(
+            subdivision
+            for code, subdivision in SUBDIVISIONS.items()
+            if code.startswith(prefix)
+        )
 
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:

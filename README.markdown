@@ -116,6 +116,9 @@ In the same package, look up subdivisions by full code with
 `iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code
 with `iso3166_3.COUNTRIES['anhh']`. Both mappings load their saved JSON in
 `etc/` on first access. Use `.values()` to iterate over the records.
+`subdivision.parent` resolves its ISO 3166-1 country, and `country.children`
+returns all ISO 3166-2 subdivisions for that country. The subdivision
+hierarchy code from the JSON is available as `subdivision.parent_code`.
 
 The `locales` models store ISO 3166-1 countries and structured BCP 47 tags.
 A tag links to a primary language and can add an extlang, script, region,

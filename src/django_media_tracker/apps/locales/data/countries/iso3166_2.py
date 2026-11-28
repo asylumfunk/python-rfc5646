@@ -8,6 +8,7 @@ from pathlib import Path
 
 from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.data.countries import CountryCollection
+from django_media_tracker.apps.locales.data.countries import iso3166_1
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-2.json'
 
@@ -21,7 +22,14 @@ class ISO3166Subdivision:
     code: str
     name: str
     type: str
-    parent: str | None = None
+    parent_code: str | None = None
+
+    @property
+    def parent(self) -> iso3166_1.ISO3166Country | None:
+        """
+        Resolve the country using the subdivision code's alpha-2 prefix.
+        """
+        return iso3166_1.COUNTRIES.get(self.code.partition('-')[0])
 
 
 def load_subdivisions(
@@ -33,7 +41,8 @@ def load_subdivisions(
     records = json.loads(path.read_text(encoding='utf-8'))['3166-2']
     subdivisions: dict[str, ISO3166Subdivision] = {}
     for record in records:
-        subdivision = ISO3166Subdivision(**record)
+        parent_code = record.pop('parent', None)
+        subdivision = ISO3166Subdivision(**record, parent_code=parent_code)
         code = subdivision.code
         if not code or code in subdivisions:
             raise ValueError(f'Missing or duplicate ISO 3166-2 code: {code!r}')
