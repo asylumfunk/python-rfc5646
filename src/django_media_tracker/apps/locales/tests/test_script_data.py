@@ -42,7 +42,7 @@ class ScriptDataTests(TestCase):
             '8,Arabic (CLDR),Arab,1.1,"1,245",ب,628,Saudi Arabia,1,Arabic,ar,'
             'Recommended,Yes,no,Yes,no,no\n'
             '2,Latin,Latn,1.1,"1,340",L,4C,Italy,1,English,en,Recommended,no,no,min,no,Yes\n'
-            '1,Common,Zyyy,1.1,6968,@,40,n/a,n/a,n/a,n/a,Recommended,n/a,n/a,n/a,n/a,n/a\n',
+            '1,Common,Zyyy,1.1,6968,@,40,n/a,n/a,n/a,n/a,Recommended,n/a,min,n/a,n/a,n/a\n',
             encoding='utf-8',
         )
 
@@ -82,7 +82,10 @@ class ScriptDataTests(TestCase):
         self.assertIs(scripts['Latn'].has_case, True)
         self.assertEqual(scripts['Latn'].shaping_required, 'min')
         self.assertIsNone(scripts['Zyyy'].rtl)
-        self.assertEqual(scripts['Zyyy'].has_case, 'n/a')
+        self.assertIsNone(scripts['Zyyy'].line_break_letters)
+        self.assertIsNone(scripts['Zyyy'].shaping_required)
+        self.assertIsNone(scripts['Zyyy'].input_method_editor)
+        self.assertIsNone(scripts['Zyyy'].has_case)
 
     def test_composite_proxies_attributes_and_keeps_unmatched_codes(self) -> None:
         """
@@ -102,6 +105,7 @@ class ScriptDataTests(TestCase):
         self.assertIs(arabic.shaping_required, True)
         self.assertIsNone(scripts['Afak'].rtl)
         self.assertEqual(scripts['Latn'].name, 'Latin')
+        self.assertEqual(scripts['Latn'].shaping_required, 'min')
         self.assertIsNone(scripts['Latn'].numeric)
         with self.assertRaises(AttributeError):
             getattr(arabic, 'unrecognized_field')

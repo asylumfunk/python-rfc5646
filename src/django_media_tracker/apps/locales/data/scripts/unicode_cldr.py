@@ -5,6 +5,7 @@ Represent scripts in the synced Unicode CLDR Script Metadata CSV.
 import csv
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from django_media_tracker.apps.locales.data.scripts import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.data.scripts import ScriptCollection
@@ -15,7 +16,7 @@ DEFAULT_PATH = REFERENCE_DIRECTORY / 'scripts_unicode-cldr-metadata.csv'
 @dataclass(frozen=True, slots=True)
 class UnicodeCLDRScript:
     """
-    Store CLDR's script metadata, with unknown direction represented by None.
+    Store CLDR's script metadata, with unrecognized flags represented by None.
     """
 
     rank: str
@@ -31,17 +32,17 @@ class UnicodeCLDRScript:
     language_code: str
     identifier_usage: str
     rtl: bool | None
-    line_break_letters: bool | str
-    shaping_required: bool | str
-    input_method_editor: bool | str
-    has_case: bool | str
+    line_break_letters: bool | None
+    shaping_required: bool | Literal['min'] | None
+    input_method_editor: bool | None
+    has_case: bool | None
 
 
-def _parse_boolean(value: str) -> bool | str:
+def _parse_boolean(value: str) -> bool | None:
     return {
         'yes': True,
         'no': False,
-    }.get(value.strip().lower(), value)
+    }.get(value.strip().lower())
 
 
 def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
@@ -58,7 +59,7 @@ def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
             if not any(row):
                 continue
             record = dict(zip(header, row, strict=True))
-            rtl = _parse_boolean(record['RTL?'])
+            shaping_required = record['Shaping Req?'].strip().lower()
             script = UnicodeCLDRScript(
                 rank=record['WR'],
                 name=record['Name'],
@@ -72,9 +73,11 @@ def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
                 likely_language=record['Likely Language'],
                 language_code=record['Lang_Code'],
                 identifier_usage=record['ID Usage (UAX31)'],
-                rtl=rtl if isinstance(rtl, bool) else None,
+                rtl=_parse_boolean(record['RTL?']),
                 line_break_letters=_parse_boolean(record['LB letters?']),
-                shaping_required=_parse_boolean(record['Shaping Req?']),
+                shaping_required='min'
+                if shaping_required == 'min'
+                else _parse_boolean(shaping_required),
                 input_method_editor=_parse_boolean(record['IME?']),
                 has_case=_parse_boolean(record['Has Case?']),
             )

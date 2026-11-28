@@ -95,6 +95,8 @@ mapping. They load the synced files in `etc/` on first access. Iterate over
 `meta.SCRIPTS['Arab']`. The combined mapping retains codes from either
 source and exposes both sets of attributes, including `rtl` from CLDR.
 CLDR flag values of `yes` and `no` are exposed as Python booleans.
+The `Shaping Req?` flag also preserves `min` as a string. Unrecognized
+flag values are exposed as `None`.
 
 The `locales` models store ISO 3166-1 countries and structured BCP 47 tags.
 A tag links to a primary language and can add an extlang, script, region,
