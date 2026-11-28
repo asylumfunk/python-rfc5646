@@ -119,7 +119,8 @@ with `iso3166_3.COUNTRIES['anhh']`. Both mappings load their saved JSON in
 `subdivision.parent` resolves its ISO 3166-1 country, and `country.children`
 provides a case-insensitive mapping of all its ISO 3166-2 subdivisions by code
 suffix, such as `country.children['02']` for `AD-02`. Lookups also accept
-the full code, as in `country.children['AD-02']`.
+the full code, as in `country.children['AD-02']`. You can also index the country
+directly with either form, such as `country['02']` or `country['AD-02']`.
 `subdivision.parent_code` uses the hierarchy code from the JSON when
 available and otherwise uses the alpha-2 prefix of the subdivision code.
 

@@ -81,6 +81,10 @@ class ISO3166DataTests(TestCase):
             self.assertIs(children.get('AZ-BAB'), subdivisions['AZ-BAB'])
             self.assertIsNone(children.get('AD-02'))
             self.assertEqual(children['NX'].parent_code, 'AZ')
+            self.assertIs(azerbaijan['nx'], subdivisions['AZ-NX'])
+            self.assertIs(azerbaijan['az-bab'], subdivisions['AZ-BAB'])
+            with self.assertRaises(KeyError):
+                azerbaijan['AD-02']
 
     def test_former_country_lookup(self) -> None:
         """

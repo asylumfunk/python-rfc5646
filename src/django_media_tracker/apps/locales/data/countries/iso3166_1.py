@@ -43,6 +43,12 @@ class ISO3166Country:
     full_name_fr: str | None = None
     remarks_fr: str | None = None
 
+    def __getitem__(self, code: str) -> 'ISO3166Subdivision':
+        """
+        Look up a child subdivision by its suffix or full code.
+        """
+        return self.children[code]
+
     @property
     def children(self) -> 'CountryCollection[ISO3166Subdivision]':
         """
