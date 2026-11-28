@@ -22,6 +22,9 @@ ISO_COUNTRY_ASSIGNMENTS_URL = (
 ISO_SUBDIVISIONS_URL = (
     'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-2.json'
 )
+ISO_FORMER_COUNTRIES_URL = (
+    'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-3.json'
+)
 ISO_COUNTRY_DETAILS_URL = 'https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json'
 ISO_COUNTRY_NAMES_URL = (
     'https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset'
@@ -143,14 +146,16 @@ def load_iso_countries(fetch: Download) -> bytes:
     return encode_json('countries', countries)
 
 
-def load_iso_subdivisions(fetch: Download) -> bytes:
+def load_iso_country_json(
+    fetch: Download, *, url: str, key: str, record_type: str
+) -> bytes:
     """
-    Preserve Debian's subdivision JSON after checking for subdivision records.
+    Preserve Debian's JSON after checking for a nonempty list of records.
     """
-    contents = fetch(ISO_SUBDIVISIONS_URL)
-    records = json.loads(contents)['3166-2']
+    contents = fetch(url)
+    records = json.loads(contents)[key]
     if not isinstance(records, list) or not records:
-        raise ValueError('No ISO 3166-2 subdivision records found.')
+        raise ValueError(f'No ISO {key} {record_type} records found.')
     return contents
 
 
@@ -380,7 +385,22 @@ DATASETS = (
     (
         'iso-3166-2',
         'country_iso-3166-2.json',
-        load_iso_subdivisions,
+        partial(
+            load_iso_country_json,
+            url=ISO_SUBDIVISIONS_URL,
+            key='3166-2',
+            record_type='subdivision',
+        ),
+    ),
+    (
+        'iso-3166-3',
+        'country_iso-3166-3.json',
+        partial(
+            load_iso_country_json,
+            url=ISO_FORMER_COUNTRIES_URL,
+            key='3166-3',
+            record_type='former country',
+        ),
     ),
     (
         'un-m-49',

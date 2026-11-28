@@ -43,11 +43,16 @@ class LocaleSyncFilesTests(SimpleTestCase):
             b'{"3166-2": [{"code": "AU-NSW", '
             b'"name": "New South Wales", "type": "State"}]}\n'
         )
+        self.former_countries = (
+            b'{"3166-3": [{"alpha_2": "AN", "alpha_4": "ANHH", '
+            b'"name": "Netherlands Antilles", "withdrawal_date": "2010-12-15"}]}\n'
+        )
         self.sources = {
             sync_files.ISO_COUNTRY_ASSIGNMENTS_URL: (
                 b'{"3166-1":[{"alpha_2":"AU","alpha_3":"AUS","numeric":"036"}]}'
             ),
             sync_files.ISO_SUBDIVISIONS_URL: self.subdivisions,
+            sync_files.ISO_FORMER_COUNTRIES_URL: self.former_countries,
             sync_files.ISO_COUNTRY_DETAILS_URL: (
                 b'{"countries":[{"alpha2_code":"AU","alpha3_code":"AUS",'
                 b'"numeric_code":36,"status":"Officially assigned","subdivisions":[]}]}'
@@ -103,6 +108,10 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.assertEqual(
             (self.output / 'country_iso-3166-2.json').read_bytes(),
             self.subdivisions,
+        )
+        self.assertEqual(
+            (self.output / 'country_iso-3166-3.json').read_bytes(),
+            self.former_countries,
         )
         m49 = self.read_json('country_un-m-49.json')['countries'][0]
         self.assertEqual(m49['m49_code'], '036')
@@ -167,6 +176,26 @@ class LocaleSyncFilesTests(SimpleTestCase):
         ):
             call_command('locale_sync_files', iso_3166_2=destination, stdout=StringIO())
         self.assertEqual(destination.read_bytes(), self.subdivisions)
+
+    def test_invalid_former_country_response_preserves_overridden_path(self) -> None:
+        """
+        Honor the former country path override and preserve it on invalid data.
+        """
+        destination = self.root / 'former-countries.json'
+        with patch.object(sync_files, 'download', side_effect=self.sources.__getitem__):
+            call_command('locale_sync_files', iso_3166_3=destination, stdout=StringIO())
+        self.assertEqual(destination.read_bytes(), self.former_countries)
+        self.assertFalse((self.output / 'country_iso-3166-3.json').exists())
+
+        self.sources[sync_files.ISO_FORMER_COUNTRIES_URL] = b'{"3166-3": []}'
+        with (
+            patch.object(sync_files, 'download', side_effect=self.sources.__getitem__),
+            self.assertRaisesMessage(
+                CommandError, 'No ISO 3166-3 former country records'
+            ),
+        ):
+            call_command('locale_sync_files', iso_3166_3=destination, stdout=StringIO())
+        self.assertEqual(destination.read_bytes(), self.former_countries)
 
     def test_invalid_cldr_response_preserves_previous_file(self) -> None:
         """
