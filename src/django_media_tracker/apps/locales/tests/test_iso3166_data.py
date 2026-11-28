@@ -71,13 +71,16 @@ class ISO3166DataTests(TestCase):
             self.assertEqual(
                 set(children),
                 {
-                    'AZ-NX',
-                    'AZ-BAB',
+                    'NX',
+                    'BAB',
                 },
             )
+            self.assertIs(children['nx'], subdivisions['AZ-NX'])
+            self.assertIs(children.get('BAB'), subdivisions['AZ-BAB'])
             self.assertIs(children['az-nx'], subdivisions['AZ-NX'])
             self.assertIs(children.get('AZ-BAB'), subdivisions['AZ-BAB'])
-            self.assertEqual(children['AZ-NX'].parent_code, 'AZ')
+            self.assertIsNone(children.get('AD-02'))
+            self.assertEqual(children['NX'].parent_code, 'AZ')
 
     def test_former_country_lookup(self) -> None:
         """

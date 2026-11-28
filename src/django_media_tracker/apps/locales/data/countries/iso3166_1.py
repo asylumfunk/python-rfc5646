@@ -46,9 +46,12 @@ class ISO3166Country:
     @property
     def children(self) -> 'CountryCollection[ISO3166Subdivision]':
         """
-        Return all ISO 3166-2 subdivisions indexed by their full codes.
+        Index subdivisions by suffix and accept full codes on lookup.
         """
-        return CountryCollection(self._load_children)
+        return CountryCollection(
+            self._load_children,
+            code_prefix=f'{self.alpha2_code}-',
+        )
 
     def _load_children(self) -> 'dict[str, ISO3166Subdivision]':
         from django_media_tracker.apps.locales.data.countries.iso3166_2 import (
@@ -57,7 +60,7 @@ class ISO3166Country:
 
         prefix = f'{self.alpha2_code.upper()}-'
         return {
-            code: subdivision
+            code.removeprefix(prefix): subdivision
             for code, subdivision in SUBDIVISIONS.items()
             if code.startswith(prefix)
         }
