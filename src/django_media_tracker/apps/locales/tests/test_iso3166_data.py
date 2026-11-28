@@ -1,0 +1,85 @@
+"""
+Test loading locally synced ISO 3166 subdivisions and former countries.
+"""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+from django_media_tracker.apps.locales.data.countries import CountryCollection
+from django_media_tracker.apps.locales.data.countries import iso3166_2
+from django_media_tracker.apps.locales.data.countries import iso3166_3
+
+
+class ISO3166DataTests(TestCase):
+    """
+    Exercise published JSON fields and code lookup with local fixtures.
+    """
+
+    def setUp(self) -> None:
+        """
+        Create a temporary path for a saved reference file.
+        """
+        self.path = Path(self.enterContext(TemporaryDirectory())) / 'snapshot.json'
+
+    def test_subdivision_lookup(self) -> None:
+        """
+        Index subdivisions by full code and preserve optional parent codes.
+        """
+        subdivisions = CountryCollection(lambda: iso3166_2.load_subdivisions(self.path))
+        self.path.write_text(
+            '{"3166-2":['
+            '{"code":"AZ-NX","name":"Naxçıvan","type":"Autonomous republic"},'
+            '{"code":"AZ-BAB","name":"Babək","type":"Rayon","parent":"AZ-NX"}'
+            ']}',
+            encoding='utf-8',
+        )
+
+        self.assertEqual(len(subdivisions), 2)
+        self.assertEqual(subdivisions['az-bab'].name, 'Babək')
+        self.assertEqual(subdivisions['az-bab'].type, 'Rayon')
+        self.assertEqual(subdivisions['az-bab'].parent, 'AZ-NX')
+        self.assertIsNone(subdivisions['az-nx'].parent)
+
+    def test_former_country_lookup(self) -> None:
+        """
+        Preserve entries that share a former alpha-2 code.
+        """
+        self.path.write_text(
+            '{"3166-3":['
+            '{"alpha_2":"CS","alpha_3":"CSK","alpha_4":"CSHH",'
+            '"name":"Czechoslovakia","withdrawal_date":"1993","numeric":"200"},'
+            '{"alpha_2":"CS","alpha_3":"SCG","alpha_4":"CSXX",'
+            '"name":"Serbia and Montenegro","withdrawal_date":"2006-09-26",'
+            '"comment":"Former state union"}'
+            ']}',
+            encoding='utf-8',
+        )
+        countries = CountryCollection(lambda: iso3166_3.load_countries(self.path))
+
+        self.assertEqual(set(countries), {'CSHH', 'CSXX'})
+        self.assertEqual(countries['cshh'].numeric, '200')
+        self.assertEqual(countries['cshh'].withdrawal_date, '1993')
+        self.assertIsNone(countries['cshh'].comment)
+        self.assertIsNone(countries['csxx'].numeric)
+        self.assertEqual(countries['csxx'].comment, 'Former state union')
+
+    def test_duplicate_keys_raise(self) -> None:
+        """
+        Reject repeated codes instead of silently replacing records.
+        """
+        subdivision = '{"code":"AD-02","name":"Canillo","type":"Parish"}'
+        country = (
+            '{"alpha_2":"AI","alpha_3":"AFI","alpha_4":"AIDJ",'
+            '"name":"French Afars and Issas","withdrawal_date":"1977"}'
+        )
+        self.path.write_text(
+            f'{{"3166-2":[{subdivision},{subdivision}],'
+            f'"3166-3":[{country},{country}]}}',
+            encoding='utf-8',
+        )
+
+        with self.assertRaisesRegex(ValueError, 'duplicate ISO 3166-2'):
+            iso3166_2.load_subdivisions(self.path)
+        with self.assertRaisesRegex(ValueError, 'duplicate ISO 3166-3'):
+            iso3166_3.load_countries(self.path)

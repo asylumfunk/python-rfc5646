@@ -112,6 +112,11 @@ three-digit M49 code as its key. The combined mapping retains entries
 from either source, exposes both records' fields, and prefers the ISO
 short name for its `name` attribute.
 
+In the same package, look up subdivisions by full code with
+`iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code
+with `iso3166_3.COUNTRIES['anhh']`. Both mappings load their saved JSON in
+`etc/` on first access. Use `.values()` to iterate over the records.
+
 The `locales` models store ISO 3166-1 countries and structured BCP 47 tags.
 A tag links to a primary language and can add an extlang, script, region,
 ordered variants, extensions, and a private-use suffix. Numeric UN M49
