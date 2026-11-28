@@ -1,0 +1,60 @@
+"""
+Combine country records from the synced ISO 3166-1 and UN M49 snapshots.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from dataclasses import fields
+
+from django_media_tracker.apps.locales.data.countries import CountryCollection
+from django_media_tracker.apps.locales.data.countries import iso3166_1
+from django_media_tracker.apps.locales.data.countries import unm49
+
+ISO_FIELDS = frozenset(field.name for field in fields(iso3166_1.ISO3166Country))
+UN_FIELDS = frozenset(field.name for field in fields(unm49.UNM49Country))
+
+
+@dataclass(frozen=True, slots=True)
+class Country:
+    """
+    Proxy the fields of a country's ISO and UN records.
+    """
+
+    code: str
+    iso3166_1: iso3166_1.ISO3166Country | None
+    unm49: unm49.UNM49Country | None
+
+    @property
+    def name(self) -> str | None:
+        """
+        Prefer the ISO short name and fall back to the UN country or area name.
+        """
+        if self.iso3166_1 is not None:
+            return self.iso3166_1.short_name_lower_case
+        return self.unm49.country_or_area if self.unm49 is not None else None
+
+    def __getattr__(self, name: str) -> object:
+        """
+        Delegate known fields and return None when their source has no record.
+        """
+        if name in ISO_FIELDS:
+            return getattr(self.iso3166_1, name, None)
+        if name in UN_FIELDS:
+            return getattr(self.unm49, name, None)
+        raise AttributeError(name)
+
+
+def combine_countries(
+    iso_countries: Mapping[str, iso3166_1.ISO3166Country] = iso3166_1.COUNTRIES,
+    un_countries: Mapping[str, unm49.UNM49Country] = unm49.COUNTRIES,
+) -> dict[str, Country]:
+    """
+    Match countries by alpha-2 code and retain entries unique to either source.
+    """
+    return {
+        code: Country(code, iso_countries.get(code), un_countries.get(code))
+        for code in sorted(iso_countries.keys() | un_countries.keys())
+    }
+
+
+COUNTRIES = CountryCollection(combine_countries)

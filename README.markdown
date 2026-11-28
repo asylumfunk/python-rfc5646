@@ -98,6 +98,15 @@ CLDR flag values of `yes` and `no` are exposed as Python booleans.
 The `Shaping Req?` flag also preserves `min` as a string. Unrecognized
 flag values are exposed as `None`.
 
+For country lookups without a database, `locales.data.countries.iso3166_1`,
+`unm49`, and `meta` each expose a read-only `COUNTRIES` mapping backed by
+the saved country JSON files in `etc/`. Look up alpha-2 codes
+case-insensitively with `meta.COUNTRIES['ad']` or iterate over
+`meta.COUNTRIES.values()`. A UN area without an alpha-2 code uses its
+three-digit M49 code as its key. The combined mapping retains entries
+from either source, exposes both records' fields, and prefers the ISO
+short name for its `name` attribute.
+
 The `locales` models store ISO 3166-1 countries and structured BCP 47 tags.
 A tag links to a primary language and can add an extlang, script, region,
 ordered variants, extensions, and a private-use suffix. Numeric UN M49
