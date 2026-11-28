@@ -75,14 +75,17 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes nine files in `etc/`. Use `--help` to see the destination
+It refreshes ten files in `etc/`. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.json`. A download or
 parsing failure preserves the affected file, and the command still attempts
 the other datasets before reporting errors.
 
 The ISO country JSON combines public country datasets and preserves their
-available attributes. ISO 639-1 is derived from alpha-2 entries in the ISO
-639-2 table. UN M49 uses the English overview table, and the IANA registry
+available attributes. The ISO 3166-2 subdivision list comes from Debian's
+`iso-codes` project and is saved as `etc/country_iso-3166-2.json`. Use
+`--iso-3166-2-path` to override that destination. ISO 639-1 is derived from
+alpha-2 entries in the ISO 639-2 table. UN M49 uses the English overview
+table, and the IANA registry
 is saved as published. The CLDR script metadata is saved as
 `etc/scripts_unicode-cldr-metadata.csv`. Use `--unicode-cldr-metadata-path`
 to override that destination.

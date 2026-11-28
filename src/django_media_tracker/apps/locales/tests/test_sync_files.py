@@ -39,10 +39,15 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.script_metadata = (
             b',,,\r\nWR,Name,Script_Code,RTL?\r\n1,Arabic,Arab,Yes\r\n'
         )
+        self.subdivisions = (
+            b'{"3166-2": [{"code": "AU-NSW", '
+            b'"name": "New South Wales", "type": "State"}]}\n'
+        )
         self.sources = {
             sync_files.ISO_COUNTRY_ASSIGNMENTS_URL: (
                 b'{"3166-1":[{"alpha_2":"AU","alpha_3":"AUS","numeric":"036"}]}'
             ),
+            sync_files.ISO_SUBDIVISIONS_URL: self.subdivisions,
             sync_files.ISO_COUNTRY_DETAILS_URL: (
                 b'{"countries":[{"alpha2_code":"AU","alpha3_code":"AUS",'
                 b'"numeric_code":36,"status":"Officially assigned","subdivisions":[]}]}'
@@ -95,6 +100,10 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.assertEqual(country['numeric_code'], '036')
         self.assertEqual(country['short_name_fr'], 'Australie')
         self.assertEqual(country['subdivisions'], [])
+        self.assertEqual(
+            (self.output / 'country_iso-3166-2.json').read_bytes(),
+            self.subdivisions,
+        )
         m49 = self.read_json('country_un-m-49.json')['countries'][0]
         self.assertEqual(m49['m49_code'], '036')
         self.assertEqual(len(m49), 15)
@@ -140,6 +149,24 @@ class LocaleSyncFilesTests(SimpleTestCase):
             (self.output / 'language_iana-subtag-registry.txt').read_bytes(),
             self.registry,
         )
+
+    def test_invalid_subdivision_response_preserves_overridden_path(self) -> None:
+        """
+        Honor the subdivision path override and preserve it on invalid data.
+        """
+        destination = self.root / 'subdivisions.json'
+        with patch.object(sync_files, 'download', side_effect=self.sources.__getitem__):
+            call_command('locale_sync_files', iso_3166_2=destination, stdout=StringIO())
+        self.assertEqual(destination.read_bytes(), self.subdivisions)
+        self.assertFalse((self.output / 'country_iso-3166-2.json').exists())
+
+        self.sources[sync_files.ISO_SUBDIVISIONS_URL] = b'{"3166-2": []}'
+        with (
+            patch.object(sync_files, 'download', side_effect=self.sources.__getitem__),
+            self.assertRaisesMessage(CommandError, 'No ISO 3166-2 subdivision records'),
+        ):
+            call_command('locale_sync_files', iso_3166_2=destination, stdout=StringIO())
+        self.assertEqual(destination.read_bytes(), self.subdivisions)
 
     def test_invalid_cldr_response_preserves_previous_file(self) -> None:
         """

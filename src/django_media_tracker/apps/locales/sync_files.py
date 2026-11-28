@@ -19,6 +19,9 @@ from django.conf import settings
 ISO_COUNTRY_ASSIGNMENTS_URL = (
     'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json'
 )
+ISO_SUBDIVISIONS_URL = (
+    'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-2.json'
+)
 ISO_COUNTRY_DETAILS_URL = 'https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json'
 ISO_COUNTRY_NAMES_URL = (
     'https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset'
@@ -138,6 +141,17 @@ def load_iso_countries(fetch: Download) -> bytes:
         )
         countries.append(row)
     return encode_json('countries', countries)
+
+
+def load_iso_subdivisions(fetch: Download) -> bytes:
+    """
+    Preserve Debian's subdivision JSON after checking for subdivision records.
+    """
+    contents = fetch(ISO_SUBDIVISIONS_URL)
+    records = json.loads(contents)['3166-2']
+    if not isinstance(records, list) or not records:
+        raise ValueError('No ISO 3166-2 subdivision records found.')
+    return contents
 
 
 def load_country_names(fetch: Download, language: str) -> dict[str, dict[str, str]]:
@@ -362,6 +376,11 @@ DATASETS = (
         'iso-3166-1',
         'country_iso-3166-1.json',
         load_iso_countries,
+    ),
+    (
+        'iso-3166-2',
+        'country_iso-3166-2.json',
+        load_iso_subdivisions,
     ),
     (
         'un-m-49',
