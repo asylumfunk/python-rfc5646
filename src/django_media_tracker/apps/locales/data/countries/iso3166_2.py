@@ -16,13 +16,20 @@ DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-2.json'
 @dataclass(frozen=True, slots=True)
 class ISO3166Subdivision:
     """
-    Store a subdivision's code, name, type, and optional parent code.
+    Store a subdivision with its explicit or inferred parent code.
     """
 
     code: str
     name: str
     type: str
     parent_code: str | None = None
+
+    def __post_init__(self) -> None:
+        """
+        Use the alpha-2 prefix when no parent code was supplied.
+        """
+        if self.parent_code is None:
+            object.__setattr__(self, 'parent_code', self.code.partition('-')[0])
 
     @property
     def parent(self) -> iso3166_1.ISO3166Country | None:

@@ -26,7 +26,7 @@ class ISO3166DataTests(TestCase):
 
     def test_subdivision_lookup(self) -> None:
         """
-        Index subdivisions by full code and preserve optional parent codes.
+        Index subdivisions by full code and resolve their parent codes.
         """
         subdivisions = CountryCollection(lambda: iso3166_2.load_subdivisions(self.path))
         self.path.write_text(
@@ -41,7 +41,7 @@ class ISO3166DataTests(TestCase):
         self.assertEqual(subdivisions['az-bab'].name, 'Babək')
         self.assertEqual(subdivisions['az-bab'].type, 'Rayon')
         self.assertEqual(subdivisions['az-bab'].parent_code, 'AZ-NX')
-        self.assertIsNone(subdivisions['az-nx'].parent_code)
+        self.assertEqual(subdivisions['az-nx'].parent_code, 'AZ')
 
     def test_country_and_subdivision_relationships(self) -> None:
         """
@@ -56,14 +56,28 @@ class ISO3166DataTests(TestCase):
             'AD-02': iso3166_2.ISO3166Subdivision('AD-02', 'Canillo', 'Parish'),
         }
         with (
-            patch.object(iso3166_1, 'COUNTRIES', {'AZ': azerbaijan}),
+            patch.object(
+                iso3166_1,
+                'COUNTRIES',
+                {
+                    'AZ': azerbaijan,
+                },
+            ),
             patch.object(iso3166_2, 'SUBDIVISIONS', subdivisions),
         ):
             self.assertIs(subdivisions['AZ-BAB'].parent, azerbaijan)
             self.assertIsNone(subdivisions['AD-02'].parent)
-            self.assertEqual(len(azerbaijan.children), 2)
-            self.assertIs(azerbaijan.children[0], subdivisions['AZ-NX'])
-            self.assertIs(azerbaijan.children[1], subdivisions['AZ-BAB'])
+            children = azerbaijan.children
+            self.assertEqual(
+                set(children),
+                {
+                    'AZ-NX',
+                    'AZ-BAB',
+                },
+            )
+            self.assertIs(children['az-nx'], subdivisions['AZ-NX'])
+            self.assertIs(children.get('AZ-BAB'), subdivisions['AZ-BAB'])
+            self.assertEqual(children['AZ-NX'].parent_code, 'AZ')
 
     def test_former_country_lookup(self) -> None:
         """

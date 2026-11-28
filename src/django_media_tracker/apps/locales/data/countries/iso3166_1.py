@@ -44,20 +44,23 @@ class ISO3166Country:
     remarks_fr: str | None = None
 
     @property
-    def children(self) -> 'tuple[ISO3166Subdivision, ...]':
+    def children(self) -> 'CountryCollection[ISO3166Subdivision]':
         """
-        Return all ISO 3166-2 subdivisions assigned to this country.
+        Return all ISO 3166-2 subdivisions indexed by their full codes.
         """
+        return CountryCollection(self._load_children)
+
+    def _load_children(self) -> 'dict[str, ISO3166Subdivision]':
         from django_media_tracker.apps.locales.data.countries.iso3166_2 import (
             SUBDIVISIONS,
         )
 
         prefix = f'{self.alpha2_code.upper()}-'
-        return tuple(
-            subdivision
+        return {
+            code: subdivision
             for code, subdivision in SUBDIVISIONS.items()
             if code.startswith(prefix)
-        )
+        }
 
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
