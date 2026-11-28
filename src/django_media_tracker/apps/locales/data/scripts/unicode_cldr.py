@@ -60,6 +60,8 @@ def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
                 continue
             record = dict(zip(header, row, strict=True))
             shaping_required = record['Shaping Req?'].strip().lower()
+            if shaping_required != 'min':
+                shaping_required = _parse_boolean(shaping_required)
             script = UnicodeCLDRScript(
                 rank=record['WR'],
                 name=record['Name'],
@@ -75,9 +77,7 @@ def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
                 identifier_usage=record['ID Usage (UAX31)'],
                 rtl=_parse_boolean(record['RTL?']),
                 line_break_letters=_parse_boolean(record['LB letters?']),
-                shaping_required='min'
-                if shaping_required == 'min'
-                else _parse_boolean(shaping_required),
+                shaping_required=shaping_required,
                 input_method_editor=_parse_boolean(record['IME?']),
                 has_case=_parse_boolean(record['Has Case?']),
             )
