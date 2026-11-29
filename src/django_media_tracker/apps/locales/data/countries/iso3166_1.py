@@ -4,6 +4,7 @@ Represent countries and territories from the synced ISO 3166-1 snapshot.
 
 import json
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -87,4 +88,22 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
     return countries
 
 
-COUNTRIES = CountryCollection(load_countries)
+class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
+    """
+    Index ISO 3166-1 countries by alpha-2 and numeric code.
+    """
+
+    @cached_property
+    def _countries_by_numeric_code(self) -> dict[str, ISO3166Country]:
+        return {country.numeric_code: country for country in self._countries.values()}
+
+    def __getitem__(self, code: str) -> ISO3166Country:
+        """
+        Look up a country by alpha-2 code or three-digit numeric code.
+        """
+        if len(code) == 3 and code.isdecimal():
+            return self._countries_by_numeric_code[code]
+        return super().__getitem__(code)
+
+
+COUNTRIES = ISO3166CountryCollection(load_countries)
