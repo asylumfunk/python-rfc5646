@@ -11,7 +11,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
+from itertools import product
 from pathlib import Path
+from string import ascii_uppercase
 from typing import TYPE_CHECKING
 from typing import ClassVar
 from typing import TypeVar
@@ -28,9 +30,24 @@ RegistryRecord = dict[str, list[str]]
 Registry = dict[str, dict[str, RegistryRecord]]
 
 
+def _region_codes(code: str) -> Iterator[str]:
+    bounds = re.fullmatch(r'([A-Z]{2})(?:\.\.|-)([A-Z]{2})', code.upper())
+    if bounds is None:
+        yield code
+        return
+
+    first, last = bounds.groups()
+    if first > last:
+        raise ValueError(f'Reversed IANA region range: {code}.')
+    for letters in product(ascii_uppercase, repeat=2):
+        candidate = ''.join(letters)
+        if first <= candidate <= last:
+            yield candidate
+
+
 def read_registry(path: Path, *, include_ranges: bool = False) -> Registry:
     """
-    Read IANA records, including repeated and folded fields.
+    Read IANA records and expand private-use region ranges into individual codes.
     """
     text = path.read_text(encoding='utf-8')
     header, separator, data = text.partition('\n%%\n')
@@ -58,12 +75,24 @@ def read_registry(path: Path, *, include_ranges: bool = False) -> Registry:
             code = registry_value(fields, 'Subtag') or registry_value(fields, 'Tag')
             if not kind or not code or not registry_value(fields, 'Description'):
                 raise ValueError(f'{path}: registry record is missing required fields.')
-            if not include_ranges and '..' in code:
+            if kind != 'region' and not include_ranges and '..' in code:
                 continue
             entries = registry.setdefault(kind, {})
-            if code in entries:
-                raise ValueError(f'{path}: duplicate {kind} registry record {code}.')
-            entries[code] = fields
+            codes = _region_codes(code) if kind == 'region' else (code,)
+            for entry_code in codes:
+                if entry_code in entries:
+                    raise ValueError(
+                        f'{path}: duplicate {kind} registry record {entry_code}.'
+                    )
+                entry = fields
+                if entry_code != code:
+                    entry = dict(
+                        fields,
+                        Subtag=[
+                            entry_code,
+                        ],
+                    )
+                entries[entry_code] = entry
     if not registry.get('language'):
         raise ValueError(f'{path}: no primary language records.')
     return registry
@@ -110,7 +139,7 @@ class _Subtag(RegistryEntry):
     @property
     def subtag(self) -> str:
         """
-        Return the registry's Subtag value, including literal private-use ranges.
+        Return the code of this subtag.
         """
         return self.code
 

@@ -58,6 +58,11 @@ class IanaSubtagRegistryTests(TestCase):
             Description: Private use
             Added: 2005-10-16
             %%
+            Type: region
+            Subtag: XY-YA
+            Description: Private use
+            Added: 2005-10-16
+            %%
             Type: variant
             Subtag: rozaj
             Description: Resian
@@ -105,16 +110,16 @@ class IanaSubtagRegistryTests(TestCase):
                 'Example second comment',
             ),
         )
-        self.assertEqual(registry.regions['qm..qz'].subtag, 'QM..QZ')
-        self.assertEqual(
-            list(registry.regions),
-            [
-                'AN',
-                'QM..QZ',
-            ],
-        )
+        private_codes = ['Q' + chr(letter) for letter in range(ord('M'), ord('Z') + 1)]
+        private_codes.extend(('XY', 'XZ', 'YA'))
+        self.assertEqual(list(registry.regions), ['AN', *private_codes])
         self.assertEqual(list(registry.regions.values())[0], registry.regions['an'])
-        self.assertNotIn('QM', registry.regions)
+        for code in private_codes:
+            entry = registry.regions[code.lower()]
+            self.assertEqual(entry.subtag, code)
+            self.assertEqual(entry.added, date(2005, 10, 16))
+        self.assertNotIn('QM..QZ', registry.regions)
+        self.assertNotIn('XY-YA', registry.regions)
         self.assertIsInstance(registry.variants['ROZAJ'], iana.VariantSubtag)
         self.assertEqual(
             registry.variants['rozaj'].prefixes,
@@ -130,6 +135,10 @@ class IanaSubtagRegistryTests(TestCase):
         self.assertIsInstance(registry.redundant['zh-hant'], iana.RedundantTag)
         self.assertEqual(registry.redundant['zh-hant'].tag, 'zh-Hant')
         self.assertNotIn('QM..QZ', iana.read_registry(path)['region'])
+        self.assertEqual(
+            iana.registry_value(iana.read_registry(path)['region']['QM'], 'Subtag'),
+            'QM',
+        )
 
     def test_rejects_an_invalid_snapshot_header(self) -> None:
         """

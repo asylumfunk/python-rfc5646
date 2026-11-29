@@ -98,8 +98,9 @@ reads `etc/language_iana-subtag-registry.txt` on first access. It exposes
 `LANGUAGES`, `EXTLANGS`, `SCRIPTS`, `REGIONS`, `VARIANTS`,
 `GRANDFATHERED`, and `REDUNDANT` as read-only mappings. Look up a subtag
 or whole tag case-insensitively, as in `REGIONS['us']`, or iterate over
-records with `REGIONS.values()`. Private-use ranges are entries under their
-literal keys, such as `REGIONS['QM..QZ']`.
+records with `REGIONS.values()`. Private-use region ranges expand into
+individual codes such as `REGIONS['QM']` through `REGIONS['QZ']`. The
+database sync imports each code as a region subtag.
 
 ISO 3166-1 country records and UN M49 geographic nodes expose
 `iana_region` for their exact IANA match. IANA region records link back

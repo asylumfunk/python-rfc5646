@@ -51,6 +51,8 @@ class LocaleSyncDatabaseTests(TestCase):
             '%%\nType: region\nSubtag: US\nDescription: United States\n'
             'Added: 2005-10-16\n'
             '%%\nType: region\nSubtag: 001\nDescription: World\n'
+            '%%\nType: region\nSubtag: QM..QZ\nDescription: Private use\n'
+            'Added: 2005-10-16\n'
             '%%\nType: script\nSubtag: Latn\nDescription: Latin\nAdded: 2005-10-16\n'
             '%%\nType: variant\nSubtag: boont\nDescription: Boontling\n'
             'Added: 2006-09-18\n'
@@ -163,6 +165,12 @@ class LocaleSyncDatabaseTests(TestCase):
         self.assertEqual(RegionSubtag.objects.get(code='US').country, country)
         self.assertEqual(RegionSubtag.objects.get(code='001').name, 'World from M49')
         self.assertIsNone(RegionSubtag.objects.get(code='001').country)
+        private_regions = RegionSubtag.objects.filter(code__startswith='Q')
+        self.assertEqual(private_regions.count(), 14)
+        self.assertEqual(
+            Language.from_string('en-QM').region.added_on, date(2005, 10, 16)
+        )
+        self.assertIsNone(private_regions.get(code='QZ').country)
         english = PrimaryLanguageSubtag.objects.get(code='en')
         self.assertEqual(english.scope, LanguageScope.INDIVIDUAL)
         self.assertEqual(english.name, 'English from Set 1')
@@ -190,6 +198,7 @@ class LocaleSyncDatabaseTests(TestCase):
         call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
 
         self.assertEqual(Country.objects.get(alpha2='US').pk, country.pk)
+        self.assertEqual(private_regions.count(), 14)
         self.assertEqual(
             set(Language.objects.values_list('pk', flat=True)), tags_before
         )
