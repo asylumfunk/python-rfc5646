@@ -106,8 +106,10 @@ flag values are exposed as `None`.
 For country lookups without a database, `locales.data.countries.iso3166_1`,
 `unm49`, and `meta` each expose a read-only `COUNTRIES` mapping backed by
 the saved country JSON files in `etc/`. Look up alpha-2 codes
-case-insensitively with `meta.COUNTRIES['ad']` or iterate over
-`meta.COUNTRIES.values()`. The combined collection also accepts three-digit
+case-insensitively with `meta.COUNTRIES['ad']`. All three collections also
+accept case-insensitive alpha-3 codes, such as `meta.COUNTRIES['and']`.
+Iterate over records with `meta.COUNTRIES.values()`. The combined collection
+and geographic `countries` mappings also accept three-digit
 ISO numeric codes, such as `meta.COUNTRIES['020']` for Andorra.
 A UN area without an alpha-2 code uses its
 three-digit M49 code as its key. The combined mapping retains entries

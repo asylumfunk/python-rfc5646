@@ -2,6 +2,7 @@
 Combine country records from the synced ISO 3166-1 and UN M49 snapshots.
 """
 
+from collections.abc import Callable
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import fields
@@ -103,10 +104,24 @@ def combine_countries(
     }
 
 
+def _alpha3_code(country: Country) -> str | None:
+    if country.iso3166_1 is not None and country.iso3166_1.alpha3_code:
+        return country.iso3166_1.alpha3_code
+    return country.unm49.iso_alpha3_code if country.unm49 is not None else None
+
+
 class MetaCountryCollection(CountryCollection[Country]):
     """
-    Index combined country records by their primary keys and ISO numeric codes.
+    Index combined country records by their primary keys and alternate ISO codes.
     """
+
+    def __init__(
+        self, load: Callable[[], Mapping[str, Country]], *, code_prefix: str = ''
+    ) -> None:
+        """
+        Load combined records and use their ISO or UN alpha-3 codes as aliases.
+        """
+        super().__init__(load, code_prefix=code_prefix, alpha3_code=_alpha3_code)
 
     @cached_property
     def _countries_by_numeric_code(self) -> dict[str, Country]:

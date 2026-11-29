@@ -120,6 +120,35 @@ class CountryDataTests(TestCase):
             ],
         )
 
+    def test_country_collections_accept_alpha3_aliases(self) -> None:
+        """
+        Resolve alpha-3 aliases without adding entries or losing primary keys.
+        """
+        self.un_records[1]['iso_alpha3_code'] = 'EXA'
+        self.write_snapshot(self.un_path, self.un_records)
+        iso_records = iso3166_1.load_countries(self.iso_path)
+        un_records = unm49.load_countries(self.un_path)
+        self.enterContext(patch.dict(iso3166_1.COUNTRIES.__dict__))
+        self.enterContext(patch.dict(unm49.COUNTRIES.__dict__))
+        for collection, records in (
+            (iso3166_1.COUNTRIES, iso_records),
+            (unm49.COUNTRIES, un_records),
+        ):
+            collection.__dict__['_countries'] = records
+            collection.__dict__.pop('_countries_by_alpha3_code', None)
+            self.assertIs(collection['aNd'], records['AD'])
+            self.assertIsNone(collection.get('ZZZ'))
+            self.assertEqual(list(collection), list(records))
+
+        countries = self._patch_geography()
+        self.assertIs(countries['and'], countries['020'])
+        self.assertIs(countries['TWN'], countries['TW'])
+        self.assertIs(countries['exa'], countries['999'])
+        self.assertIsNone(countries.get('ZZZ'))
+        self.assertEqual(len(countries), 3)
+        self.assertIs(unm49.PLANETS['001'].countries['EXA'], countries['999'])
+        self.assertIsNone(unm49.PLANETS['001'].countries.get('TWN'))
+
     def test_composite_proxies_both_sources_and_retains_unmatched_entries(self) -> None:
         """
         Expose both source records and retain UN areas without ISO codes.

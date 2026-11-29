@@ -78,7 +78,9 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
     return countries
 
 
-COUNTRIES = CountryCollection(load_countries)
+COUNTRIES = CountryCollection(
+    load_countries, alpha3_code=lambda country: country.iso_alpha3_code
+)
 
 
 class _GeographicNode:

@@ -53,4 +53,6 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
     return countries
 
 
-COUNTRIES = CountryCollection(load_countries)
+COUNTRIES = CountryCollection(
+    load_countries, alpha3_code=lambda country: country.alpha3_code
+)
