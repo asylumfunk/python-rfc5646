@@ -47,12 +47,11 @@ class UNM49Country:
     @property
     def iana_region(self) -> 'RegionSubtag | None':
         """
-        Resolve an IANA region subtag by alpha-2 code, then by M49 code.
+        Resolve an IANA region subtag by numeric M49 country or area code.
         """
         from django_media_tracker.apps.locales.data import iana_subtag_registry
 
-        regions = iana_subtag_registry.REGIONS
-        return regions.get(self.iso_alpha2_code) or regions.get(self.m49_code)
+        return iana_subtag_registry.REGIONS.get(self.m49_code)
 
     @property
     def planet(self) -> 'Planet':

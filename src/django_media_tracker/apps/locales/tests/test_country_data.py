@@ -406,7 +406,9 @@ class CountryDataTests(TestCase):
         self.assertIsNone(registry['QM..QZ'].iso_country)
         self.assertIsNone(registry['QM..QZ'].unm49_geography)
         andorra = unm49.COUNTRIES['AD']
-        self.assertIs(andorra.iana_region, registry['ad'])
+        self.assertIs(andorra.iana_region, registry['020'])
+        with patch.object(iana, 'REGIONS', dict(AD=registry['AD'])):
+            self.assertIsNone(andorra.iana_region)
         self.assertIs(registry['ad'].unm49_country, andorra)
         self.assertIs(registry['020'].unm49_country, andorra)
         area = unm49.COUNTRIES['999']
