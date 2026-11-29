@@ -8,7 +8,7 @@ from pathlib import Path
 
 from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.data.countries import CountryCollection
-from django_media_tracker.apps.locales.data.countries import iso3166_1
+from django_media_tracker.apps.locales.data.countries import meta
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-2.json'
 
@@ -32,11 +32,11 @@ class ISO3166Subdivision:
             object.__setattr__(self, 'parent_code', self.code.partition('-')[0])
 
     @property
-    def parent(self) -> iso3166_1.ISO3166Country | None:
+    def parent(self) -> meta.Country | None:
         """
-        Resolve the country using the subdivision code's alpha-2 prefix.
+        Resolve the combined country record using the subdivision code's alpha-2 prefix.
         """
-        return iso3166_1.COUNTRIES.get(self.code.partition('-')[0])
+        return meta.COUNTRIES.get(self.code.partition('-')[0])
 
 
 def load_subdivisions(

@@ -5,10 +5,16 @@ Combine country records from the synced ISO 3166-1 and UN M49 snapshots.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import fields
+from typing import TYPE_CHECKING
 
 from django_media_tracker.apps.locales.data.countries import CountryCollection
 from django_media_tracker.apps.locales.data.countries import iso3166_1
 from django_media_tracker.apps.locales.data.countries import unm49
+
+if TYPE_CHECKING:
+    from django_media_tracker.apps.locales.data.countries.iso3166_2 import (
+        ISO3166Subdivision,
+    )
 
 ISO_FIELDS = frozenset(field.name for field in fields(iso3166_1.ISO3166Country))
 UN_FIELDS = frozenset(field.name for field in fields(unm49.UNM49Country))
@@ -32,6 +38,34 @@ class Country:
         if self.iso3166_1 is not None:
             return self.iso3166_1.short_name_lower_case
         return self.unm49.country_or_area if self.unm49 is not None else None
+
+    def __getitem__(self, code: str) -> 'ISO3166Subdivision':
+        """
+        Look up a child subdivision by its suffix or full code.
+        """
+        return self.children[code]
+
+    @property
+    def children(self) -> 'CountryCollection[ISO3166Subdivision]':
+        """
+        Index subdivisions by suffix and accept full codes on lookup.
+        """
+        return CountryCollection(
+            self._load_children,
+            code_prefix=f'{self.code}-',
+        )
+
+    def _load_children(self) -> 'dict[str, ISO3166Subdivision]':
+        from django_media_tracker.apps.locales.data.countries.iso3166_2 import (
+            SUBDIVISIONS,
+        )
+
+        prefix = f'{self.code.upper()}-'
+        return {
+            code.removeprefix(prefix): subdivision
+            for code, subdivision in SUBDIVISIONS.items()
+            if code.startswith(prefix)
+        }
 
     def __getattr__(self, name: str) -> object:
         """

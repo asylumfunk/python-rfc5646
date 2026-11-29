@@ -11,6 +11,7 @@ from django_media_tracker.apps.locales.data.countries import CountryCollection
 from django_media_tracker.apps.locales.data.countries import iso3166_1
 from django_media_tracker.apps.locales.data.countries import iso3166_2
 from django_media_tracker.apps.locales.data.countries import iso3166_3
+from django_media_tracker.apps.locales.data.countries import meta
 
 
 class ISO3166DataTests(TestCase):
@@ -47,22 +48,25 @@ class ISO3166DataTests(TestCase):
         """
         Resolve the same records in both directions using their code prefix.
         """
-        azerbaijan = iso3166_1.ISO3166Country(
+        iso_azerbaijan = iso3166_1.ISO3166Country(
             'AZ', 'AZE', '031', 'AZERBAIJAN', 'Azerbaijan'
         )
+        countries = CountryCollection(
+            lambda: meta.combine_countries(
+                {
+                    'AZ': iso_azerbaijan,
+                },
+                {},
+            ),
+        )
+        azerbaijan = countries['az']
         subdivisions = {
             'AZ-NX': iso3166_2.ISO3166Subdivision('AZ-NX', 'Naxçıvan', 'Region'),
             'AZ-BAB': iso3166_2.ISO3166Subdivision('AZ-BAB', 'Babək', 'Rayon', 'AZ-NX'),
             'AD-02': iso3166_2.ISO3166Subdivision('AD-02', 'Canillo', 'Parish'),
         }
         with (
-            patch.object(
-                iso3166_1,
-                'COUNTRIES',
-                {
-                    'AZ': azerbaijan,
-                },
-            ),
+            patch.object(meta, 'COUNTRIES', countries),
             patch.object(iso3166_2, 'SUBDIVISIONS', subdivisions),
         ):
             self.assertIs(subdivisions['AZ-BAB'].parent, azerbaijan)
