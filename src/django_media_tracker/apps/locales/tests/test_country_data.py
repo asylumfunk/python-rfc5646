@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock
+from unittest.mock import patch
 
 from django_media_tracker.apps.locales.data.countries import CountryCollection
 from django_media_tracker.apps.locales.data.countries import iso3166_1
@@ -140,6 +141,60 @@ class CountryDataTests(TestCase):
         self.assertEqual(countries['999'].name, 'Example area')
         with self.assertRaises(AttributeError):
             getattr(andorra, 'unrecognized_field')
+
+    def test_un_geography_links_regions_and_combined_countries(self) -> None:
+        """
+        Build a deduplicated hierarchy and resolve links in both directions.
+        """
+        for record in self.un_records:
+            record.update(
+                region_code='150',
+                region_name='Europe',
+                subregion_code='039',
+                subregion_name='Southern Europe',
+                intermediate_region_code='999',
+                intermediate_region_name='Example intermediate region',
+            )
+        self.write_snapshot(self.un_path, self.un_records)
+        un_countries = unm49.load_countries(self.un_path)
+        countries = meta.MetaCountryCollection(
+            lambda: meta.combine_countries(
+                iso3166_1.load_countries(self.iso_path),
+                un_countries,
+            ),
+        )
+        self.enterContext(patch.object(unm49, 'COUNTRIES', un_countries))
+        self.enterContext(patch.object(meta, 'COUNTRIES', countries))
+        for collection in (
+            unm49.PLANETS,
+            unm49.REGIONS,
+            unm49.SUBREGIONS,
+            unm49.INTERMEDIATE_REGIONS,
+        ):
+            self.enterContext(patch.dict(collection.__dict__))
+            collection.__dict__.pop('_countries', None)
+            self.assertEqual(len(collection), 1)
+
+        planet = unm49.PLANETS['001']
+        region = planet.children['150']
+        subregion = region.children['039']
+        intermediate = subregion.children['999']
+        self.assertEqual(planet.name, 'World')
+        self.assertEqual(region.name, 'Europe')
+        self.assertEqual(subregion.name, 'Southern Europe')
+        self.assertEqual(intermediate.name, 'Example intermediate region')
+        self.assertIs(region, unm49.REGIONS['150'])
+        self.assertIs(subregion, unm49.SUBREGIONS['039'])
+        self.assertIs(intermediate, unm49.INTERMEDIATE_REGIONS['999'])
+        self.assertIs(region.parent, planet)
+        self.assertIs(subregion.parent, region)
+        self.assertIs(intermediate.parent, subregion)
+        children = intermediate.children
+        self.assertIsInstance(children, meta.MetaCountryCollection)
+        self.assertIs(children['ad'], countries['AD'])
+        self.assertIs(children['020'], countries['AD'])
+        self.assertIs(children['999'], countries['999'])
+        self.assertIsNone(children.get('TW'))
 
     def test_duplicate_country_keys_are_rejected(self) -> None:
         """
