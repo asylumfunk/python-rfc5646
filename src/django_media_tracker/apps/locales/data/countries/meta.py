@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from django_media_tracker.apps.locales.data.countries import CountryCollection
 from django_media_tracker.apps.locales.data.countries import iso3166_1
+from django_media_tracker.apps.locales.data.countries import iso3166_3
 from django_media_tracker.apps.locales.data.countries import unm49
 
 if TYPE_CHECKING:
@@ -126,9 +127,10 @@ def combine_countries(
     """
     Match countries by alpha-2 code and retain entries unique to either source.
     """
+    iso_by_code = dict(iso_countries.items())
     return {
-        code: Country(code, iso_countries.get(code), un_countries.get(code))
-        for code in sorted(iso_countries.keys() | un_countries.keys())
+        code: Country(code, iso_by_code.get(code), un_countries.get(code))
+        for code in sorted(iso_by_code.keys() | un_countries.keys())
     }
 
 
@@ -144,12 +146,17 @@ class MetaCountryCollection(CountryCollection[Country]):
     """
 
     def __init__(
-        self, load: Callable[[], Mapping[str, Country]], *, code_prefix: str = ''
+        self,
+        load: Callable[[], Mapping[str, Country]],
+        *,
+        code_prefix: str = '',
+        historical_aliases: bool = True,
     ) -> None:
         """
         Load combined records and use their ISO or UN alpha-3 codes as aliases.
         """
         super().__init__(load, code_prefix=code_prefix, alpha3_code=_alpha3_code)
+        self._historical_aliases = historical_aliases
 
     @cached_property
     def _countries_by_numeric_code(self) -> dict[str, Country]:
@@ -164,8 +171,14 @@ class MetaCountryCollection(CountryCollection[Country]):
         Resolve primary keys first, including numeric keys for UN-only areas.
         """
         if len(code) == 3 and code.isdecimal() and code not in self._countries:
-            return self._countries_by_numeric_code[code]
-        return super().__getitem__(code)
+            if country := self._countries_by_numeric_code.get(code):
+                return country
+        try:
+            return super().__getitem__(code)
+        except KeyError:
+            if not self._historical_aliases:
+                raise
+            return iso3166_3.lookup_country_alias(code, self._countries)
 
 
 COUNTRIES = MetaCountryCollection(combine_countries)

@@ -150,7 +150,9 @@ class _GeographicNode:
         """
         from django_media_tracker.apps.locales.data.countries import meta
 
-        return meta.MetaCountryCollection(lambda: _geography().countries.get(self, {}))
+        return meta.MetaCountryCollection(
+            lambda: _geography().countries.get(self, {}), historical_aliases=False
+        )
 
 
 class _Subdivision(_GeographicNode):

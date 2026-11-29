@@ -5,11 +5,13 @@ Represent countries and territories from the synced ISO 3166-1 snapshot.
 import json
 from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.data.countries import CountryCollection
+from django_media_tracker.apps.locales.data.countries import iso3166_3
 
 if TYPE_CHECKING:
     from django_media_tracker.apps.locales.data.iana_subtag_registry import RegionSubtag
@@ -71,6 +73,28 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
     return countries
 
 
-COUNTRIES = CountryCollection(
+class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
+    """
+    Resolve current ISO country codes and unambiguous historical aliases.
+    """
+
+    @cached_property
+    def _countries_by_numeric_code(self) -> dict[str, ISO3166Country]:
+        return {country.numeric_code: country for country in self._countries.values()}
+
+    def __getitem__(self, code: str) -> ISO3166Country:
+        """
+        Prefer current assignments before looking up historical replacements.
+        """
+        if len(code) == 3 and code.isdecimal():
+            if country := self._countries_by_numeric_code.get(code):
+                return country
+        try:
+            return super().__getitem__(code)
+        except KeyError:
+            return iso3166_3.lookup_country_alias(code, self._countries)
+
+
+COUNTRIES = ISO3166CountryCollection(
     load_countries, alpha3_code=lambda country: country.alpha3_code
 )

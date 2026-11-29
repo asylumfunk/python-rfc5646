@@ -193,7 +193,7 @@ class RegionSubtag(_Subtag):
     @property
     def iso_country(self) -> 'iso3166_1.ISO3166Country | None':
         """
-        Resolve an alpha-2 subtag to its ISO 3166-1 country or area.
+        Resolve an alpha-2 subtag to its current ISO 3166-1 country or successor.
         """
         from django_media_tracker.apps.locales.data.countries import iso3166_1
 

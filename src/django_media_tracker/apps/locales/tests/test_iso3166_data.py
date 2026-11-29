@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from django_media_tracker.apps.locales.data import iana_subtag_registry as iana
 from django_media_tracker.apps.locales.data.countries import CountryCollection
 from django_media_tracker.apps.locales.data.countries import iso3166_1
 from django_media_tracker.apps.locales.data.countries import iso3166_2
@@ -112,6 +113,64 @@ class ISO3166DataTests(TestCase):
         self.assertIsNone(countries['cshh'].comment)
         self.assertIsNone(countries['csxx'].numeric)
         self.assertEqual(countries['csxx'].comment, 'Former state union')
+
+    def test_current_country_lookup_resolves_unambiguous_historical_codes(self) -> None:
+        """
+        Follow preferred values and former codes while preserving current keys.
+        """
+        self.path.write_text(
+            '{"3166-3":['
+            '{"alpha_2":"BU","alpha_3":"BUR","alpha_4":"BUMM",'
+            '"name":"Burma","withdrawal_date":"1989","numeric":"104"},'
+            '{"alpha_2":"AI","alpha_3":"AFI","alpha_4":"AIDJ",'
+            '"name":"French Afars and Issas","withdrawal_date":"1977"},'
+            '{"alpha_2":"CS","alpha_3":"CSK","alpha_4":"CSHH",'
+            '"name":"Czechoslovakia","withdrawal_date":"1993","numeric":"200"},'
+            '{"alpha_2":"YU","alpha_3":"YUG","alpha_4":"YUCS",'
+            '"name":"Yugoslavia","withdrawal_date":"2003","numeric":"891"}'
+            ']}',
+            encoding='utf-8',
+        )
+        former = iso3166_3.load_countries(self.path)
+        current = {
+            'MM': iso3166_1.ISO3166Country('MM', 'MMR', '104', 'MYANMAR', 'Myanmar'),
+            'AI': iso3166_1.ISO3166Country('AI', 'AIA', '660', 'ANGUILLA', 'Anguilla'),
+            'DJ': iso3166_1.ISO3166Country('DJ', 'DJI', '262', 'DJIBOUTI', 'Djibouti'),
+            'GB': iso3166_1.ISO3166Country(
+                'GB', 'GBR', '826', 'UNITED KINGDOM', 'United Kingdom'
+            ),
+        }
+        countries = iso3166_1.ISO3166CountryCollection(
+            lambda: current, alpha3_code=lambda country: country.alpha3_code
+        )
+        historic_region = iana.RegionSubtag(
+            code='BU', descriptions=('Burma',), added=None, preferred_value='MM'
+        )
+        alias = iana.RegionSubtag(
+            code='ZZ', descriptions=('Test alias',), added=None, preferred_value='BU'
+        )
+        with (
+            patch.object(iso3166_3, 'COUNTRIES', former),
+            patch.object(iso3166_1, 'COUNTRIES', countries),
+            patch.object(iana, 'REGIONS', dict(BU=historic_region, ZZ=alias)),
+        ):
+            combined = meta.MetaCountryCollection(
+                lambda: meta.combine_countries(countries, {})
+            )
+            for code in ('bu', 'BUR', 'bumm', '104', 'MMR', 'ZZ'):
+                with self.subTest(code=code):
+                    self.assertIs(countries[code], current['MM'])
+                    self.assertIs(combined[code], combined['MM'])
+            self.assertIs(historic_region.iso_country, current['MM'])
+            self.assertIs(countries['AI'], current['AI'])
+            self.assertIs(countries['AIDJ'], current['DJ'])
+            self.assertIs(countries['AFI'], current['DJ'])
+            self.assertIs(countries['uk'], current['GB'])
+            for code in ('CS', 'CSHH', '200', 'YU', 'YUCS', '891'):
+                self.assertIsNone(countries.get(code))
+                self.assertIsNone(combined.get(code))
+            self.assertEqual(list(countries), list(current))
+            self.assertEqual(set(combined), set(current))
 
     def test_duplicate_keys_raise(self) -> None:
         """

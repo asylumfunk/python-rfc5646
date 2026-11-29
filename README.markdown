@@ -175,6 +175,13 @@ directly with either form, such as `country['02']` or `country['AD-02']`.
 `subdivision.parent_code` uses the hierarchy code from the JSON when
 available and otherwise uses the alpha-2 prefix of the subdivision code.
 
+The ISO 3166-1 and combined country collections accept historical codes
+with a single current replacement. For example, `BU`, `BUR`, and `BUMM`
+resolve to Myanmar, and `UK` resolves to `GB`. Current codes take precedence
+over historical reuse. For a split with no single replacement, use an exact
+alpha-4 code in `iso3166_3.COUNTRIES` to retrieve the former record.
+[ISO 3166 glossary](https://www.iso.org/ru/glossary-for-iso-3166.html)
+
 The `locales` models store ISO 3166-1 countries and structured BCP 47 tags.
 A tag links to a primary language and can add an extlang, script, region,
 ordered variants, extensions, and a private-use suffix. Numeric UN M49
