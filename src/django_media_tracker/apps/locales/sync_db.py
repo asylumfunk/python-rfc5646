@@ -3,14 +3,17 @@ Populate locale reference tables from downloaded datasets.
 """
 
 import json
-import re
-from datetime import date
 from pathlib import Path
 from typing import TypeVar
 
 from django.db import models
 from django.db import transaction
 
+from django_media_tracker.apps.locales.data.iana_subtag_registry import Registry
+from django_media_tracker.apps.locales.data.iana_subtag_registry import RegistryRecord
+from django_media_tracker.apps.locales.data.iana_subtag_registry import read_registry
+from django_media_tracker.apps.locales.data.iana_subtag_registry import registry_date
+from django_media_tracker.apps.locales.data.iana_subtag_registry import registry_value
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
 from django_media_tracker.apps.locales.models import Language
@@ -21,8 +24,6 @@ from django_media_tracker.apps.locales.models import RegionSubtag
 from django_media_tracker.apps.locales.models import ScriptSubtag
 from django_media_tracker.apps.locales.models import VariantSubtag
 
-RegistryRecord = dict[str, list[str]]
-Registry = dict[str, dict[str, RegistryRecord]]
 LocaleModel = TypeVar('LocaleModel', bound=models.Model)
 
 
@@ -41,70 +42,12 @@ def read_rows(path: Path, key: str) -> list[dict[str, str | None]]:
     return records
 
 
-def read_registry(path: Path) -> Registry:
-    """
-    Read IANA records, including repeated and folded fields.
-    """
-    text = path.read_text(encoding='utf-8')
-    header, separator, data = text.partition('\n%%\n')
-    if not separator or not re.fullmatch(
-        r'File-Date: [0-9]{4}-[0-9]{2}-[0-9]{2}', header
-    ):
-        raise ValueError(f'{path}: invalid IANA registry header.')
-
-    registry: Registry = {}
-    for block in re.split(r'^%%$', data, flags=re.MULTILINE):
-        fields: RegistryRecord = {}
-        field = ''
-        for line in block.splitlines():
-            if not line.strip():
-                continue
-            if line[0].isspace() and field:
-                fields[field][-1] = f'{fields[field][-1]} {line.strip()}'
-                continue
-            field, colon, value = line.partition(':')
-            if not colon or not field:
-                raise ValueError(f'{path}: invalid registry field {line!r}.')
-            fields.setdefault(field, []).append(value.strip())
-        if fields:
-            kind = registry_value(fields, 'Type')
-            code = registry_value(fields, 'Subtag') or registry_value(fields, 'Tag')
-            if not kind or not code or not registry_value(fields, 'Description'):
-                raise ValueError(f'{path}: registry record is missing required fields.')
-            if '..' in code:
-                # A private-use range is not an individual registry entry.
-                continue
-            entries = registry.setdefault(kind, {})
-            if code in entries:
-                raise ValueError(f'{path}: duplicate {kind} registry record {code}.')
-            entries[code] = fields
-    if not registry.get('language'):
-        raise ValueError(f'{path}: no primary language records.')
-    return registry
-
-
-def registry_value(fields: RegistryRecord, field: str) -> str:
-    """
-    Return the first value of an IANA field, or an empty string.
-    """
-    values = fields.get(field)
-    return values[0] if values else ''
-
-
 def language_scope(fields: RegistryRecord) -> LanguageScope:
     """
     Use individual scope when IANA omits the field and reject unknown values.
     """
     value = registry_value(fields, 'Scope')
     return LanguageScope(value) if value else LanguageScope.INDIVIDUAL
-
-
-def registry_date(fields: RegistryRecord, field: str) -> date | None:
-    """
-    Convert an IANA registration or deprecation date when one is present.
-    """
-    value = registry_value(fields, field)
-    return date.fromisoformat(value) if value else None
 
 
 def upsert(

@@ -1,0 +1,270 @@
+"""
+Expose typed records from the local IANA Language Subtag Registry.
+"""
+
+import re
+from collections.abc import Callable
+from collections.abc import Iterator
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
+from functools import cached_property
+from pathlib import Path
+from typing import ClassVar
+from typing import TypeVar
+
+DEFAULT_PATH = (
+    Path(__file__).resolve().parents[5] / 'etc' / 'language_iana-subtag-registry.txt'
+)
+
+RegistryRecord = dict[str, list[str]]
+Registry = dict[str, dict[str, RegistryRecord]]
+
+
+def read_registry(path: Path, *, include_ranges: bool = False) -> Registry:
+    """
+    Read IANA records, including repeated and folded fields.
+    """
+    text = path.read_text(encoding='utf-8')
+    header, separator, data = text.partition('\n%%\n')
+    if not separator or not re.fullmatch(
+        r'File-Date: [0-9]{4}-[0-9]{2}-[0-9]{2}', header
+    ):
+        raise ValueError(f'{path}: invalid IANA registry header.')
+
+    registry: Registry = {}
+    for block in re.split(r'^%%$', data, flags=re.MULTILINE):
+        fields: RegistryRecord = {}
+        field = ''
+        for line in block.splitlines():
+            if not line.strip():
+                continue
+            if line[0].isspace() and field:
+                fields[field][-1] = f'{fields[field][-1]} {line.strip()}'
+                continue
+            field, colon, value = line.partition(':')
+            if not colon or not field:
+                raise ValueError(f'{path}: invalid registry field {line!r}.')
+            fields.setdefault(field, []).append(value.strip())
+        if fields:
+            kind = registry_value(fields, 'Type')
+            code = registry_value(fields, 'Subtag') or registry_value(fields, 'Tag')
+            if not kind or not code or not registry_value(fields, 'Description'):
+                raise ValueError(f'{path}: registry record is missing required fields.')
+            if not include_ranges and '..' in code:
+                continue
+            entries = registry.setdefault(kind, {})
+            if code in entries:
+                raise ValueError(f'{path}: duplicate {kind} registry record {code}.')
+            entries[code] = fields
+    if not registry.get('language'):
+        raise ValueError(f'{path}: no primary language records.')
+    return registry
+
+
+def registry_value(fields: RegistryRecord, field: str) -> str:
+    """
+    Return the first value of an IANA field, or an empty string.
+    """
+    values = fields.get(field)
+    return values[0] if values else ''
+
+
+def registry_date(fields: RegistryRecord, field: str) -> date | None:
+    """
+    Convert an IANA registration or deprecation date when one is present.
+    """
+    value = registry_value(fields, field)
+    return date.fromisoformat(value) if value else None
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryEntry:
+    """
+    Store the fields of an IANA registry entry, including repeatable fields.
+    """
+
+    type: ClassVar[str]
+    code: str
+    descriptions: tuple[str, ...]
+    added: date | None
+    deprecated: date | None = None
+    preferred_value: str | None = None
+    prefixes: tuple[str, ...] = ()
+    suppress_script: str | None = None
+    macrolanguage: str | None = None
+    scope: str | None = None
+    comments: tuple[str, ...] = ()
+
+
+class _Subtag(RegistryEntry):
+    __slots__ = ()
+
+    @property
+    def subtag(self) -> str:
+        """
+        Return the registry's Subtag value, including literal private-use ranges.
+        """
+        return self.code
+
+
+class _WholeTag(RegistryEntry):
+    __slots__ = ()
+
+    @property
+    def tag(self) -> str:
+        """
+        Return the registry's complete Tag value.
+        """
+        return self.code
+
+
+class LanguageSubtag(_Subtag):
+    """
+    Represent a primary language subtag.
+    """
+
+    __slots__ = ()
+    type = 'language'
+
+
+class ExtlangSubtag(_Subtag):
+    """
+    Represent an extended language subtag.
+    """
+
+    __slots__ = ()
+    type = 'extlang'
+
+
+class ScriptSubtag(_Subtag):
+    """
+    Represent a script subtag.
+    """
+
+    __slots__ = ()
+    type = 'script'
+
+
+class RegionSubtag(_Subtag):
+    """
+    Represent a region subtag.
+    """
+
+    __slots__ = ()
+    type = 'region'
+
+
+class VariantSubtag(_Subtag):
+    """
+    Represent a variant subtag.
+    """
+
+    __slots__ = ()
+    type = 'variant'
+
+
+class GrandfatheredTag(_WholeTag):
+    """
+    Represent a grandfathered language tag.
+    """
+
+    __slots__ = ()
+    type = 'grandfathered'
+
+
+class RedundantTag(_WholeTag):
+    """
+    Represent a redundant language tag.
+    """
+
+    __slots__ = ()
+    type = 'redundant'
+
+
+EntryT = TypeVar('EntryT', bound=RegistryEntry)
+
+
+class RegistryCollection(Mapping[str, EntryT]):
+    """
+    Provide read-only, case-insensitive lookups by subtag or whole tag.
+    """
+
+    def __init__(self, load: Callable[[], Registry], entry_type: type[EntryT]) -> None:
+        """
+        Defer loading records of the selected type until first access.
+        """
+        self._load = load
+        self._entry_type = entry_type
+
+    @cached_property
+    def _entries(self) -> dict[str, EntryT]:
+        return {
+            code.lower(): self._entry_type(
+                code=code,
+                descriptions=tuple(fields['Description']),
+                added=registry_date(fields, 'Added'),
+                deprecated=registry_date(fields, 'Deprecated'),
+                preferred_value=registry_value(fields, 'Preferred-Value') or None,
+                prefixes=tuple(fields.get('Prefix', ())),
+                suppress_script=registry_value(fields, 'Suppress-Script') or None,
+                macrolanguage=registry_value(fields, 'Macrolanguage') or None,
+                scope=registry_value(fields, 'Scope') or None,
+                comments=tuple(fields.get('Comments', ())),
+            )
+            for code, fields in self._load().get(self._entry_type.type, {}).items()
+        }
+
+    def __getitem__(self, code: str) -> EntryT:
+        """
+        Retrieve an entry by code without regard to case.
+        """
+        return self._entries[code.lower()]
+
+    def __iter__(self) -> Iterator[str]:
+        """
+        Iterate over codes with their original case and registry order.
+        """
+        return (entry.code for entry in self._entries.values())
+
+    def __len__(self) -> int:
+        """
+        Return the number of entries of this type.
+        """
+        return len(self._entries)
+
+
+class IanaSubtagRegistry:
+    """
+    Share one local registry snapshot across the seven record collections.
+    """
+
+    def __init__(self, path: Path = DEFAULT_PATH) -> None:
+        """
+        Set up lazy collections for the selected local file.
+        """
+        self._path = path
+        self.languages = RegistryCollection(self._load, LanguageSubtag)
+        self.extlangs = RegistryCollection(self._load, ExtlangSubtag)
+        self.scripts = RegistryCollection(self._load, ScriptSubtag)
+        self.regions = RegistryCollection(self._load, RegionSubtag)
+        self.variants = RegistryCollection(self._load, VariantSubtag)
+        self.grandfathered = RegistryCollection(self._load, GrandfatheredTag)
+        self.redundant = RegistryCollection(self._load, RedundantTag)
+
+    @cached_property
+    def _records(self) -> Registry:
+        return read_registry(self._path, include_ranges=True)
+
+    def _load(self) -> Registry:
+        return self._records
+
+
+_registry = IanaSubtagRegistry()
+LANGUAGES = _registry.languages
+EXTLANGS = _registry.extlangs
+SCRIPTS = _registry.scripts
+REGIONS = _registry.regions
+VARIANTS = _registry.variants
+GRANDFATHERED = _registry.grandfathered
+REDUNDANT = _registry.redundant

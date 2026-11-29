@@ -93,6 +93,14 @@ is saved as published. The CLDR script metadata is saved as
 to override that destination.
 [Unicode CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv)
 
+For IANA lookups without a database, `locales.data.iana_subtag_registry`
+reads `etc/language_iana-subtag-registry.txt` on first access. It exposes
+`LANGUAGES`, `EXTLANGS`, `SCRIPTS`, `REGIONS`, `VARIANTS`,
+`GRANDFATHERED`, and `REDUNDANT` as read-only mappings. Look up a subtag
+or whole tag case-insensitively, as in `REGIONS['us']`, or iterate over
+records with `REGIONS.values()`. Private-use ranges are entries under their
+literal keys, such as `REGIONS['QM..QZ']`.
+
 For script lookups without a database, the `locales.data.scripts` modules
 `iso15924`, `unicode_cldr`, and `meta` each expose a read-only `SCRIPTS`
 mapping. They load the synced files in `etc/` on first access. Iterate over
