@@ -4,6 +4,7 @@ Represent countries and territories from the synced ISO 3166-1 snapshot.
 
 import json
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
@@ -45,6 +46,9 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
     records = json.loads(path.read_text(encoding='utf-8'))['countries']
     countries: dict[str, ISO3166Country] = {}
     for record in records:
+        for entry in record.get('change_history') or []:
+            if date_text := entry.get('date'):
+                entry['date'] = date.fromisoformat(date_text)
         country = ISO3166Country(**record)
         code = country.alpha2_code
         if not code or code in countries:

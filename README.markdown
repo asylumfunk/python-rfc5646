@@ -115,6 +115,8 @@ A UN area without an alpha-2 code uses its
 three-digit M49 code as its key. The combined mapping retains entries
 from either source, exposes both records' fields, and prefers the ISO
 short name for its `name` attribute.
+Dates in ISO 3166-1 `change_history` entries are exposed as Python
+`datetime.date` objects.
 
 The UN M49 flags for least developed countries, landlocked developing
 countries, and small island developing states are booleans. A non-empty

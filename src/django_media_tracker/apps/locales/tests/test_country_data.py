@@ -3,6 +3,9 @@ Test country lookups from local snapshots and the combined view.
 """
 
 import json
+from collections.abc import Mapping
+from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -75,7 +78,9 @@ class CountryDataTests(TestCase):
         self.write_snapshot(self.iso_path, self.iso_records)
         self.write_snapshot(self.un_path, self.un_records)
 
-    def write_snapshot(self, path: Path, records: list[dict[str, str]]) -> None:
+    def write_snapshot(
+        self, path: Path, records: Sequence[Mapping[str, object]]
+    ) -> None:
         """
         Save country records in the sync command's JSON format.
         """
@@ -148,6 +153,43 @@ class CountryDataTests(TestCase):
         self.assertEqual(len(countries), 3)
         self.assertIs(unm49.PLANETS['001'].countries['EXA'], countries['999'])
         self.assertIsNone(unm49.PLANETS['001'].countries.get('TWN'))
+
+    def test_iso_country_change_history_parses_dates(self) -> None:
+        """
+        Parse ISO dates while preserving the rest of each history entry.
+        """
+        record = dict(
+            self.iso_records[0],
+            change_history=[
+                {
+                    'date': '2015-11-27',
+                    'short_description_en': 'Update List Source',
+                },
+            ],
+        )
+        self.write_snapshot(
+            self.iso_path,
+            [
+                record,
+                self.iso_records[1],
+            ],
+        )
+        iso_countries = iso3166_1.load_countries(self.iso_path)
+        countries = meta.combine_countries(iso_countries, {})
+
+        self.assertEqual(
+            iso_countries['AD'].change_history,
+            [
+                {
+                    'date': date(2015, 11, 27),
+                    'short_description_en': 'Update List Source',
+                },
+            ],
+        )
+        self.assertIsNone(iso_countries['TW'].change_history)
+        self.assertIs(
+            countries['AD'].change_history, iso_countries['AD'].change_history
+        )
 
     def test_composite_proxies_both_sources_and_retains_unmatched_entries(self) -> None:
         """
