@@ -156,24 +156,7 @@ class CountryDataTests(TestCase):
                 intermediate_region_name='Example intermediate region',
             )
         self.write_snapshot(self.un_path, self.un_records)
-        un_countries = unm49.load_countries(self.un_path)
-        countries = meta.MetaCountryCollection(
-            lambda: meta.combine_countries(
-                iso3166_1.load_countries(self.iso_path),
-                un_countries,
-            ),
-        )
-        self.enterContext(patch.object(unm49, 'COUNTRIES', un_countries))
-        self.enterContext(patch.object(meta, 'COUNTRIES', countries))
-        for collection in (
-            unm49.PLANETS,
-            unm49.REGIONS,
-            unm49.SUBREGIONS,
-            unm49.INTERMEDIATE_REGIONS,
-        ):
-            self.enterContext(patch.dict(collection.__dict__))
-            collection.__dict__.pop('_countries', None)
-            self.assertEqual(len(collection), 1)
+        countries = self._patch_geography()
 
         planet = unm49.PLANETS['001']
         region = planet.children['150']
@@ -192,17 +175,90 @@ class CountryDataTests(TestCase):
         self.assertIs(planet['150'], region)
         self.assertIs(region['039'], subregion)
         self.assertIs(subregion['999'], intermediate)
-        self.assertIs(intermediate['ad'], countries['AD'])
-        self.assertIs(intermediate['020'], countries['AD'])
-        self.assertIs(intermediate['999'], countries['999'])
-        with self.assertRaises(KeyError):
-            intermediate['TW']
-        children = intermediate.children
-        self.assertIsInstance(children, meta.MetaCountryCollection)
-        self.assertIs(children['ad'], countries['AD'])
-        self.assertIs(children['020'], countries['AD'])
-        self.assertIs(children['999'], countries['999'])
-        self.assertIsNone(children.get('TW'))
+        self.assertFalse(intermediate.children)
+        self.assertIsInstance(intermediate.countries, meta.MetaCountryCollection)
+        self.assertIs(intermediate.countries['ad'], countries['AD'])
+        self.assertIs(intermediate.countries['020'], countries['AD'])
+        self.assertIs(intermediate.countries['999'], countries['999'])
+        self.assertIsNone(intermediate.countries.get('TW'))
+
+    def test_un_geography_assigns_countries_to_deepest_classified_node(self) -> None:
+        """
+        Keep direct country assignments separate from geographic children.
+        """
+        region_only = dict(
+            self.un_records[1],
+            country_or_area='Example region-only area',
+            m49_code='998',
+            region_code='150',
+            region_name='Europe',
+        )
+        self.un_records.append(region_only)
+        self.write_snapshot(self.un_path, self.un_records)
+        countries = self._patch_geography()
+        world = unm49.PLANETS['001']
+        europe = world['150']
+        southern_europe = europe['039']
+        unclassified = unm49.PLANETS['']
+
+        self.assertEqual(list(world.children), ['150'])
+        self.assertEqual(list(europe.children), ['039'])
+        self.assertFalse(southern_europe.children)
+        self.assertFalse(unclassified.children)
+        self.assertEqual(list(world.countries), ['999'])
+        self.assertEqual(list(europe.countries), ['998'])
+        self.assertEqual(list(southern_europe.countries), ['AD'])
+        self.assertEqual(list(unclassified.countries), ['TW'])
+        self.assertIs(world.countries['999'], countries['999'])
+        self.assertIs(europe.countries['998'], countries['998'])
+        self.assertIs(southern_europe.countries['020'], countries['AD'])
+        self.assertIs(unclassified.countries['tw'], countries['TW'])
+
+    def test_un_geography_preserves_codes_after_missing_levels(self) -> None:
+        """
+        Keep named regions reachable when their parent level has no code.
+        """
+        self.un_records[0].update(region_code='', region_name='')
+        self.un_records[1].update(
+            region_code='150',
+            region_name='Europe',
+            intermediate_region_code='998',
+            intermediate_region_name='Example intermediate region',
+        )
+        self.write_snapshot(self.un_path, self.un_records)
+        countries = self._patch_geography()
+        world = unm49.PLANETS['001']
+        southern_europe = world['039']
+        intermediate = world['150']['998']
+
+        self.assertIs(southern_europe, unm49.SUBREGIONS['039'])
+        self.assertIs(southern_europe.parent, world)
+        self.assertIs(southern_europe.countries['AD'], countries['AD'])
+        self.assertIs(intermediate, unm49.INTERMEDIATE_REGIONS['998'])
+        self.assertIs(intermediate.parent, world['150'])
+        self.assertIs(intermediate.countries['999'], countries['999'])
+
+    def _patch_geography(self) -> meta.MetaCountryCollection:
+        un_countries = unm49.load_countries(self.un_path)
+        countries = meta.MetaCountryCollection(
+            lambda: meta.combine_countries(
+                iso3166_1.load_countries(self.iso_path),
+                un_countries,
+            ),
+        )
+        self.enterContext(patch.object(unm49, 'COUNTRIES', un_countries))
+        self.enterContext(patch.object(meta, 'COUNTRIES', countries))
+        unm49._geography.cache_clear()
+        self.addCleanup(unm49._geography.cache_clear)
+        for collection in (
+            unm49.PLANETS,
+            unm49.REGIONS,
+            unm49.SUBREGIONS,
+            unm49.INTERMEDIATE_REGIONS,
+        ):
+            self.enterContext(patch.dict(collection.__dict__))
+            collection.__dict__.pop('_countries', None)
+        return countries
 
     def test_duplicate_country_keys_are_rejected(self) -> None:
         """

@@ -3,7 +3,9 @@ Represent countries and areas from the synced UN M49 overview.
 """
 
 import json
+from collections import defaultdict
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -60,8 +62,45 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
 COUNTRIES = CountryCollection(load_countries)
 
 
+class _GeographicNode:
+    __slots__ = ()
+
+    def __getitem__(self, code: str) -> '_GeographicNode':
+        """
+        Look up a geographic child by M49 code.
+        """
+        return self.children[code]
+
+    @property
+    def children(self) -> CountryCollection['_GeographicNode']:
+        """
+        Return the immediate geographic subdivisions keyed by M49 code.
+        """
+        return CountryCollection(lambda: _geography().children.get(self, {}))
+
+    @property
+    def countries(self) -> 'MetaCountryCollection':
+        """
+        Return the countries assigned directly to this geographic node.
+        """
+        from django_media_tracker.apps.locales.data.countries import meta
+
+        return meta.MetaCountryCollection(lambda: _geography().countries.get(self, {}))
+
+
+class _Subdivision(_GeographicNode):
+    __slots__ = ()
+
+    @property
+    def parent(self) -> _GeographicNode:
+        """
+        Resolve the nearest classified geographic ancestor.
+        """
+        return _geography().parents[self]
+
+
 @dataclass(frozen=True, slots=True)
-class Planet:
+class Planet(_GeographicNode):
     """
     Represent an M49 global area.
     """
@@ -69,28 +108,9 @@ class Planet:
     code: str
     name: str
 
-    def __getitem__(self, code: str) -> 'Region':
-        """
-        Look up a child region by M49 code.
-        """
-        return self.children[code]
-
-    @property
-    def children(self) -> CountryCollection['Region']:
-        """
-        Return regions in this global area, keyed by M49 code.
-        """
-        return CountryCollection(
-            lambda: {
-                region.code: region
-                for region in REGIONS.values()
-                if region.global_code == self.code
-            },
-        )
-
 
 @dataclass(frozen=True, slots=True)
-class Region:
+class Region(_Subdivision):
     """
     Represent an M49 region within a global area.
     """
@@ -99,35 +119,9 @@ class Region:
     name: str
     global_code: str
 
-    def __getitem__(self, code: str) -> 'SubRegion':
-        """
-        Look up a child subregion by M49 code.
-        """
-        return self.children[code]
-
-    @property
-    def parent(self) -> Planet:
-        """
-        Resolve the containing global area.
-        """
-        return PLANETS[self.global_code]
-
-    @property
-    def children(self) -> CountryCollection['SubRegion']:
-        """
-        Return subregions in this region, keyed by M49 code.
-        """
-        return CountryCollection(
-            lambda: {
-                subregion.code: subregion
-                for subregion in SUBREGIONS.values()
-                if subregion.region_code == self.code
-            },
-        )
-
 
 @dataclass(frozen=True, slots=True)
-class SubRegion:
+class SubRegion(_Subdivision):
     """
     Represent an M49 subregion within a region.
     """
@@ -136,35 +130,9 @@ class SubRegion:
     name: str
     region_code: str
 
-    def __getitem__(self, code: str) -> 'IntermediateRegion':
-        """
-        Look up a child intermediate region by M49 code.
-        """
-        return self.children[code]
-
-    @property
-    def parent(self) -> Region:
-        """
-        Resolve the containing region.
-        """
-        return REGIONS[self.region_code]
-
-    @property
-    def children(self) -> CountryCollection['IntermediateRegion']:
-        """
-        Return intermediate regions in this subregion, keyed by M49 code.
-        """
-        return CountryCollection(
-            lambda: {
-                region.code: region
-                for region in INTERMEDIATE_REGIONS.values()
-                if region.subregion_code == self.code
-            },
-        )
-
 
 @dataclass(frozen=True, slots=True)
-class IntermediateRegion:
+class IntermediateRegion(_Subdivision):
     """
     Represent an M49 intermediate region within a subregion.
     """
@@ -173,68 +141,81 @@ class IntermediateRegion:
     name: str
     subregion_code: str
 
-    def __getitem__(self, code: str) -> 'Country':
-        """
-        Look up a child country by its primary key or ISO numeric code.
-        """
-        return self.children[code]
 
-    @property
-    def parent(self) -> SubRegion:
-        """
-        Resolve the containing subregion.
-        """
-        return SUBREGIONS[self.subregion_code]
+@dataclass(slots=True)
+class _Geography:
+    planets: dict[str, Planet]
+    regions: dict[str, Region]
+    subregions: dict[str, SubRegion]
+    intermediate_regions: dict[str, IntermediateRegion]
+    parents: dict[_Subdivision, _GeographicNode]
+    children: dict[_GeographicNode, dict[str, _GeographicNode]]
+    countries: dict[_GeographicNode, dict[str, 'Country']]
 
-    @property
-    def children(self) -> 'MetaCountryCollection':
-        """
-        Return combined country records assigned to this intermediate region.
-        """
-        from django_media_tracker.apps.locales.data.countries import meta
 
-        return meta.MetaCountryCollection(
-            lambda: {
-                country.code: country
-                for country in meta.COUNTRIES.values()
-                if country.intermediate_region_code == self.code
-            },
+@cache
+def _geography() -> _Geography:
+    from django_media_tracker.apps.locales.data.countries import meta
+
+    geography = _Geography(
+        planets={},
+        regions={},
+        subregions={},
+        intermediate_regions={},
+        parents={},
+        children=defaultdict(dict),
+        countries=defaultdict(dict),
+    )
+    for country in meta.COUNTRIES.values():
+        record = country.unm49
+        node: _GeographicNode
+        if record is None:
+            node = geography.planets.setdefault('', Planet('', ''))
+        else:
+            node = _assign_geographic_nodes(geography, record)
+        geography.countries[node][country.code] = country
+    return geography
+
+
+def _assign_geographic_nodes(
+    geography: _Geography, record: UNM49Country
+) -> _GeographicNode:
+    planet = geography.planets.setdefault(
+        record.global_code, Planet(record.global_code, record.global_name)
+    )
+    node: _GeographicNode = planet
+    if record.region_code:
+        region = geography.regions.setdefault(
+            record.region_code,
+            Region(record.region_code, record.region_name, record.global_code),
         )
+        geography.parents[region] = node
+        geography.children[node][region.code] = region
+        node = region
+    if record.subregion_code:
+        subregion = geography.subregions.setdefault(
+            record.subregion_code,
+            SubRegion(record.subregion_code, record.subregion_name, record.region_code),
+        )
+        geography.parents[subregion] = node
+        geography.children[node][subregion.code] = subregion
+        node = subregion
+    if record.intermediate_region_code:
+        intermediate = geography.intermediate_regions.setdefault(
+            record.intermediate_region_code,
+            IntermediateRegion(
+                record.intermediate_region_code,
+                record.intermediate_region_name,
+                record.subregion_code,
+            ),
+        )
+        geography.parents[intermediate] = node
+        geography.children[node][intermediate.code] = intermediate
+        node = intermediate
+    return node
 
 
-PLANETS = CountryCollection(
-    lambda: {
-        country.global_code: Planet(country.global_code, country.global_name)
-        for country in COUNTRIES.values()
-        if country.global_code
-    },
-)
-REGIONS = CountryCollection(
-    lambda: {
-        country.region_code: Region(
-            country.region_code, country.region_name, country.global_code
-        )
-        for country in COUNTRIES.values()
-        if country.region_code
-    },
-)
-SUBREGIONS = CountryCollection(
-    lambda: {
-        country.subregion_code: SubRegion(
-            country.subregion_code, country.subregion_name, country.region_code
-        )
-        for country in COUNTRIES.values()
-        if country.subregion_code
-    },
-)
-INTERMEDIATE_REGIONS = CountryCollection(
-    lambda: {
-        country.intermediate_region_code: IntermediateRegion(
-            country.intermediate_region_code,
-            country.intermediate_region_name,
-            country.subregion_code,
-        )
-        for country in COUNTRIES.values()
-        if country.intermediate_region_code
-    },
-)
+PLANETS = CountryCollection(lambda: _geography().planets)
+REGIONS = CountryCollection(lambda: _geography().regions)
+SUBREGIONS = CountryCollection(lambda: _geography().subregions)
+INTERMEDIATE_REGIONS = CountryCollection(lambda: _geography().intermediate_regions)

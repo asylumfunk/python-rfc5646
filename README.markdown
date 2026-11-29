@@ -117,10 +117,16 @@ short name for its `name` attribute.
 The UN M49 geographic collections are `unm49.PLANETS`, `unm49.REGIONS`,
 `unm49.SUBREGIONS`, and `unm49.INTERMEDIATE_REGIONS`. Look up entries by
 three-digit string codes such as `unm49.PLANETS['001']`. Each entry exposes
-`children` for the next level, and each level below the planet links back
-through `parent`. Intermediate region children are combined country records.
-Index an entry directly to look up a child by the same code accepted by
-`children`, as in `unm49.PLANETS['001']['150']`.
+`children` for its geographic subdivisions. Index the entry directly to
+look up a geographic child, as in `unm49.PLANETS['001']['150']`. A subdivision's
+`parent` links back to its nearest classified ancestor.
+
+Each entry's `countries` mapping contains the combined country and area
+records whose deepest UN M49 classification is that entry. For example, use
+`unm49.PLANETS['001']['150']['039'].countries['AD']` for Andorra and
+`unm49.PLANETS['001'].countries['AQ']` for Antarctica. Records without a UN M49
+classification are grouped under `unm49.PLANETS['']`, as in
+`unm49.PLANETS[''].countries['TW']`.
 
 In the same package, look up subdivisions by full code with
 `iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code
