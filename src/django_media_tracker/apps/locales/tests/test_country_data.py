@@ -181,6 +181,7 @@ class CountryDataTests(TestCase):
         self.assertIs(intermediate.countries['020'], countries['AD'])
         self.assertIs(intermediate.countries['999'], countries['999'])
         self.assertIsNone(intermediate.countries.get('TW'))
+        self.assertIs(unm49.COUNTRIES['AD'].parent, intermediate)
 
     def test_un_geography_assigns_countries_to_deepest_classified_node(self) -> None:
         """
@@ -213,6 +214,9 @@ class CountryDataTests(TestCase):
         self.assertIs(europe.countries['998'], countries['998'])
         self.assertIs(southern_europe.countries['020'], countries['AD'])
         self.assertIs(unclassified.countries['tw'], countries['TW'])
+        self.assertIs(unm49.COUNTRIES['999'].parent, world)
+        self.assertIs(unm49.COUNTRIES['998'].parent, europe)
+        self.assertIs(unm49.COUNTRIES['AD'].parent, southern_europe)
 
     def test_un_geography_preserves_codes_after_missing_levels(self) -> None:
         """

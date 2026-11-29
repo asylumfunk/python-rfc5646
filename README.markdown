@@ -127,6 +127,8 @@ records whose deepest UN M49 classification is that entry. For example, use
 `unm49.PLANETS['001'].countries['AQ']` for Antarctica. Records without a UN M49
 classification are grouped under `unm49.PLANETS['']`, as in
 `unm49.PLANETS[''].countries['TW']`.
+On a UN M49 country record, `parent` links back to the geographic entry
+that lists it, as in `unm49.COUNTRIES['AD'].parent`.
 
 In the same package, look up subdivisions by full code with
 `iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code

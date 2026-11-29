@@ -43,6 +43,19 @@ class UNM49Country:
     landlocked_developing_countries: str = ''
     small_island_developing_states: str = ''
 
+    @property
+    def parent(self) -> 'IntermediateRegion | SubRegion | Region | Planet':
+        """
+        Resolve the deepest geographic classification for this country or area.
+        """
+        if self.intermediate_region_code:
+            return INTERMEDIATE_REGIONS[self.intermediate_region_code]
+        if self.subregion_code:
+            return SUBREGIONS[self.subregion_code]
+        if self.region_code:
+            return REGIONS[self.region_code]
+        return PLANETS[self.global_code]
+
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
     """
