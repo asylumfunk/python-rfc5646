@@ -45,6 +45,16 @@ class UNM49Country:
     small_island_developing_states: bool = False
 
     @property
+    def iana_region(self) -> 'RegionSubtag | None':
+        """
+        Resolve an IANA region subtag by alpha-2 code, then by M49 code.
+        """
+        from django_media_tracker.apps.locales.data import iana_subtag_registry
+
+        regions = iana_subtag_registry.REGIONS
+        return regions.get(self.iso_alpha2_code) or regions.get(self.m49_code)
+
+    @property
     def planet(self) -> 'Planet':
         """
         Resolve the planet identified by the global code.

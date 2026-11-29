@@ -107,6 +107,9 @@ through `iso_country` for alpha-2 codes and `unm49_geography` for numeric
 codes. For example, IANA `TW` links to Taiwan's ISO record, and `021`
 links to Northern America. A link returns `None` when its snapshot has
 no matching entry, as with `unm49_geography` for North America (`003`).
+UN M49 country and area records also expose `iana_region`, using their
+alpha-2 code first and their M49 country code as a fallback. IANA region
+records link back to those entries through `unm49_country`.
 
 For script lookups without a database, the `locales.data.scripts` modules
 `iso15924`, `unicode_cldr`, and `meta` each expose a read-only `SCRIPTS`

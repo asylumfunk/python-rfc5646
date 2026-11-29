@@ -173,6 +173,26 @@ class RegionSubtag(_Subtag):
         return None
 
     @property
+    def unm49_country(self) -> unm49.UNM49Country | None:
+        """
+        Resolve an exact alpha-2 or M49 code to a UN country or area.
+        """
+        from django_media_tracker.apps.locales.data.countries import unm49
+
+        if len(self.subtag) == 2 and self.subtag.isalpha():
+            return unm49.COUNTRIES.get(self.subtag)
+        if len(self.subtag) == 3 and self.subtag.isascii() and self.subtag.isdecimal():
+            return next(
+                (
+                    country
+                    for country in unm49.COUNTRIES.values()
+                    if country.m49_code == self.subtag
+                ),
+                None,
+            )
+        return None
+
+    @property
     def unm49_geography(
         self,
     ) -> (

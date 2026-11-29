@@ -377,6 +377,7 @@ class CountryDataTests(TestCase):
             patch.dict(iso3166_1.COUNTRIES.__dict__, _countries=iso_records)
         )
         region_codes = (
+            'AD',
             'TW',
             'AN',
             'QM..QZ',
@@ -386,6 +387,7 @@ class CountryDataTests(TestCase):
             '998',
             '003',
             '020',
+            '999',
         )
         registry = iana.RegistryCollection(
             lambda: {
@@ -399,10 +401,21 @@ class CountryDataTests(TestCase):
         self.assertIs(taiwan.iana_region, registry['tw'])
         self.assertIs(registry['tw'].iso_country, taiwan)
         self.assertIsNone(registry['tw'].unm49_geography)
-        self.assertIsNone(iso_records['AD'].iana_region)
+        self.assertIs(iso_records['AD'].iana_region, registry['AD'])
         self.assertIsNone(registry['AN'].iso_country)
         self.assertIsNone(registry['QM..QZ'].iso_country)
         self.assertIsNone(registry['QM..QZ'].unm49_geography)
+        andorra = unm49.COUNTRIES['AD']
+        self.assertIs(andorra.iana_region, registry['ad'])
+        self.assertIs(registry['ad'].unm49_country, andorra)
+        self.assertIs(registry['020'].unm49_country, andorra)
+        area = unm49.COUNTRIES['999']
+        self.assertIs(area.iana_region, registry['999'])
+        self.assertIs(registry['999'].unm49_country, area)
+        self.assertIsNone(registry['TW'].unm49_country)
+        self.assertIsNone(registry['QM..QZ'].unm49_country)
+        self.assertIsNone(registry['021'].unm49_country)
+        self.assertIsNone(registry['003'].unm49_country)
 
         for node in (
             unm49.PLANETS['001'],
