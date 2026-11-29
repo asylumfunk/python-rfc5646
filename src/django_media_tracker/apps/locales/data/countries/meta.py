@@ -40,6 +40,17 @@ class Country:
             return self.iso3166_1.short_name_lower_case
         return self.unm49.country_or_area if self.unm49 is not None else None
 
+    @property
+    def parent(
+        self,
+    ) -> unm49.IntermediateRegion | unm49.SubRegion | unm49.Region | unm49.Planet:
+        """
+        Resolve the UN M49 geographic parent or the unclassified root.
+        """
+        if self.unm49 is not None:
+            return self.unm49.parent
+        return unm49.PLANETS['']
+
     def __getitem__(self, code: str) -> 'ISO3166Subdivision':
         """
         Look up a child subdivision by its suffix or full code.
