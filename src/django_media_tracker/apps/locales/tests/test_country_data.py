@@ -12,6 +12,7 @@ from unittest import TestCase
 from unittest.mock import Mock
 from unittest.mock import patch
 
+from django_media_tracker.apps.locales.data import iana_subtag_registry as iana
 from django_media_tracker.apps.locales.data.countries import CountryCollection
 from django_media_tracker.apps.locales.data.countries import iso3166_1
 from django_media_tracker.apps.locales.data.countries import meta
@@ -356,6 +357,68 @@ class CountryDataTests(TestCase):
         self.assertIs(intermediate, unm49.INTERMEDIATE_REGIONS['998'])
         self.assertIs(intermediate.parent, world['150'])
         self.assertIs(intermediate.countries['999'], countries['999'])
+
+    def test_iana_regions_link_to_iso_countries_and_un_geography(self) -> None:
+        """
+        Resolve exact alpha-2 and geographic codes in both directions.
+        """
+        self.un_records[0].update(
+            region_code='019',
+            region_name='Americas',
+            subregion_code='021',
+            subregion_name='Northern America',
+            intermediate_region_code='998',
+            intermediate_region_name='Example intermediate region',
+        )
+        self.write_snapshot(self.un_path, self.un_records)
+        self._patch_geography()
+        iso_records = iso3166_1.load_countries(self.iso_path)
+        self.enterContext(
+            patch.dict(iso3166_1.COUNTRIES.__dict__, _countries=iso_records)
+        )
+        region_codes = (
+            'TW',
+            'AN',
+            'QM..QZ',
+            '001',
+            '019',
+            '021',
+            '998',
+            '003',
+            '020',
+        )
+        registry = iana.RegistryCollection(
+            lambda: {
+                'region': {code: {'Description': [code]} for code in region_codes},
+            },
+            iana.RegionSubtag,
+        )
+        self.enterContext(patch.object(iana, 'REGIONS', registry))
+
+        taiwan = iso_records['TW']
+        self.assertIs(taiwan.iana_region, registry['tw'])
+        self.assertIs(registry['tw'].iso_country, taiwan)
+        self.assertIsNone(registry['tw'].unm49_geography)
+        self.assertIsNone(iso_records['AD'].iana_region)
+        self.assertIsNone(registry['AN'].iso_country)
+        self.assertIsNone(registry['QM..QZ'].iso_country)
+        self.assertIsNone(registry['QM..QZ'].unm49_geography)
+
+        for node in (
+            unm49.PLANETS['001'],
+            unm49.REGIONS['019'],
+            unm49.SUBREGIONS['021'],
+            unm49.INTERMEDIATE_REGIONS['998'],
+        ):
+            with self.subTest(code=node.code):
+                iana_region = registry[node.code]
+                self.assertIs(node.iana_region, iana_region)
+                self.assertIs(iana_region.unm49_geography, node)
+                self.assertIsNone(iana_region.iso_country)
+
+        self.assertIsNone(unm49.PLANETS[''].iana_region)
+        self.assertIsNone(registry['003'].unm49_geography)
+        self.assertIsNone(registry['020'].unm49_geography)
 
     def _patch_geography(self) -> meta.MetaCountryCollection:
         un_countries = unm49.load_countries(self.un_path)

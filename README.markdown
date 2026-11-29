@@ -101,6 +101,13 @@ or whole tag case-insensitively, as in `REGIONS['us']`, or iterate over
 records with `REGIONS.values()`. Private-use ranges are entries under their
 literal keys, such as `REGIONS['QM..QZ']`.
 
+ISO 3166-1 country records and UN M49 geographic nodes expose
+`iana_region` for their exact IANA match. IANA region records link back
+through `iso_country` for alpha-2 codes and `unm49_geography` for numeric
+codes. For example, IANA `TW` links to Taiwan's ISO record, and `021`
+links to Northern America. A link returns `None` when its snapshot has
+no matching entry, as with `unm49_geography` for North America (`003`).
+
 For script lookups without a database, the `locales.data.scripts` modules
 `iso15924`, `unicode_cldr`, and `meta` each expose a read-only `SCRIPTS`
 mapping. They load the synced files in `etc/` on first access. Iterate over

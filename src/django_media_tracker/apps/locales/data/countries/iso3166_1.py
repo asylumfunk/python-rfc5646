@@ -6,9 +6,13 @@ import json
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.data.countries import CountryCollection
+
+if TYPE_CHECKING:
+    from django_media_tracker.apps.locales.data.iana_subtag_registry import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.json'
 
@@ -35,6 +39,16 @@ class ISO3166Country:
     change_history: list[dict[str, object]] | None = None
     short_name_fr: str | None = None
     short_name_lower_case_fr: str | None = None
+
+    @property
+    def iana_region(self) -> 'RegionSubtag | None':
+        """
+        Resolve the IANA region subtag registered for this alpha-2 code.
+        """
+        from django_media_tracker.apps.locales.data import iana_subtag_registry
+
+        return iana_subtag_registry.REGIONS.get(self.alpha2_code)
+
     full_name_fr: str | None = None
     remarks_fr: str | None = None
 

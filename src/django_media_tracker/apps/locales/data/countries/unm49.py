@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from django_media_tracker.apps.locales.data.countries.meta import (
         MetaCountryCollection,
     )
+    from django_media_tracker.apps.locales.data.iana_subtag_registry import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_un-m-49.json'
 
@@ -109,12 +110,22 @@ COUNTRIES = CountryCollection(
 
 class _GeographicNode:
     __slots__ = ()
+    code: str
 
     def __getitem__(self, code: str) -> '_GeographicNode':
         """
         Look up a geographic child by M49 code.
         """
         return self.children[code]
+
+    @property
+    def iana_region(self) -> 'RegionSubtag | None':
+        """
+        Resolve the IANA region subtag registered for this M49 geographic code.
+        """
+        from django_media_tracker.apps.locales.data import iana_subtag_registry
+
+        return iana_subtag_registry.REGIONS.get(self.code) if self.code else None
 
     @property
     def children(self) -> CountryCollection['_GeographicNode']:

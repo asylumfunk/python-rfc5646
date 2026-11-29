@@ -2,6 +2,8 @@
 Expose typed records from the local IANA Language Subtag Registry.
 """
 
+from __future__ import annotations
+
 import re
 from collections.abc import Callable
 from collections.abc import Iterator
@@ -10,8 +12,13 @@ from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import ClassVar
 from typing import TypeVar
+
+if TYPE_CHECKING:
+    from django_media_tracker.apps.locales.data.countries import iso3166_1
+    from django_media_tracker.apps.locales.data.countries import unm49
 
 DEFAULT_PATH = (
     Path(__file__).resolve().parents[5] / 'etc' / 'language_iana-subtag-registry.txt'
@@ -153,6 +160,37 @@ class RegionSubtag(_Subtag):
 
     __slots__ = ()
     type = 'region'
+
+    @property
+    def iso_country(self) -> 'iso3166_1.ISO3166Country | None':
+        """
+        Resolve an alpha-2 subtag to its ISO 3166-1 country or area.
+        """
+        from django_media_tracker.apps.locales.data.countries import iso3166_1
+
+        if len(self.subtag) == 2 and self.subtag.isalpha():
+            return iso3166_1.COUNTRIES.get(self.subtag)
+        return None
+
+    @property
+    def unm49_geography(
+        self,
+    ) -> (
+        unm49.Planet | unm49.Region | unm49.SubRegion | unm49.IntermediateRegion | None
+    ):
+        """
+        Resolve a three-digit subtag to an exact UN M49 geographic entry.
+        """
+        from django_media_tracker.apps.locales.data.countries import unm49
+
+        if len(self.subtag) == 3 and self.subtag.isascii() and self.subtag.isdecimal():
+            return (
+                unm49.PLANETS.get(self.subtag)
+                or unm49.REGIONS.get(self.subtag)
+                or unm49.SUBREGIONS.get(self.subtag)
+                or unm49.INTERMEDIATE_REGIONS.get(self.subtag)
+            )
+        return None
 
 
 class VariantSubtag(_Subtag):
