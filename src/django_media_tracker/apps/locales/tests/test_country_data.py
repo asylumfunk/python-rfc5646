@@ -95,20 +95,25 @@ class CountryDataTests(TestCase):
         self.assertIsNone(countries.get('XX'))
         load.assert_called_once_with()
 
-    def test_iso_collection_accepts_numeric_codes(self) -> None:
+    def test_meta_collection_accepts_numeric_codes(self) -> None:
         """
         Resolve padded numeric codes to the same records as alpha-2 codes.
         """
-        countries = iso3166_1.ISO3166CountryCollection(
-            lambda: iso3166_1.load_countries(self.iso_path),
+        countries = meta.MetaCountryCollection(
+            lambda: meta.combine_countries(
+                iso3166_1.load_countries(self.iso_path),
+                unm49.load_countries(self.un_path),
+            ),
         )
 
         self.assertIs(countries['020'], countries['ad'])
         self.assertIs(countries.get('158'), countries['TW'])
-        self.assertIsNone(countries.get('999'))
+        self.assertEqual(countries['999'].name, 'Example area')
+        self.assertIsNone(countries.get('000'))
         self.assertEqual(
             list(countries),
             [
+                '999',
                 'AD',
                 'TW',
             ],

@@ -5,6 +5,7 @@ Combine country records from the synced ISO 3166-1 and UN M49 snapshots.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import fields
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from django_media_tracker.apps.locales.data.countries import CountryCollection
@@ -91,4 +92,26 @@ def combine_countries(
     }
 
 
-COUNTRIES = CountryCollection(combine_countries)
+class MetaCountryCollection(CountryCollection[Country]):
+    """
+    Index combined country records by their primary keys and ISO numeric codes.
+    """
+
+    @cached_property
+    def _countries_by_numeric_code(self) -> dict[str, Country]:
+        return {
+            country.iso3166_1.numeric_code: country
+            for country in self._countries.values()
+            if country.iso3166_1 is not None
+        }
+
+    def __getitem__(self, code: str) -> Country:
+        """
+        Resolve primary keys first, including numeric keys for UN-only areas.
+        """
+        if len(code) == 3 and code.isdecimal() and code not in self._countries:
+            return self._countries_by_numeric_code[code]
+        return super().__getitem__(code)
+
+
+COUNTRIES = MetaCountryCollection(combine_countries)
