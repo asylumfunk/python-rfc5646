@@ -11,6 +11,7 @@ from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.data.countries import CountryCollection
 
 if TYPE_CHECKING:
+    from django_media_tracker.apps.locales.data.countries.meta import Country
     from django_media_tracker.apps.locales.data.countries.meta import (
         MetaCountryCollection,
     )
@@ -68,6 +69,12 @@ class Planet:
     code: str
     name: str
 
+    def __getitem__(self, code: str) -> 'Region':
+        """
+        Look up a child region by M49 code.
+        """
+        return self.children[code]
+
     @property
     def children(self) -> CountryCollection['Region']:
         """
@@ -91,6 +98,12 @@ class Region:
     code: str
     name: str
     global_code: str
+
+    def __getitem__(self, code: str) -> 'SubRegion':
+        """
+        Look up a child subregion by M49 code.
+        """
+        return self.children[code]
 
     @property
     def parent(self) -> Planet:
@@ -123,6 +136,12 @@ class SubRegion:
     name: str
     region_code: str
 
+    def __getitem__(self, code: str) -> 'IntermediateRegion':
+        """
+        Look up a child intermediate region by M49 code.
+        """
+        return self.children[code]
+
     @property
     def parent(self) -> Region:
         """
@@ -153,6 +172,12 @@ class IntermediateRegion:
     code: str
     name: str
     subregion_code: str
+
+    def __getitem__(self, code: str) -> 'Country':
+        """
+        Look up a child country by its primary key or ISO numeric code.
+        """
+        return self.children[code]
 
     @property
     def parent(self) -> SubRegion:

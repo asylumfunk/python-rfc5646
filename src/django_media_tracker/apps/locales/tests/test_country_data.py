@@ -189,6 +189,14 @@ class CountryDataTests(TestCase):
         self.assertIs(region.parent, planet)
         self.assertIs(subregion.parent, region)
         self.assertIs(intermediate.parent, subregion)
+        self.assertIs(planet['150'], region)
+        self.assertIs(region['039'], subregion)
+        self.assertIs(subregion['999'], intermediate)
+        self.assertIs(intermediate['ad'], countries['AD'])
+        self.assertIs(intermediate['020'], countries['AD'])
+        self.assertIs(intermediate['999'], countries['999'])
+        with self.assertRaises(KeyError):
+            intermediate['TW']
         children = intermediate.children
         self.assertIsInstance(children, meta.MetaCountryCollection)
         self.assertIs(children['ad'], countries['AD'])

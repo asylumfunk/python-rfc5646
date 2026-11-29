@@ -119,6 +119,8 @@ The UN M49 geographic collections are `unm49.PLANETS`, `unm49.REGIONS`,
 three-digit string codes such as `unm49.PLANETS['001']`. Each entry exposes
 `children` for the next level, and each level below the planet links back
 through `parent`. Intermediate region children are combined country records.
+Index an entry directly to look up a child by the same code accepted by
+`children`, as in `unm49.PLANETS['001']['150']`.
 
 In the same package, look up subdivisions by full code with
 `iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code
