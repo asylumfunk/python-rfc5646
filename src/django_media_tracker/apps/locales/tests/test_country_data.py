@@ -230,7 +230,16 @@ class CountryDataTests(TestCase):
         self.assertIs(intermediate.countries['020'], countries['AD'])
         self.assertIs(intermediate.countries['999'], countries['999'])
         self.assertIsNone(intermediate.countries.get('TW'))
-        self.assertIs(unm49.COUNTRIES['AD'].parent, intermediate)
+        andorra = unm49.COUNTRIES['AD']
+        self.assertIs(andorra.planet, planet)
+        self.assertIs(andorra.region, region)
+        self.assertIs(andorra.subregion, subregion)
+        self.assertIs(andorra.intermediate_region, intermediate)
+        self.assertIs(andorra.parent, intermediate)
+        self.assertIs(countries['AD'].planet, planet)
+        self.assertIs(countries['AD'].region, region)
+        self.assertIs(countries['AD'].subregion, subregion)
+        self.assertIs(countries['AD'].intermediate_region, intermediate)
         self.assertIs(countries['AD'].parent, intermediate)
 
     def test_un_geography_assigns_countries_to_deepest_classified_node(self) -> None:
@@ -264,13 +273,23 @@ class CountryDataTests(TestCase):
         self.assertIs(europe.countries['998'], countries['998'])
         self.assertIs(southern_europe.countries['020'], countries['AD'])
         self.assertIs(unclassified.countries['tw'], countries['TW'])
-        self.assertIs(unm49.COUNTRIES['999'].parent, world)
+        world_area = unm49.COUNTRIES['999']
+        self.assertIs(world_area.planet, world)
+        self.assertIsNone(world_area.region)
+        self.assertIsNone(world_area.subregion)
+        self.assertIsNone(world_area.intermediate_region)
+        self.assertIs(world_area.parent, world)
         self.assertIs(unm49.COUNTRIES['998'].parent, europe)
         self.assertIs(unm49.COUNTRIES['AD'].parent, southern_europe)
         self.assertIs(countries['999'].parent, world)
         self.assertIs(countries['998'].parent, europe)
         self.assertIs(countries['AD'].parent, southern_europe)
         self.assertIs(countries['TW'].parent, unclassified)
+        self.assertIsNone(countries['999'].region)
+        self.assertIsNone(countries['TW'].planet)
+        self.assertIsNone(countries['TW'].region)
+        self.assertIsNone(countries['TW'].subregion)
+        self.assertIsNone(countries['TW'].intermediate_region)
 
     def test_un_geography_preserves_codes_after_missing_levels(self) -> None:
         """

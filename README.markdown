@@ -135,8 +135,11 @@ classification are grouped under `unm49.PLANETS['']`, as in
 `unm49.PLANETS[''].countries['TW']`.
 On a UN M49 country record, `parent` links back to the geographic entry
 that lists it, as in `unm49.COUNTRIES['AD'].parent`.
-The combined record also exposes this link through `meta.COUNTRIES['AD'].parent`.
-For ISO-only countries, `parent` returns the unclassified root.
+Use `planet`, `region`, `subregion`, or `intermediate_region` to look up a
+specific level. Optional levels with no code return `None`.
+The combined record exposes the same geographic properties and `parent`,
+as in `meta.COUNTRIES['AD'].region`. For ISO-only countries, the four level
+properties return `None` and `parent` returns the unclassified root.
 
 In the same package, look up subdivisions by full code with
 `iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code

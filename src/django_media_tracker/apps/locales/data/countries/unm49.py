@@ -44,17 +44,41 @@ class UNM49Country:
     small_island_developing_states: bool = False
 
     @property
+    def planet(self) -> 'Planet':
+        """
+        Resolve the planet identified by the global code.
+        """
+        return PLANETS[self.global_code]
+
+    @property
+    def region(self) -> 'Region | None':
+        """
+        Resolve the region when the country has a region code.
+        """
+        return REGIONS[self.region_code] if self.region_code else None
+
+    @property
+    def subregion(self) -> 'SubRegion | None':
+        """
+        Resolve the subregion when the country has a subregion code.
+        """
+        return SUBREGIONS[self.subregion_code] if self.subregion_code else None
+
+    @property
+    def intermediate_region(self) -> 'IntermediateRegion | None':
+        """
+        Resolve the intermediate region when the country has its code.
+        """
+        if self.intermediate_region_code:
+            return INTERMEDIATE_REGIONS[self.intermediate_region_code]
+        return None
+
+    @property
     def parent(self) -> 'IntermediateRegion | SubRegion | Region | Planet':
         """
         Resolve the deepest geographic classification for this country or area.
         """
-        if self.intermediate_region_code:
-            return INTERMEDIATE_REGIONS[self.intermediate_region_code]
-        if self.subregion_code:
-            return SUBREGIONS[self.subregion_code]
-        if self.region_code:
-            return REGIONS[self.region_code]
-        return PLANETS[self.global_code]
+        return self.intermediate_region or self.subregion or self.region or self.planet
 
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:

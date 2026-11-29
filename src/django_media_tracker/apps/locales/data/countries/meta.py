@@ -42,6 +42,34 @@ class Country:
         return self.unm49.country_or_area if self.unm49 is not None else None
 
     @property
+    def planet(self) -> unm49.Planet | None:
+        """
+        Return the planet from the UN M49 record, if present.
+        """
+        return self.unm49.planet if self.unm49 is not None else None
+
+    @property
+    def region(self) -> unm49.Region | None:
+        """
+        Return the region from the UN M49 record, if present.
+        """
+        return self.unm49.region if self.unm49 is not None else None
+
+    @property
+    def subregion(self) -> unm49.SubRegion | None:
+        """
+        Return the subregion from the UN M49 record, if present.
+        """
+        return self.unm49.subregion if self.unm49 is not None else None
+
+    @property
+    def intermediate_region(self) -> unm49.IntermediateRegion | None:
+        """
+        Return the intermediate region from the UN M49 record, if present.
+        """
+        return self.unm49.intermediate_region if self.unm49 is not None else None
+
+    @property
     def parent(
         self,
     ) -> unm49.IntermediateRegion | unm49.SubRegion | unm49.Region | unm49.Planet:
