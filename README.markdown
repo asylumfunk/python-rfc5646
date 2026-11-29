@@ -114,6 +114,10 @@ three-digit M49 code as its key. The combined mapping retains entries
 from either source, exposes both records' fields, and prefers the ISO
 short name for its `name` attribute.
 
+The UN M49 flags for least developed countries, landlocked developing
+countries, and small island developing states are booleans. A non-empty
+source value means `True`, and an empty or missing value means `False`.
+
 The UN M49 geographic collections are `unm49.PLANETS`, `unm49.REGIONS`,
 `unm49.SUBREGIONS`, and `unm49.INTERMEDIATE_REGIONS`. Look up entries by
 three-digit string codes such as `unm49.PLANETS['001']`. Each entry exposes

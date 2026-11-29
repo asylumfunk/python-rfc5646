@@ -39,9 +39,9 @@ class UNM49Country:
     intermediate_region_name: str
     iso_alpha2_code: str = ''
     iso_alpha3_code: str = ''
-    least_developed_countries: str = ''
-    landlocked_developing_countries: str = ''
-    small_island_developing_states: str = ''
+    least_developed_countries: bool = False
+    landlocked_developing_countries: bool = False
+    small_island_developing_states: bool = False
 
     @property
     def parent(self) -> 'IntermediateRegion | SubRegion | Region | Planet':
@@ -64,6 +64,12 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
     records = json.loads(path.read_text(encoding='utf-8'))['countries']
     countries: dict[str, UNM49Country] = {}
     for record in records:
+        for flag in (
+            'least_developed_countries',
+            'landlocked_developing_countries',
+            'small_island_developing_states',
+        ):
+            record[flag] = bool(record.get(flag))
         country = UNM49Country(**record)
         code = country.iso_alpha2_code or country.m49_code
         if not code or code in countries:

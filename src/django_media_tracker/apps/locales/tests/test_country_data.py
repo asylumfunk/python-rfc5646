@@ -142,6 +142,26 @@ class CountryDataTests(TestCase):
         with self.assertRaises(AttributeError):
             getattr(andorra, 'unrecognized_field')
 
+    def test_un_country_membership_flags_are_booleans(self) -> None:
+        """
+        Convert populated flags to True and empty or omitted flags to False.
+        """
+        for flag in (
+            'least_developed_countries',
+            'landlocked_developing_countries',
+            'small_island_developing_states',
+        ):
+            with self.subTest(flag=flag):
+                countries = unm49.load_countries(self.un_path)
+                self.assertIs(getattr(countries['AD'], flag), False)
+
+                self.un_records[0][flag] = 'x'
+                self.un_records[1][flag] = ''
+                self.write_snapshot(self.un_path, self.un_records)
+                countries = unm49.load_countries(self.un_path)
+                self.assertIs(getattr(countries['AD'], flag), True)
+                self.assertIs(getattr(countries['999'], flag), False)
+
     def test_un_geography_links_regions_and_combined_countries(self) -> None:
         """
         Build a deduplicated hierarchy and resolve links in both directions.
