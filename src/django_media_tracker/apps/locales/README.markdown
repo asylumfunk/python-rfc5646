@@ -48,6 +48,8 @@ For ISO 639 lookups without a database, the `locales.language` modules
 Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 `iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']` for a lookup.
 The ISO 639-2 and ISO 639-3 collections accept available alternate codes.
+ISO 639-1 records expose the alpha-2 code and bilingual names. Use ISO 639-2
+for bibliographic and terminological alpha-3 codes.
 Use `.values()` to iterate over records, including language groups and
 families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into
 individual codes.
