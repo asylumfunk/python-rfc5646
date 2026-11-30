@@ -135,10 +135,10 @@ their ISO 639-3 language type and IANA deprecation date. Primary and
 extended subtags store IANA scope, defaulting to `individual` when
 `Scope:` is absent.
 
-The database import also stores IANA registration dates (`Added:`) on
-subtags and on whole tags explicitly registered by IANA that the importer
-supports. Rerun `locale_sync_db` after migrating to populate scope and
-registration dates on existing records.
+The database import stores IANA registration and deprecation dates
+on subtags, including extlangs, and on registered grandfathered and
+redundant whole tags. Rerun `locale_sync_db` after migrating to populate
+those dates on existing records. Both dates are visible in Django Admin.
 
 Run `make data.migrate` to create the tables, then import the synced files
 with `.venv/bin/python -B src/manage.py locale_sync_db`. The import uses

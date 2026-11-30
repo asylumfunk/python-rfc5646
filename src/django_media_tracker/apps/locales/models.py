@@ -221,6 +221,7 @@ class ExtendedLanguageSubtag(models.Model):
         related_name='extended_subtags',
     )
     added_on = models.DateField(blank=True, null=True)
+    deprecated_on = models.DateField(blank=True, null=True)
     scope = models.CharField(
         max_length=13,
         choices=LanguageScope,
@@ -360,6 +361,11 @@ class Language(models.Model):
         null=True,
         help_text='IANA registration date for this whole tag, when available.',
     )
+    deprecated_on = models.DateField(
+        blank=True,
+        null=True,
+        help_text='IANA deprecation date for this whole tag, when available.',
+    )
     _parsed_variants: tuple[VariantSubtag, ...] = ()
     _parsed_extensions: tuple[tuple[str, str], ...] = ()
 
@@ -423,7 +429,9 @@ class Language(models.Model):
             grandfathered = iana.GRANDFATHERED.get(tag)
             if grandfathered is not None:
                 return cls(
-                    grandfathered_tag=grandfathered.tag, added_on=grandfathered.added
+                    grandfathered_tag=grandfathered.tag,
+                    added_on=grandfathered.added,
+                    deprecated_on=grandfathered.deprecated,
                 )
 
         match = LANGUAGE_TAG_PATTERN.fullmatch(tag)
@@ -474,6 +482,9 @@ class Language(models.Model):
             script=script,
             region=region,
         )
+        if '-' in tag and (registered := iana.REDUNDANT.get(tag)) is not None:
+            language.added_on = registered.added
+            language.deprecated_on = registered.deprecated
         language.private_use = cls._meta.get_field('private_use').clean(
             parts['private_use'].lower(), language
         )

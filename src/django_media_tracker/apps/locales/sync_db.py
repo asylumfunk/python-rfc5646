@@ -184,12 +184,17 @@ def sync_language_tags(
 
     Language.objects.bulk_create(
         [
-            Language(grandfathered_tag=tag, added_on=registry_date(record, 'Added'))
+            Language(
+                grandfathered_tag=tag,
+                added_on=registry_date(record, 'Added'),
+                deprecated_on=registry_date(record, 'Deprecated'),
+            )
             for tag, record in registry.get('grandfathered', {}).items()
         ],
         update_conflicts=True,
         update_fields=[
             'added_on',
+            'deprecated_on',
         ],
         unique_fields=[
             'grandfathered_tag',
@@ -197,9 +202,8 @@ def sync_language_tags(
     )
 
     for tag, record in registry.get('redundant', {}).items():
-        if registry_value(record, 'Deprecated'):
-            continue
         added_on = registry_date(record, 'Added')
+        deprecated_on = registry_date(record, 'Deprecated')
         code, *parts = tag.split('-')
         language = primary[code]
         extended = (
@@ -233,7 +237,9 @@ def sync_language_tags(
             if [link.variant_id for link in match.variant_links.all()] == variant_ids
         ]
         if matching_ids:
-            Language.objects.filter(pk__in=matching_ids).update(added_on=added_on)
+            Language.objects.filter(pk__in=matching_ids).update(
+                added_on=added_on, deprecated_on=deprecated_on
+            )
             continue
         saved = Language.objects.create(
             primary_language=language,
@@ -241,6 +247,7 @@ def sync_language_tags(
             script=script,
             region=region,
             added_on=added_on,
+            deprecated_on=deprecated_on,
         )
         LanguageVariant.objects.bulk_create(
             [
@@ -341,6 +348,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 prefix=primary[registry_value(record, 'Prefix')],
                 scope=language_scope(record),
                 added_on=registry_date(record, 'Added'),
+                deprecated_on=registry_date(record, 'Deprecated'),
             )
             for code, record in registry.get('extlang', {}).items()
         ],
@@ -349,6 +357,7 @@ def sync_database(paths: dict[str, Path]) -> None:
             'prefix',
             'scope',
             'added_on',
+            'deprecated_on',
         ],
         unique_fields=[
             'language',

@@ -92,6 +92,7 @@ class ExtendedLanguageSubtagAdmin(admin.ModelAdmin):
         'prefix',
         'scope',
         'added_on',
+        'deprecated_on',
     )
     list_select_related = (
         'language',
@@ -142,6 +143,7 @@ class LanguageAdmin(admin.ModelAdmin):
         'region',
         'private_use',
         'added_on',
+        'deprecated_on',
     )
     list_select_related = (
         'primary_language',

@@ -2,6 +2,7 @@
 Test locale reference models and BCP 47 tag composition.
 """
 
+from datetime import date
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
@@ -197,6 +198,23 @@ class LocaleModelTests(TestCase):
         for source in ('i-unknown', 'x-', 'x-too-long-partnumber', 'x-ü'):
             with self.subTest(tag=source), self.assertRaises(ValidationError):
                 Language.from_string(source)
+
+    def test_from_string_preserves_registered_whole_tag_deprecation(self) -> None:
+        """
+        Assign the original whole-tag date only when its code is retained.
+        """
+        PrimaryLanguageSubtag.objects.create(code='sgn', name='Sign languages')
+        PrimaryLanguageSubtag.objects.create(code='bzs', name='Brazilian Sign Language')
+        RegionSubtag.objects.create(code='BR', name='Brazil')
+        self.assertEqual(
+            Language.from_string('i-klingon').deprecated_on, date(2004, 2, 24)
+        )
+        self.assertEqual(
+            Language.from_string('sgn-BR').deprecated_on, date(2009, 7, 29)
+        )
+        self.assertIsNone(
+            Language.from_string('sgn-BR', canonicalize=True).deprecated_on
+        )
 
     def test_canonicalization_applies_iana_preferred_values(self) -> None:
         """

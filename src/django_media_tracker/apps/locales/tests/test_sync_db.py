@@ -49,7 +49,7 @@ class LocaleSyncDatabaseTests(TestCase):
             '%%\nType: language\nSubtag: iw\nDescription: Hebrew\n'
             'Deprecated: 1989-01-01\n'
             '%%\nType: extlang\nSubtag: yue\nDescription: Cantonese\nPrefix: zh\n'
-            'Added: 2009-07-29\n'
+            'Added: 2009-07-29\nDeprecated: 2010-01-01\n'
             '%%\nType: region\nSubtag: US\nDescription: United States\n'
             'Added: 2005-10-16\n'
             '%%\nType: region\nSubtag: 001\nDescription: World\n'
@@ -59,7 +59,7 @@ class LocaleSyncDatabaseTests(TestCase):
             '%%\nType: variant\nSubtag: boont\nDescription: Boontling\n'
             'Added: 2006-09-18\n'
             '%%\nType: redundant\nTag: en-boont\nDescription: Boontling\n'
-            'Added: 2003-02-14\n'
+            'Added: 2003-02-14\nDeprecated: 2010-01-01\n'
             '%%\nType: grandfathered\nTag: i-klingon\nDescription: Klingon\n'
             'Added: 1999-05-26\nDeprecated: 2004-02-24\nPreferred-Value: tlh\n',
             encoding='utf-8',
@@ -249,6 +249,38 @@ class LocaleSyncDatabaseTests(TestCase):
         tag.refresh_from_db()
 
         self.assertEqual(tag.added_on, date(2003, 2, 14))
+
+    def test_deprecation_dates_are_imported_and_refreshed(self) -> None:
+        """
+        Import deprecated whole tags and refresh their dates and extlang dates.
+        """
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        extlang = ExtendedLanguageSubtag.objects.get(language__code='yue')
+        redundant = Language.objects.get(variants__code='boont')
+        grandfathered = Language.objects.get(grandfathered_tag='i-klingon')
+        self.assertEqual(extlang.deprecated_on, date(2010, 1, 1))
+        self.assertEqual(redundant.deprecated_on, date(2010, 1, 1))
+        self.assertEqual(grandfathered.deprecated_on, date(2004, 2, 24))
+        self.assertIsNone(
+            Language.objects.get(
+                primary_language__code='en', variants__isnull=True
+            ).deprecated_on
+        )
+
+        registry = self.iana.read_text(encoding='utf-8')
+        self.iana.write_text(
+            registry.replace('Deprecated: 2010-01-01\n', '').replace(
+                'Deprecated: 2004-02-24\n', 'Deprecated: 2004-02-25\n'
+            ),
+            encoding='utf-8',
+        )
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        extlang.refresh_from_db()
+        redundant.refresh_from_db()
+        grandfathered.refresh_from_db()
+        self.assertIsNone(extlang.deprecated_on)
+        self.assertIsNone(redundant.deprecated_on)
+        self.assertEqual(grandfathered.deprecated_on, date(2004, 2, 25))
 
     def test_extlang_scope_is_refreshed_from_its_own_record(self) -> None:
         """
