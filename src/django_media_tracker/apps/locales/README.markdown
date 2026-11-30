@@ -59,7 +59,7 @@ CLDR flag values of `yes` and `no` are exposed as Python booleans.
 The `Shaping Req?` flag also preserves `min` as a string. Unrecognized
 flag values are exposed as `None`.
 
-For country lookups without a database, `locales.data.countries.iso3166_1`,
+For country lookups without a database, `locales.geography.iso3166_1`,
 `unm49`, and `meta` each expose a read-only `COUNTRIES` mapping backed by
 the saved country JSON files in `etc/`. Look up alpha-2 codes
 case-insensitively with `meta.COUNTRIES['ad']`. All three collections also

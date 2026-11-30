@@ -9,15 +9,13 @@ from dataclasses import fields
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from django_media_tracker.apps.locales.data.countries import CountryCollection
-from django_media_tracker.apps.locales.data.countries import iso3166_1
-from django_media_tracker.apps.locales.data.countries import iso3166_3
-from django_media_tracker.apps.locales.data.countries import unm49
+from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales.geography import iso3166_1
+from django_media_tracker.apps.locales.geography import iso3166_3
+from django_media_tracker.apps.locales.geography import unm49
 
 if TYPE_CHECKING:
-    from django_media_tracker.apps.locales.data.countries.iso3166_2 import (
-        ISO3166Subdivision,
-    )
+    from django_media_tracker.apps.locales.geography.iso3166_2 import ISO3166Subdivision
 
 ISO_FIELDS = frozenset(field.name for field in fields(iso3166_1.ISO3166Country))
 UN_FIELDS = frozenset(field.name for field in fields(unm49.UNM49Country))
@@ -98,9 +96,7 @@ class Country:
         )
 
     def _load_children(self) -> 'dict[str, ISO3166Subdivision]':
-        from django_media_tracker.apps.locales.data.countries.iso3166_2 import (
-            SUBDIVISIONS,
-        )
+        from django_media_tracker.apps.locales.geography.iso3166_2 import SUBDIVISIONS
 
         prefix = f'{self.code.upper()}-'
         return {

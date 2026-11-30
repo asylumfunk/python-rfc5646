@@ -9,15 +9,13 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.data.countries import CountryCollection
+from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography import CountryCollection
 
 if TYPE_CHECKING:
-    from django_media_tracker.apps.locales.data.countries.meta import Country
-    from django_media_tracker.apps.locales.data.countries.meta import (
-        MetaCountryCollection,
-    )
     from django_media_tracker.apps.locales.data.iana_subtag_registry import RegionSubtag
+    from django_media_tracker.apps.locales.geography.meta import Country
+    from django_media_tracker.apps.locales.geography.meta import MetaCountryCollection
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_un-m-49.json'
 
@@ -148,7 +146,7 @@ class _GeographicNode:
         """
         Return the countries assigned directly to this geographic node.
         """
-        from django_media_tracker.apps.locales.data.countries import meta
+        from django_media_tracker.apps.locales.geography import meta
 
         return meta.MetaCountryCollection(
             lambda: _geography().countries.get(self, {}), historical_aliases=False
@@ -238,7 +236,7 @@ class GeographicGrouping(_GeographicNode):
         """
         Return the countries and areas in all member regions and their descendants.
         """
-        from django_media_tracker.apps.locales.data.countries import meta
+        from django_media_tracker.apps.locales.geography import meta
 
         return meta.MetaCountryCollection(
             self._load_countries, historical_aliases=False
@@ -267,7 +265,7 @@ class _Geography:
 
 @cache
 def _geography() -> _Geography:
-    from django_media_tracker.apps.locales.data.countries import meta
+    from django_media_tracker.apps.locales.geography import meta
 
     geography = _Geography(
         planets={},

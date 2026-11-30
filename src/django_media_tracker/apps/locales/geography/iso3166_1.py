@@ -9,9 +9,9 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.data.countries import CountryCollection
-from django_media_tracker.apps.locales.data.countries import iso3166_3
+from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales.geography import iso3166_3
 
 if TYPE_CHECKING:
     from django_media_tracker.apps.locales.data.iana_subtag_registry import RegionSubtag

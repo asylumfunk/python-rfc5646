@@ -8,11 +8,11 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from django_media_tracker.apps.locales.data import iana_subtag_registry as iana
-from django_media_tracker.apps.locales.data.countries import CountryCollection
-from django_media_tracker.apps.locales.data.countries import iso3166_1
-from django_media_tracker.apps.locales.data.countries import iso3166_2
-from django_media_tracker.apps.locales.data.countries import iso3166_3
-from django_media_tracker.apps.locales.data.countries import meta
+from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales.geography import iso3166_1
+from django_media_tracker.apps.locales.geography import iso3166_2
+from django_media_tracker.apps.locales.geography import iso3166_3
+from django_media_tracker.apps.locales.geography import meta
 
 
 class ISO3166DataTests(TestCase):

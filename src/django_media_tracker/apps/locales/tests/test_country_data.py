@@ -13,10 +13,10 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 from django_media_tracker.apps.locales.data import iana_subtag_registry as iana
-from django_media_tracker.apps.locales.data.countries import CountryCollection
-from django_media_tracker.apps.locales.data.countries import iso3166_1
-from django_media_tracker.apps.locales.data.countries import meta
-from django_media_tracker.apps.locales.data.countries import unm49
+from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales.geography import iso3166_1
+from django_media_tracker.apps.locales.geography import meta
+from django_media_tracker.apps.locales.geography import unm49
 
 
 class CountryDataTests(TestCase):

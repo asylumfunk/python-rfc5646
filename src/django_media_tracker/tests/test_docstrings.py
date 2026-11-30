@@ -38,6 +38,9 @@ class DocstringStyleTests(TestCase):
             if not filename:
                 continue
             path = project_root / filename
+            if not path.is_file():
+                # The index can still list files moved in the working tree.
+                continue
             tree = ast.parse(path.read_bytes(), filename=filename)
             for node in ast.walk(tree):
                 if (

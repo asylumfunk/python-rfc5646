@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
-from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.data.countries import CountryCollection
+from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography import CountryCollection
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-3.json'
 CountryT = TypeVar('CountryT')

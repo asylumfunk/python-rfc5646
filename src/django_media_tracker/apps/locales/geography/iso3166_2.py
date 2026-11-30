@@ -6,9 +6,9 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from django_media_tracker.apps.locales.data.countries import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.data.countries import CountryCollection
-from django_media_tracker.apps.locales.data.countries import meta
+from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales.geography import meta
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-2.json'
 
