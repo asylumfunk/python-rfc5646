@@ -16,17 +16,18 @@ from django.db import transaction
 
 from django_media_tracker.apps.locales.common import iana_subtag_registry as iana
 
+EXTENSION_SINGLETON = r'[0-9a-wy-z]'
 LANGUAGE_TAG_PATTERN = re.compile(
     r'(?P<primary>[a-z]{2,8})'
     r'(?:-(?P<extlang>[a-z]{3}))?'
     r'(?:-(?P<script>[a-z]{4}))?'
     r'(?:-(?P<region>[a-z]{2}|[0-9]{3}))?'
     r'(?P<variants>(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*)'
-    r'(?P<extensions>(?:-[tu](?:-[a-z0-9]{2,8})+)*)'
+    rf'(?P<extensions>(?:-{EXTENSION_SINGLETON}(?:-[a-z0-9]{{2,8}})+)*)'
     r'(?:-x-(?P<private_use>[a-z0-9]{1,8}(?:-[a-z0-9]{1,8})*))?',
     flags=re.IGNORECASE | re.ASCII,
 )
-EXTENSION_PATTERN = re.compile(r'-([tu])((?:-[a-z0-9]{2,8})+)')
+EXTENSION_PATTERN = re.compile(rf'-({EXTENSION_SINGLETON})((?:-[a-z0-9]{{2,8}})+)')
 
 
 def _preferred_value(code: str, entries: Mapping[str, iana.RegistryEntry]) -> str:
@@ -674,7 +675,7 @@ class LanguageExtension(models.Model):
     singleton = models.CharField(
         max_length=1,
         validators=[
-            RegexValidator(r'\A[0-9a-wy-z]\Z'),
+            RegexValidator(r'\A' + EXTENSION_SINGLETON + r'\Z'),
         ],
     )
     value = models.CharField(

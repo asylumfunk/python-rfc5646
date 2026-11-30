@@ -167,7 +167,10 @@ class LocaleModelTests(TestCase):
             'en-US-CA',
             'en-abcde',
             'en-boont-BOONT',
-            'en-a-aaa',
+            'en-a',
+            'en-3',
+            'en-a-one-A-two',
+            'en-3-one-3-two',
             'en-u',
             'en-u-ca-gregory-U-nu-latn',
             'en-x',
@@ -176,6 +179,33 @@ class LocaleModelTests(TestCase):
                 Language.from_string(tag)
 
         self.assertFalse(Language.objects.exists())
+
+    def test_extensions_accept_all_singletons_and_keep_private_use_separate(
+        self,
+    ) -> None:
+        """
+        Round-trip letters and digits, reserving x for a private-use suffix.
+        """
+        PrimaryLanguageSubtag.objects.create(name='English', code='en')
+        singletons = '0123456789abcdefghijklmnopqrstuvwyz'
+        source = 'en' + ''.join(f'-{key.upper()}-Sub' for key in reversed(singletons))
+        suffix = '-x-z-catalog-0-extra'
+        expected = 'en' + ''.join(f'-{key}-sub' for key in singletons) + suffix
+        language = Language.from_string(source + suffix.upper())
+
+        self.assertEqual(language.tag, expected)
+        language.save()
+        language.refresh_from_db()
+        self.assertEqual(language.tag, expected)
+        self.assertEqual(
+            list(
+                language.extensions.order_by('singleton').values_list(
+                    'singleton', flat=True
+                )
+            ),
+            list(singletons),
+        )
+        self.assertEqual(language.private_use, 'z-catalog-0-extra')
 
     def test_grandfathered_and_private_use_only_tags_round_trip(self) -> None:
         """

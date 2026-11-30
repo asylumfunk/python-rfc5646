@@ -151,6 +151,9 @@ Use `Language.from_string('sr-Latn-RS')` to build an unsaved language tag
 from the imported subtags. It raises Django's `ValidationError` for invalid
 syntax, unknown registered subtags, or tags outside the model's scope.
 Call `save()` to store the tag and its variants and extensions together.
+Extensions accept any ASCII letter or digit singleton except `x`, which
+introduces private use. The parser checks extension syntax and rejects
+duplicate singletons.
 The parser also accepts grandfathered tags such as `i-klingon` and
 private-use-only tags such as `x-example`, which have no primary language.
 The database sync imports grandfathered tags, including deprecated ones.
@@ -170,7 +173,7 @@ preferred value can still be represented with its original code.
 | **ISO 3166** | Local loaders cover ISO 3166-1 countries, ISO 3166-2 subdivisions, and ISO 3166-3 former countries. All 249 ISO 3166-1 records in the local snapshot link to their IANA alpha-2 region subtags. Country lookups resolve unambiguous historical replacements and aliases. | A historical split can have multiple successors. Its former record is available by alpha-4 code. |
 | **UN M49** | Countries and areas are reachable through their geographic hierarchy. All 30 coded geographic nodes in the local snapshot and the North America grouping (`003`) link to IANA. | The hierarchy covers the UN Overview table, with North America provided as a cross-branch grouping. [UN M49 methodology](https://unstats.un.org/unsd/methodology/m49/) |
 | **IANA region subtags** | The local registry exposes 343 individual region entries, including all 42 private-use codes. Django imports those private-use codes as region subtags. | The database import doesn't preserve every registry field, including `Preferred-Value`, all descriptions, and comments. |
-| **BCP 47** | `Language.from_string()` handles structured, grandfathered, and private-use-only tags. Pass `canonicalize=True` to apply IANA preferred values. | Extension parsing for structured tags is limited to the `t` and `u` singletons. [RFC 5646 syntax](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.1) |
+| **BCP 47** | `Language.from_string()` handles structured, grandfathered, and private-use-only tags. Pass `canonicalize=True` to apply IANA preferred values. | Extension validation covers syntax and duplicate singletons. Extension-specific rules are outside its scope. [RFC 5646 syntax](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.1) |
 
 ## ISO 3166-3 Splits With No Single Successor
 
