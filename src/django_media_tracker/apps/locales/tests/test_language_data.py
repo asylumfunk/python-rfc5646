@@ -2,6 +2,7 @@
 Test bundled ISO 639 language and language-group lookups.
 """
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -58,6 +59,35 @@ class LanguageDataTests(TestCase):
         self.assertIn('remainder group', germanic._alpha3t)
         self.assertFalse(hasattr(germanic, 'name_fr'))
         self.assertIn(iso639_5.LANGUAGES['aav'], iso639_5.LANGUAGES.values())
+
+    def test_iso639_5_resolves_footnote_references(self) -> None:
+        """
+        Read the first line of the matching footnote and retain empty notes.
+        """
+        path = Path(self.enterContext(TemporaryDirectory())) / 'groups.json'
+        note = 'See note d.\r\nVoir la note d.'
+        group = {
+            'alpha3': 'ccn',
+            'name_en': 'North Caucasian languages',
+            'iso_639_2': '',
+            'hierarchy': 'cau : ccn',
+            'notes': 'g',
+        }
+        snapshot = {
+            'languages': [
+                group,
+                dict(group, alpha3='cau', hierarchy='cau', notes=''),
+            ],
+            'notes': {
+                'iso639-5-Note-d': 'A different note.',
+                'iso639-5-Note-g': note,
+            },
+        }
+        path.write_text(json.dumps(snapshot), encoding='utf-8')
+
+        groups = iso639_5.load_languages(path)
+        self.assertEqual(groups['ccn'].notes, 'See note d.')
+        self.assertEqual(groups['cau'].notes, '')
 
     def test_iso639_5_resolves_immediate_parents_and_children(self) -> None:
         """

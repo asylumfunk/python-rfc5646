@@ -60,6 +60,8 @@ terminological alpha-3 code for ISO 639-2, and the alpha-3 identifier
 for ISO 639-3 and ISO 639-5. ISO 639-5 groups expose their immediate
 `parent` and a tuple of direct `children`. A top-level group has
 `parent=None`, and a group without children returns an empty tuple.
+The `notes` field contains the first line of the matching published footnote when
+the group references a footnote.
 Use `.values()` to iterate over records, including language groups and
 families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into
 individual codes.

@@ -16,7 +16,7 @@ DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-5.json'
 @dataclass(frozen=True, slots=True)
 class ISO6395LanguageGroup:
     """
-    Store a language group or family and its published hierarchy and note code.
+    Store a language group or family and its published hierarchy and footnote.
     """
 
     _alpha3: str
@@ -53,18 +53,24 @@ class ISO6395LanguageGroup:
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]:
     """
-    Read ISO 639-5 groups and families keyed by alpha-3 code.
+    Read groups by alpha-3 code and keep the first line of each footnote.
     """
-    records = json.loads(path.read_text(encoding='utf-8'))['languages']
+    snapshot = json.loads(path.read_text(encoding='utf-8'))
+    footnotes = {
+        note_id.rsplit('-', 1)[-1].lower(): next(iter(text.splitlines()), '')
+        for note_id, text in snapshot.get('notes', {}).items()
+    }
     rows = (
         {
             '_alpha3': record['alpha3'],
             'name': record['name_en'],
             '_alpha3t': record['iso_639_2'],
             '_hierarchy': record['hierarchy'],
-            'notes': record['notes'],
+            'notes': footnotes[letter.lower()]
+            if (letter := record['notes'].strip())
+            else '',
         }
-        for record in records
+        for record in snapshot['languages']
     )
     return index_language_records(rows, ISO6395LanguageGroup, '_alpha3', path)
 
