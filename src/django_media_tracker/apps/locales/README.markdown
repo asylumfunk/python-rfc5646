@@ -12,7 +12,9 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes eleven files in `etc/`. Use `--help` to see the destination
+It refreshes eleven bundled snapshots in
+`src/django_media_tracker/apps/locales/data/`. Wheels and source distributions
+include those snapshots. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.json`. A download or
 parsing failure preserves the affected file, and the command still attempts
 the other datasets before reporting errors.
@@ -20,18 +22,18 @@ the other datasets before reporting errors.
 The ISO country JSON combines public country datasets and preserves their
 available attributes. Debian's `iso-codes` project supplies the ISO 3166-2
 subdivision list and ISO 3166-3 former country list. The command saves them
-as `etc/country_iso-3166-2.json` and `etc/country_iso-3166-3.json`.
+as `data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
 ISO 639-1 is derived from
 alpha-2 entries in the ISO 639-2 table. UN M49 uses the English overview
 table, and the IANA registry
 is saved as published. The CLDR script metadata is saved as
-`etc/scripts_unicode-cldr-metadata.csv`. Use `--unicode-cldr-metadata-path`
+`data/scripts_unicode-cldr-metadata.csv`. Use `--unicode-cldr-metadata-path`
 to override that destination.
 [Unicode CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv)
 
 For IANA lookups without a database, `locales.common.iana_subtag_registry`
-reads `etc/language_iana-subtag-registry.txt` on first access. It exposes
+reads `data/language_iana-subtag-registry.txt` on first access. It exposes
 `LANGUAGES`, `EXTLANGS`, `SCRIPTS`, `REGIONS`, `VARIANTS`,
 `GRANDFATHERED`, and `REDUNDANT` as read-only mappings. Look up a subtag
 or whole tag case-insensitively, as in `REGIONS['us']`, or iterate over
@@ -51,7 +53,7 @@ or numeric M49 code through `unm49_country`.
 
 For script lookups without a database, the `locales.script` modules
 `iso15924`, `unicode_cldr`, and `meta` each expose a read-only `SCRIPTS`
-mapping. They load the synced files in `etc/` on first access. Iterate over
+mapping. They load the bundled snapshots in `data/` on first access. Iterate over
 `SCRIPTS.values()` to get script objects or index by code, such as
 `meta.SCRIPTS['Arab']`. The combined mapping retains codes from either
 source and exposes both sets of attributes, including `rtl` from CLDR.
@@ -61,7 +63,7 @@ flag values are exposed as `None`.
 
 For country lookups without a database, `locales.geography.iso3166_1`,
 `unm49`, and `meta` each expose a read-only `COUNTRIES` mapping backed by
-the saved country JSON files in `etc/`. Look up alpha-2 codes
+the saved country JSON files in `data/`. Look up alpha-2 codes
 case-insensitively with `meta.COUNTRIES['ad']`. All three collections also
 accept case-insensitive alpha-3 codes, such as `meta.COUNTRIES['and']`.
 Iterate over records with `meta.COUNTRIES.values()`. The combined collection
@@ -108,7 +110,7 @@ parents in the geographic hierarchy. [UN M49 methodology](https://unstats.un.org
 In the same package, look up subdivisions by full code with
 `iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code
 with `iso3166_3.COUNTRIES['anhh']`. Both mappings load their saved JSON in
-`etc/` on first access. Use `.values()` to iterate over the records.
+`data/` on first access. Use `.values()` to iterate over the records.
 `subdivision.parent` resolves its country through `meta.COUNTRIES`. On that
 combined country record, `country.children`
 provides a case-insensitive mapping of all its ISO 3166-2 subdivisions by code

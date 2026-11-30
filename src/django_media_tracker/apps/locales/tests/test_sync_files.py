@@ -29,8 +29,8 @@ class LocaleSyncFilesTests(SimpleTestCase):
         Set up a temporary project root and representative publisher responses.
         """
         self.root = Path(self.enterContext(TemporaryDirectory()))
-        self.output = self.root / 'etc'
-        self.enterContext(self.settings(BASE_DIR=self.root / 'src'))
+        self.output = self.root / 'data'
+        self.enterContext(patch.object(sync_files, 'REFERENCE_DIRECTORY', self.output))
         world = '<td>001</td><td>World</td>' + '<td></td>' * 6
         self.registry = (
             b'File-Date: 2026-11-18\n%%\nType: language\nSubtag: zh\n'

@@ -6,11 +6,13 @@ from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Mapping
 from functools import cached_property
-from pathlib import Path
 from typing import Generic
 from typing import TypeVar
 
-REFERENCE_DIRECTORY = Path(__file__).resolve().parents[5] / 'etc'
+from django_media_tracker.apps.locales.common import (
+    REFERENCE_DIRECTORY as REFERENCE_DIRECTORY,
+)
+
 ScriptT = TypeVar('ScriptT')
 
 

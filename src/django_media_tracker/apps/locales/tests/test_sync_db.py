@@ -7,11 +7,13 @@ from datetime import date
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
+from django_media_tracker.apps.locales import sync_files
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
 from django_media_tracker.apps.locales.models import Language
@@ -31,8 +33,8 @@ class LocaleSyncDatabaseTests(TestCase):
         Write a minimal set of synced reference files.
         """
         root = Path(self.enterContext(TemporaryDirectory()))
-        self.enterContext(self.settings(BASE_DIR=root / 'src'))
-        self.data = root / 'etc'
+        self.data = root / 'data'
+        self.enterContext(patch.object(sync_files, 'REFERENCE_DIRECTORY', self.data))
         self.data.mkdir()
         self.iana = root / 'registry.txt'
         self.iana.write_text(

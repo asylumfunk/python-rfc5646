@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.request import Request
 from urllib.request import urlopen
 
-from django.conf import settings
+from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 
 ISO_COUNTRY_ASSIGNMENTS_URL = (
     'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json'
@@ -454,8 +454,8 @@ def add_path_arguments(parser: ArgumentParser, label: str) -> None:
             f'--{name}-path',
             dest=name.replace('-', '_'),
             type=Path,
-            default=settings.BASE_DIR.parent / 'etc' / filename,
-            help=f'{label} path (default: etc/{filename}).',
+            default=REFERENCE_DIRECTORY / filename,
+            help=f'{label} path (default: %(default)s).',
         )
 
 

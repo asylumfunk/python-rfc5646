@@ -24,6 +24,9 @@ dev = [
     'ruff',
 ]
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.package-dir]
 '' = 'src'
 
@@ -39,6 +42,21 @@ exclude = [
     'django_media_tracker.*.tests*',
 ]
 namespaces = false
+
+[tool.setuptools.package-data]
+'django_media_tracker.apps.locales' = [
+    'data/country_iso-3166-1.json',
+    'data/country_iso-3166-2.json',
+    'data/country_iso-3166-3.json',
+    'data/country_un-m-49.json',
+    'data/language_iana-subtag-registry.txt',
+    'data/language_iso-639-1.json',
+    'data/language_iso-639-2.json',
+    'data/language_iso-639-3.json',
+    'data/language_iso-639-5.json',
+    'data/scripts_iso-15924.json',
+    'data/scripts_unicode-cldr-metadata.csv',
+]
 
 [tool.ruff.lint]
 select = [

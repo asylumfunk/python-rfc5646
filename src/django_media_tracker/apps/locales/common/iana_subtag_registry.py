@@ -18,13 +18,13 @@ from typing import TYPE_CHECKING
 from typing import ClassVar
 from typing import TypeVar
 
+from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
+
 if TYPE_CHECKING:
     from django_media_tracker.apps.locales.geography import iso3166_1
     from django_media_tracker.apps.locales.geography import unm49
 
-DEFAULT_PATH = (
-    Path(__file__).resolve().parents[5] / 'etc' / 'language_iana-subtag-registry.txt'
-)
+DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iana-subtag-registry.txt'
 
 RegistryRecord = dict[str, list[str]]
 Registry = dict[str, dict[str, RegistryRecord]]
