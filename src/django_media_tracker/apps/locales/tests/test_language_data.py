@@ -50,7 +50,7 @@ class LanguageDataTests(TestCase):
         self.assertEqual(iso639_3.LANGUAGES['FRE'].name, 'French')
         self.assertEqual(iso639_3.LANGUAGES['sh'].code, 'hbs')
         self.assertNotIn('sh', iso639_1.LANGUAGES)
-        self.assertEqual(iso639_5.LANGUAGES['AAV'].hierarchy, 'aav')
+        self.assertEqual(iso639_5.LANGUAGES['AAV']._hierarchy, 'aav')
         germanic = iso639_5.LANGUAGES['gem']
         self.assertEqual(germanic._alpha3, 'gem')
         self.assertEqual(germanic.code, germanic._alpha3)
@@ -58,6 +58,25 @@ class LanguageDataTests(TestCase):
         self.assertIn('remainder group', germanic._alpha3t)
         self.assertFalse(hasattr(germanic, 'name_fr'))
         self.assertIn(iso639_5.LANGUAGES['aav'], iso639_5.LANGUAGES.values())
+
+    def test_iso639_5_resolves_immediate_parents_and_children(self) -> None:
+        """
+        Skip the record's own code at the end of each hierarchy path.
+        """
+        groups = iso639_5.LANGUAGES
+        self.assertIsNone(groups['ine'].parent)
+        self.assertIs(groups['gem'].parent, groups['ine'])
+        self.assertIs(groups['gmw'].parent, groups['gem'])
+        self.assertEqual(
+            groups['gem'].children,
+            (
+                groups['gme'],
+                groups['gmq'],
+                groups['gmw'],
+            ),
+        )
+        self.assertEqual(groups['gmw'].children, ())
+        self.assertNotIn(groups['gmw'], groups['ine'].children)
 
     def test_iso639_1_reuses_the_iso639_2_collection(self) -> None:
         """

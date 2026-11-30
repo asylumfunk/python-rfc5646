@@ -57,8 +57,9 @@ Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 The ISO 639-2 and ISO 639-3 collections accept available alternate codes.
 The `code` property returns the alpha-2 code for ISO 639-1, the
 terminological alpha-3 code for ISO 639-2, and the alpha-3 identifier
-for ISO 639-3 and ISO 639-5. ISO 639-5 records also expose their hierarchy
-and notes.
+for ISO 639-3 and ISO 639-5. ISO 639-5 groups expose their immediate
+`parent` and a tuple of direct `children`. A top-level group has
+`parent=None`, and a group without children returns an empty tuple.
 Use `.values()` to iterate over records, including language groups and
 families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into
 individual codes.

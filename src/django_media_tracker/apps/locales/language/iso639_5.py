@@ -22,7 +22,7 @@ class ISO6395LanguageGroup:
     _alpha3: str
     name: str
     _alpha3t: str
-    hierarchy: str
+    _hierarchy: str
     notes: str
 
     @property
@@ -31,6 +31,24 @@ class ISO6395LanguageGroup:
         Return the ISO 639-5 alpha-3 code.
         """
         return self._alpha3
+
+    @property
+    def parent(self) -> 'ISO6395LanguageGroup | None':
+        """
+        Resolve the last ancestor in the published hierarchy path.
+        """
+        ancestors = self._hierarchy.split(' : ')
+        # The published path ends with this group's own code.
+        if ancestors[-1] == self.code:
+            ancestors.pop()
+        return LANGUAGES.get(ancestors[-1]) if ancestors else None
+
+    @property
+    def children(self) -> 'tuple[ISO6395LanguageGroup, ...]':
+        """
+        Return this group's immediate children in snapshot order.
+        """
+        return tuple(group for group in LANGUAGES.values() if group.parent == self)
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]:
@@ -43,7 +61,7 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]
             '_alpha3': record['alpha3'],
             'name': record['name_en'],
             '_alpha3t': record['iso_639_2'],
-            'hierarchy': record['hierarchy'],
+            '_hierarchy': record['hierarchy'],
             'notes': record['notes'],
         }
         for record in records
