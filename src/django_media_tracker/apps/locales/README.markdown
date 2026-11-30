@@ -30,7 +30,7 @@ is saved as published. The CLDR script metadata is saved as
 to override that destination.
 [Unicode CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv)
 
-For IANA lookups without a database, `locales.data.iana_subtag_registry`
+For IANA lookups without a database, `locales.common.iana_subtag_registry`
 reads `etc/language_iana-subtag-registry.txt` on first access. It exposes
 `LANGUAGES`, `EXTLANGS`, `SCRIPTS`, `REGIONS`, `VARIANTS`,
 `GRANDFATHERED`, and `REDUNDANT` as read-only mappings. Look up a subtag

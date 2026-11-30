@@ -14,7 +14,9 @@ from django_media_tracker.apps.locales.geography import CountryCollection
 from django_media_tracker.apps.locales.geography import iso3166_3
 
 if TYPE_CHECKING:
-    from django_media_tracker.apps.locales.data.iana_subtag_registry import RegionSubtag
+    from django_media_tracker.apps.locales.common.iana_subtag_registry import (
+        RegionSubtag,
+    )
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.json'
 
@@ -47,7 +49,7 @@ class ISO3166Country:
         """
         Resolve the IANA region subtag registered for this alpha-2 code.
         """
-        from django_media_tracker.apps.locales.data import iana_subtag_registry
+        from django_media_tracker.apps.locales.common import iana_subtag_registry
 
         return iana_subtag_registry.REGIONS.get(self.alpha2_code)
 

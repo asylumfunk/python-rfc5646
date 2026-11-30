@@ -9,11 +9,11 @@ from typing import TypeVar
 from django.db import models
 from django.db import transaction
 
-from django_media_tracker.apps.locales.data.iana_subtag_registry import Registry
-from django_media_tracker.apps.locales.data.iana_subtag_registry import RegistryRecord
-from django_media_tracker.apps.locales.data.iana_subtag_registry import read_registry
-from django_media_tracker.apps.locales.data.iana_subtag_registry import registry_date
-from django_media_tracker.apps.locales.data.iana_subtag_registry import registry_value
+from django_media_tracker.apps.locales.common.iana_subtag_registry import Registry
+from django_media_tracker.apps.locales.common.iana_subtag_registry import RegistryRecord
+from django_media_tracker.apps.locales.common.iana_subtag_registry import read_registry
+from django_media_tracker.apps.locales.common.iana_subtag_registry import registry_date
+from django_media_tracker.apps.locales.common.iana_subtag_registry import registry_value
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
 from django_media_tracker.apps.locales.models import Language
