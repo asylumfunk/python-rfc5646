@@ -44,7 +44,7 @@ ISO 3166-1 country records and UN M49 geographic nodes expose
 through `iso_country` for alpha-2 codes and `unm49_geography` for numeric
 codes. For example, IANA `TW` links to Taiwan's ISO record, and `021`
 links to Northern America. A link returns `None` when its snapshot has
-no matching entry, as with `unm49_geography` for North America (`003`).
+no matching entry. IANA `003` links to the North America grouping.
 UN M49 country and area records also expose `iana_region`, using only their
 numeric M49 code. IANA region records can resolve those entries by alpha-2
 or numeric M49 code through `unm49_country`.
@@ -99,6 +99,12 @@ The combined record exposes the same geographic properties and `parent`,
 as in `meta.COUNTRIES['AD'].region`. For ISO-only countries, the four level
 properties return `None` and `parent` returns the unclassified root.
 
+The UN M49 grouping `unm49.GROUPINGS['003']` represents North America.
+Its `children` mapping links to Northern America (`021`), Central America
+(`013`), and the Caribbean (`029`). Its `countries` mapping includes the
+countries and areas of all three members. The member regions retain their
+parents in the geographic hierarchy. [UN M49 methodology](https://unstats.un.org/unsd/methodology/m49/)
+
 In the same package, look up subdivisions by full code with
 `iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code
 with `iso3166_3.COUNTRIES['anhh']`. Both mappings load their saved JSON in
@@ -150,7 +156,7 @@ Call `save()` to store the tag and its variants and extensions together.
 | Area | What works | What's missing |
 | --- | --- | --- |
 | **ISO 3166** | Local loaders cover ISO 3166-1 countries, ISO 3166-2 subdivisions, and ISO 3166-3 former countries. All 249 ISO 3166-1 records in the local snapshot link to their IANA alpha-2 region subtags. Country lookups resolve unambiguous historical replacements and aliases. | A historical split can have multiple successors. Its former record is available by alpha-4 code. |
-| **UN M49** | Countries and areas are reachable through their geographic hierarchy. All 30 coded geographic nodes in the local snapshot link to IANA. | The hierarchy comes from the UN Overview table. IANA `003` (North America) is available as a subtag, but the local hierarchy has no `003` node. The UN defines it as a grouping spanning multiple branches. [UN M49 methodology](https://unstats.un.org/unsd/methodology/m49/) |
+| **UN M49** | Countries and areas are reachable through their geographic hierarchy. All 30 coded geographic nodes in the local snapshot and the North America grouping (`003`) link to IANA. | The hierarchy covers the UN Overview table, with North America provided as a cross-branch grouping. [UN M49 methodology](https://unstats.un.org/unsd/methodology/m49/) |
 | **IANA region subtags** | The local registry exposes 343 individual region entries, including all 42 private-use codes. Django imports those private-use codes as region subtags. | The database import doesn't preserve every registry field, including `Preferred-Value`, all descriptions, and comments. |
 | **BCP 47** | `Language.from_string()` handles structured tags such as `sr-Latn-RS`, `es-419`, and `en-QM` using imported subtags. | Grandfathered tags such as `i-klingon` and private-use-only tags such as `x-example` are outside the parser's scope. Preferred-value canonicalization is also missing. [Parser](models.py#L313) · [RFC 5646 syntax](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.1) |
 

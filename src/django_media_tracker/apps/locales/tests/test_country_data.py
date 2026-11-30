@@ -432,8 +432,50 @@ class CountryDataTests(TestCase):
                 self.assertIsNone(iana_region.iso_country)
 
         self.assertIsNone(unm49.PLANETS[''].iana_region)
-        self.assertIsNone(registry['003'].unm49_geography)
+        self.assertIs(registry['003'].unm49_geography, unm49.GROUPINGS['003'])
+        self.assertIs(unm49.GROUPINGS['003'].iana_region, registry['003'])
         self.assertIsNone(registry['020'].unm49_geography)
+
+    def test_north_america_groups_three_regions_without_changing_parents(self) -> None:
+        """
+        Include all three member regions and exclude the South America branch.
+        """
+        for code, name, country_code, is_northern in (
+            ('021', 'Northern America', '124', True),
+            ('013', 'Central America', '484', False),
+            ('029', 'Caribbean', '192', False),
+            ('005', 'South America', '076', False),
+        ):
+            self.un_records.append(
+                dict(
+                    self.un_records[1],
+                    m49_code=country_code,
+                    region_code='019',
+                    region_name='Americas',
+                    subregion_code=code if is_northern else '419',
+                    subregion_name=name
+                    if is_northern
+                    else 'Latin America and the Caribbean',
+                    intermediate_region_code='' if is_northern else code,
+                    intermediate_region_name='' if is_northern else name,
+                ),
+            )
+        self.write_snapshot(self.un_path, self.un_records)
+        countries = self._patch_geography()
+        americas = unm49.REGIONS['019']
+        north_america = unm49.GROUPINGS['003']
+
+        self.assertEqual(north_america.name, 'North America')
+        self.assertEqual(list(north_america.children), ['021', '013', '029'])
+        self.assertIs(north_america['021'], americas['021'])
+        self.assertIs(north_america['013'], americas['419']['013'])
+        self.assertIs(north_america['029'], americas['419']['029'])
+        self.assertIs(north_america['021'].parent, americas)
+        self.assertIs(north_america['013'].parent, americas['419'])
+        self.assertNotIn('003', americas.children)
+        self.assertEqual(set(north_america.countries), {'124', '484', '192'})
+        self.assertIs(north_america.countries['484'], countries['484'])
+        self.assertNotIn('076', north_america.countries)
 
     def _patch_geography(self) -> meta.MetaCountryCollection:
         un_countries = unm49.load_countries(self.un_path)

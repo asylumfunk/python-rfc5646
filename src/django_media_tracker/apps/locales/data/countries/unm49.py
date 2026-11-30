@@ -209,6 +209,51 @@ class IntermediateRegion(_Subdivision):
     subregion_code: str
 
 
+@dataclass(frozen=True, slots=True)
+class GeographicGrouping(_GeographicNode):
+    """
+    Represent an M49 grouping spanning branches of the geographic hierarchy.
+    """
+
+    code: str
+    name: str
+    member_codes: tuple[str, ...]
+
+    @property
+    def children(self) -> CountryCollection[_GeographicNode]:
+        """
+        Return member regions available in the local snapshot.
+        """
+        return CountryCollection(self._load_members)
+
+    def _load_members(self) -> dict[str, _GeographicNode]:
+        return {
+            code: member
+            for code in self.member_codes
+            if (member := SUBREGIONS.get(code) or INTERMEDIATE_REGIONS.get(code))
+        }
+
+    @property
+    def countries(self) -> 'MetaCountryCollection':
+        """
+        Return the countries and areas in all member regions and their descendants.
+        """
+        from django_media_tracker.apps.locales.data.countries import meta
+
+        return meta.MetaCountryCollection(
+            self._load_countries, historical_aliases=False
+        )
+
+    def _load_countries(self) -> dict[str, 'Country']:
+        countries: dict[str, 'Country'] = {}
+        pending = list(self.children.values())
+        while pending:
+            member = pending.pop()
+            countries.update(member.countries)
+            pending.extend(member.children.values())
+        return countries
+
+
 @dataclass(slots=True)
 class _Geography:
     planets: dict[str, Planet]
@@ -286,3 +331,16 @@ PLANETS = CountryCollection(lambda: _geography().planets)
 REGIONS = CountryCollection(lambda: _geography().regions)
 SUBREGIONS = CountryCollection(lambda: _geography().subregions)
 INTERMEDIATE_REGIONS = CountryCollection(lambda: _geography().intermediate_regions)
+GROUPINGS = CountryCollection(
+    lambda: {
+        '003': GeographicGrouping(
+            code='003',
+            name='North America',
+            member_codes=(
+                '021',  # Northern America
+                '013',  # Central America
+                '029',  # Caribbean
+            ),
+        ),
+    },
+)

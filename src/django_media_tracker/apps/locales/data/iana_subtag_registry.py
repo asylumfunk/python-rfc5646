@@ -225,7 +225,12 @@ class RegionSubtag(_Subtag):
     def unm49_geography(
         self,
     ) -> (
-        unm49.Planet | unm49.Region | unm49.SubRegion | unm49.IntermediateRegion | None
+        unm49.Planet
+        | unm49.Region
+        | unm49.SubRegion
+        | unm49.IntermediateRegion
+        | unm49.GeographicGrouping
+        | None
     ):
         """
         Resolve a three-digit subtag to an exact UN M49 geographic entry.
@@ -238,6 +243,7 @@ class RegionSubtag(_Subtag):
                 or unm49.REGIONS.get(self.subtag)
                 or unm49.SUBREGIONS.get(self.subtag)
                 or unm49.INTERMEDIATE_REGIONS.get(self.subtag)
+                or unm49.GROUPINGS.get(self.subtag)
             )
         return None
 
