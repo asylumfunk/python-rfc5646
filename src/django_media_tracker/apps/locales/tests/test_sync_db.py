@@ -98,16 +98,9 @@ class LocaleSyncDatabaseTests(TestCase):
                 },
             ],
         )
-        self.write_rows(
-            'language_iso-639-2.json',
-            'languages',
-            [
-                {
-                    'alpha3_terminological': 'eng',
-                    'alpha2': 'en',
-                    'name_en': 'English from Set 2',
-                },
-            ],
+        (self.data / 'language_iso-639-2.txt').write_text(
+            'eng||en|English from Set 2|anglais\n',
+            encoding='utf-8',
         )
         self.write_rows(
             'language_iso-639-3.json',

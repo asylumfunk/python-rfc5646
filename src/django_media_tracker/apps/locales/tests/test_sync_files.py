@@ -67,7 +67,9 @@ class LocaleSyncFilesTests(SimpleTestCase):
                 f'{world}<td>Australia</td><td>036</td><td>AU</td><td>AUS</td>'
                 '<td></td><td></td><td></td></tr></table>'
             ).encode(),
-            sync_files.ISO_639_2_URL: b'eng||en|English|anglais\nace|||Achinese|aceh\n',
+            sync_files.ISO_639_2_URL: (
+                b'\xef\xbb\xbfeng||en|English|anglais\r\nace|||Achinese|aceh\r\n'
+            ),
             sync_files.ISO_639_3_URL: b'Id\tScope\tRef_Name\neng\tI\tEnglish\n',
             sync_files.ISO_639_5_URL: (
                 b'<table class="Dynamic639-5OutputTables"><tr><th>Header</th></tr>'
@@ -117,7 +119,11 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.assertEqual(m49['m49_code'], '036')
         self.assertEqual(len(m49), 15)
         self.assertFalse((self.output / 'language_iso-639-1.json').exists())
-        self.assertEqual(len(self.read_json('language_iso-639-2.json')['languages']), 2)
+        self.assertEqual(
+            (self.output / 'language_iso-639-2.txt').read_bytes(),
+            self.sources[sync_files.ISO_639_2_URL],
+        )
+        self.assertFalse((self.output / 'language_iso-639-2.json').exists())
         self.assertEqual(
             self.read_json('language_iso-639-3.json')['languages'][0]['scope'], 'I'
         )

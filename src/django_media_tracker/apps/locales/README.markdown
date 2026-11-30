@@ -24,7 +24,9 @@ available attributes. Debian's `iso-codes` project supplies the ISO 3166-2
 subdivision list and ISO 3166-3 former country list. The command saves them
 as `data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
-ISO 639-1 lookups use the alpha-2 entries in `data/language_iso-639-2.json`.
+`locale_sync_files` saves the ISO 639-2 text as published in
+`data/language_iso-639-2.txt`.
+ISO 639-1 lookups use its alpha-2 entries.
 UN M49 uses the English overview
 table, and the IANA registry
 is saved as published. The CLDR script metadata is saved as

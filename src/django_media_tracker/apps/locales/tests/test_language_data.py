@@ -2,7 +2,6 @@
 Test bundled ISO 639 language and language-group lookups.
 """
 
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -69,21 +68,13 @@ class LanguageDataTests(TestCase):
         """
         Expand inclusively and preserve the record fields for each individual code.
         """
-        path = Path(self.enterContext(TemporaryDirectory())) / 'languages.json'
+        path = Path(self.enterContext(TemporaryDirectory())) / 'languages.txt'
         for code_range in ('qaz-qba', 'qaz..qba'):
             with self.subTest(code_range=code_range):
-                payload = {
-                    'languages': [
-                        {
-                            'alpha2': None,
-                            'alpha3_bibliographic': code_range,
-                            'alpha3_terminological': code_range,
-                            'name_en': 'Reserved for local use',
-                            'name_fr': "Réservée à l'usage local",
-                        },
-                    ],
-                }
-                path.write_text(json.dumps(payload), encoding='utf-8')
+                path.write_text(
+                    f"{code_range}|||Reserved for local use|Réservée à l'usage local\n",
+                    encoding='utf-8',
+                )
                 load = Mock(side_effect=lambda: iso639_2.load_languages(path))
                 languages = LanguageCollection(load)
                 load.assert_not_called()

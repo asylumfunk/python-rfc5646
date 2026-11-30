@@ -15,6 +15,7 @@ from urllib.request import Request
 from urllib.request import urlopen
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.language import iso639_2
 
 ISO_COUNTRY_ASSIGNMENTS_URL = (
     'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json'
@@ -272,25 +273,13 @@ def load_m49_countries(fetch: Download) -> bytes:
     return encode_json('countries', records)
 
 
-def load_iso_languages(fetch: Download) -> bytes:
+def load_iso_639_2(fetch: Download) -> bytes:
     """
-    Read Set 2 and derive Set 1 from the records with an alpha-2 code.
+    Validate the publisher's text and preserve it byte for byte.
     """
-    records: list[dict[str, object]] = []
-    for line in fetch(ISO_639_2_URL).decode('utf-8-sig').splitlines():
-        if not line.strip():
-            continue
-        bibliographic, terminological, alpha2, english, french = line.split('|')
-        records.append(
-            {
-                'alpha2': alpha2 or None,
-                'alpha3_bibliographic': bibliographic,
-                'alpha3_terminological': terminological or bibliographic,
-                'name_en': english,
-                'name_fr': french,
-            },
-        )
-    return encode_json('languages', records)
+    contents = fetch(ISO_639_2_URL)
+    iso639_2.parse_languages(contents.decode('utf-8-sig'), source=ISO_639_2_URL)
+    return contents
 
 
 def load_iso_639_3(fetch: Download) -> bytes:
@@ -408,8 +397,8 @@ DATASETS = (
     ),
     (
         'iso-639-2',
-        'language_iso-639-2.json',
-        load_iso_languages,
+        'language_iso-639-2.txt',
+        load_iso_639_2,
     ),
     (
         'iso-639-3',

@@ -4,6 +4,7 @@ Expose read-only language collections backed by bundled ISO snapshots.
 
 import json
 from collections.abc import Callable
+from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
 from functools import cached_property
@@ -84,15 +85,31 @@ def load_language_records(
     Read ISO records and assign separate objects to codes in a literal range.
     """
     rows = json.loads(path.read_text(encoding='utf-8'))['languages']
+    return index_language_records(
+        rows, record_type, code_field, path, alias_fields=alias_fields
+    )
+
+
+def index_language_records(
+    rows: Iterable[dict[str, str | None]],
+    record_type: type[LanguageT],
+    code_field: str,
+    source: Path | str,
+    *,
+    alias_fields: tuple[str, ...] = (),
+) -> dict[str, LanguageT]:
+    """
+    Index parsed records by code and expand literal ranges into individual records.
+    """
     languages: dict[str, LanguageT] = {}
     for row in rows:
         code = row[code_field]
         if not code:
-            raise ValueError(f'{path}: missing language code.')
+            raise ValueError(f'{source}: missing language code.')
         for expanded in expand_alpha_range(code, width=3):
             key = expanded.lower()
             if key in languages:
-                raise ValueError(f'{path}: duplicate language code {expanded}.')
+                raise ValueError(f'{source}: duplicate language code {expanded}.')
             fields = row.copy()
             for field in (code_field, *alias_fields):
                 if fields.get(field) == code:
