@@ -4,6 +4,7 @@ Represent languages in the bundled ISO 639-3 snapshot.
 
 import csv
 from dataclasses import dataclass
+from enum import StrEnum
 from io import StringIO
 from pathlib import Path
 
@@ -24,6 +25,16 @@ COLUMN_FIELDS = {
 }
 
 
+class LanguageScope(StrEnum):
+    """
+    Identify the scopes used by ISO 639-3 language codes.
+    """
+
+    INDIVIDUAL = 'I'
+    MACROLANGUAGE = 'M'
+    SPECIAL = 'S'
+
+
 @dataclass(frozen=True, slots=True)
 class ISO6393Language:
     """
@@ -34,7 +45,7 @@ class ISO6393Language:
     _alpha3b: str | None
     _alpha3t: str | None
     _alpha2: str | None
-    scope: str
+    scope: LanguageScope
     language_type: str
     name: str
     comment: str | None
@@ -71,7 +82,14 @@ def parse_languages(
             raise ValueError(
                 f'{source}: invalid ISO 639-3 record on line {reader.line_num}.'
             )
-        rows.append({key: value or None for key, value in row.items()})
+        fields = {key: value or None for key, value in row.items()}
+        try:
+            fields['scope'] = LanguageScope(row['scope'])
+        except ValueError as error:
+            raise ValueError(
+                f'{source}: invalid ISO 639-3 scope on line {reader.line_num}.'
+            ) from error
+        rows.append(fields)
     if not rows:
         raise ValueError(f'{source}: no ISO 639-3 language records.')
     return index_language_records(

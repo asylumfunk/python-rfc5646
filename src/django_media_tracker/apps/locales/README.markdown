@@ -55,6 +55,8 @@ cross-reference remain in the reference snapshot.
 Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 `iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']` for a lookup.
 The ISO 639-2 and ISO 639-3 collections accept available alternate codes.
+ISO 639-3 records expose `scope` as a string-compatible `LanguageScope`
+enum with values `I` (individual), `M` (macrolanguage), and `S` (special).
 The `code` property returns the alpha-2 code for ISO 639-1, the
 terminological alpha-3 code for ISO 639-2, and the alpha-3 identifier
 for ISO 639-3 and ISO 639-5. ISO 639-5 groups expose their immediate

@@ -131,13 +131,27 @@ class LanguageDataTests(TestCase):
         Reuse the ISO 639-3 cache and require an ISO 639-2 cross-reference.
         """
         french = iso639_3.ISO6393Language(
-            'fra', 'fre', 'fra', 'fr', 'I', 'L', 'French', None
+            'fra',
+            'fre',
+            'fra',
+            'fr',
+            iso639_3.LanguageScope.INDIVIDUAL,
+            'L',
+            'French',
+            None,
         )
         snapshot = Mock(
             return_value={
                 'fra': french,
                 'hbs': iso639_3.ISO6393Language(
-                    'hbs', None, None, 'sh', 'M', 'L', 'Serbo-Croatian', None
+                    'hbs',
+                    None,
+                    None,
+                    'sh',
+                    iso639_3.LanguageScope.MACROLANGUAGE,
+                    'L',
+                    'Serbo-Croatian',
+                    None,
                 ),
             },
         )
@@ -152,6 +166,27 @@ class LanguageDataTests(TestCase):
             self.assertIs(set_three['fra'], french)
             self.assertNotIn('hbs', set_two)
             snapshot.assert_called_once_with()
+
+    def test_iso639_3_exposes_scope_enum_members(self) -> None:
+        """
+        Convert published scope codes to string-compatible enum members.
+        """
+        languages = iso639_3.LANGUAGES
+        self.assertIs(languages['eng'].scope, iso639_3.LanguageScope.INDIVIDUAL)
+        self.assertIs(languages['hbs'].scope, iso639_3.LanguageScope.MACROLANGUAGE)
+        self.assertIs(languages['und'].scope, iso639_3.LanguageScope.SPECIAL)
+        self.assertEqual(languages['eng'].scope, 'I')
+
+    def test_iso639_3_rejects_unknown_scope_codes(self) -> None:
+        """
+        Report the line number for an unrecognized scope.
+        """
+        snapshot = (
+            'Id\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\tRef_Name\tComment\n'
+            'eng\teng\teng\ten\tZ\tL\tEnglish\t\n'
+        )
+        with self.assertRaisesRegex(ValueError, 'invalid ISO 639-3 scope on line 2'):
+            iso639_3.parse_languages(snapshot)
 
     def test_iso639_snapshots_agree_on_shared_language_codes(self) -> None:
         """
