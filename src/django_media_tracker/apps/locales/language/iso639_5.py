@@ -9,6 +9,7 @@ from pathlib import Path
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.language import LanguageCollection
 from django_media_tracker.apps.locales.language import index_language_records
+from django_media_tracker.apps.locales.language.iso639_2 import LanguageGroupType
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-5.json'
 
@@ -21,7 +22,7 @@ class ISO6395LanguageGroup:
 
     _alpha3: str
     name: str
-    _alpha3t: str
+    _iso639_2_group_type: LanguageGroupType | None
     _hierarchy: str
     notes: str
 
@@ -64,7 +65,9 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]
         {
             '_alpha3': record['alpha3'],
             'name': record['name_en'],
-            '_alpha3t': record['iso_639_2'],
+            '_iso639_2_group_type': LanguageGroupType(label)
+            if (label := record['iso_639_2'].partition('\n')[0].strip())
+            else None,
             '_hierarchy': record['hierarchy'],
             'notes': footnotes[letter.lower()]
             if (letter := record['notes'].strip())

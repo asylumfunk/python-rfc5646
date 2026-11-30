@@ -3,6 +3,7 @@ Represent ISO 639-2 languages through their ISO 639-3 cross-references.
 """
 
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
@@ -12,6 +13,15 @@ from django_media_tracker.apps.locales.language import iso639_3
 
 SNAPSHOT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-2.txt'
 DEFAULT_PATH = iso639_3.DEFAULT_PATH
+
+
+class LanguageGroupType(StrEnum):
+    """
+    Identify the group classifications used by ISO 639-2.
+    """
+
+    LANGUAGE_GROUP = 'language group'
+    REMAINDER_GROUP = 'remainder group'
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +41,22 @@ class ISO6392Language:
         Return the ISO 639-2 terminological code.
         """
         return self._alpha3t
+
+    @property
+    def group_type(self) -> LanguageGroupType | None:
+        """
+        Resolve the ISO 639-5 group classification for a matching macrolanguage.
+        """
+        from django_media_tracker.apps.locales.language import iso639_5
+
+        language = iso639_3.LANGUAGES.get(self.code)
+        if (
+            language is None
+            or language.scope is not iso639_3.LanguageScope.MACROLANGUAGE
+        ):
+            return None
+        group = iso639_5.LANGUAGES.get(self.code)
+        return group._iso639_2_group_type if group is not None else None
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6392Language]:

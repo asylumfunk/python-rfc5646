@@ -67,6 +67,11 @@ for ISO 639-3 and ISO 639-5. ISO 639-5 groups expose their immediate
 `parent=None`, and a group without children returns an empty tuple.
 The `notes` field contains the first line of the matching published footnote when
 the group references a footnote.
+ISO 639-5 records classify shared ISO 639-2 group codes as
+`LanguageGroupType.LANGUAGE_GROUP` or `LanguageGroupType.REMAINDER_GROUP`.
+An ISO 639-2 record's `group_type` returns the matching classification
+when the record is a macrolanguage and has a corresponding ISO 639-5 group.
+Otherwise it returns `None`.
 Use `.values()` to iterate over records, including language groups and
 families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into
 individual codes.
