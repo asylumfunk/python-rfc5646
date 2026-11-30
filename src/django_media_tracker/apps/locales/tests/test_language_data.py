@@ -34,7 +34,7 @@ class LanguageDataTests(TestCase):
             {
                 language.alpha2
                 for language in iso639_2.LANGUAGES.values()
-                if language.alpha2
+                if language.alpha2 and language.alpha2.lower() != 'sh'
             },
         )
         self.assertIsInstance(iso639_2.LANGUAGES['FRE'], iso639_2.ISO6392Language)
@@ -47,6 +47,8 @@ class LanguageDataTests(TestCase):
         self.assertNotIn('fre', list(iso639_2.LANGUAGES))
         self.assertIs(iso639_3.LANGUAGES['FR'], iso639_3.LANGUAGES['fra'])
         self.assertEqual(iso639_3.LANGUAGES['FRE'].ref_name, 'French')
+        self.assertEqual(iso639_3.LANGUAGES['sh'].id, 'hbs')
+        self.assertNotIn('sh', iso639_1.LANGUAGES)
         self.assertEqual(iso639_5.LANGUAGES['AAV'].hierarchy, 'aav')
         self.assertIn(iso639_5.LANGUAGES['aav'], iso639_5.LANGUAGES.values())
 
@@ -59,6 +61,9 @@ class LanguageDataTests(TestCase):
                 'fra': iso639_2.ISO6392Language(
                     'fr', 'fre', 'fra', 'French', 'français'
                 ),
+                'hbs': iso639_2.ISO6392Language(
+                    'SH', 'hbs', 'hbs', 'Serbo-Croatian', ''
+                ),
             },
         )
         set_two = LanguageCollection(snapshot)
@@ -66,6 +71,7 @@ class LanguageDataTests(TestCase):
             set_one = LanguageCollection(iso639_1.load_languages)
             snapshot.assert_not_called()
             self.assertEqual(set_one['fr'].name_en, set_two['fra'].name_en)
+            self.assertNotIn('SH', set_one)
             snapshot.assert_called_once_with()
 
     def test_iso639_2_derives_from_the_shared_iso639_3_collection(self) -> None:

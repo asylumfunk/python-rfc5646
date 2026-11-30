@@ -62,6 +62,17 @@ Use `.values()` to iterate over records, including language groups and
 families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into
 individual codes.
 
+ISO 639-1 deprecated `sh` (Serbo-Croatian) on February 18, 2000 because
+Serbian (`sr`), Croatian (`hr`), and Bosnian (`bs`) had individual codes.
+The ISO 639-1 collection omits `sh`. ISO 639-3 retains it as a historical
+alpha-2 cross-reference for the Serbo-Croatian macrolanguage (`hbs`).
+[Library of Congress change history](https://www.loc.gov/standards/iso639-2/php/code_changes_bycode.php?code_ID=513)
+
+The bundled IANA registry lists `sh` as a BCP 47 macrolanguage subtag
+without a deprecation date or a single `Preferred-Value`. Its comment
+favors `sr`, `hr`, or `bs` for most modern uses.
+[IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
+
 ISO 3166-1 country records and UN M49 geographic nodes expose
 `iana_region` for their exact IANA match. IANA region records link back
 through `iso_country` for alpha-2 codes and `unm49_geography` for numeric

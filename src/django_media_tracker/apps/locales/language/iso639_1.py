@@ -31,11 +31,15 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6391Language]:
     )
     languages: dict[str, ISO6391Language] = {}
     for record in source.values():
-        if record.alpha2:
-            code = record.alpha2.lower()
-            if code in languages:
-                raise ValueError(f'{path}: duplicate alpha-2 language code {code}.')
-            languages[code] = ISO6391Language(code, record.name_en, record.name_fr)
+        if not record.alpha2:
+            continue
+        code = record.alpha2.lower()
+        if code == 'sh':
+            # ISO 639-3 retains this deprecated alpha-2 code for historical lookup.
+            continue
+        if code in languages:
+            raise ValueError(f'{path}: duplicate alpha-2 language code {code}.')
+        languages[code] = ISO6391Language(code, record.name_en, record.name_fr)
     return languages
 
 
