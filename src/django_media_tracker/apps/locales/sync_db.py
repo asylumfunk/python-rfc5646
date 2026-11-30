@@ -178,7 +178,9 @@ def sync_language_tags(
         [
             Language(primary_language=language)
             for language in primary.values()
-            if not language.deprecated_on and language.pk not in existing_primary
+            if not language.deprecated_on
+            and language.scope != LanguageScope.PRIVATE_USE
+            and language.pk not in existing_primary
         ],
     )
 

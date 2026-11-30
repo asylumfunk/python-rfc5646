@@ -48,6 +48,8 @@ class LocaleSyncDatabaseTests(TestCase):
             '%%\nType: language\nSubtag: cel\nDescription: Celtic\nScope: collection\n'
             '%%\nType: language\nSubtag: iw\nDescription: Hebrew\n'
             'Deprecated: 1989-01-01\n'
+            '%%\nType: language\nSubtag: qaa-qab\nDescription: Private use\n'
+            'Scope: private-use\n'
             '%%\nType: extlang\nSubtag: yue\nDescription: Cantonese\nPrefix: zh\n'
             'Added: 2009-07-29\nDeprecated: 2010-01-01\n'
             '%%\nType: region\nSubtag: US\nDescription: United States\n'
@@ -196,6 +198,15 @@ class LocaleSyncDatabaseTests(TestCase):
         self.assertEqual(extended.prefix.code, 'zh')
         self.assertEqual(extended.language.macrolanguage, extended.prefix)
         self.assertFalse(Language.objects.filter(primary_language__code='iw').exists())
+        self.assertEqual(
+            Language.from_string('qab').primary_language.scope,
+            LanguageScope.PRIVATE_USE,
+        )
+        self.assertFalse(
+            Language.objects.filter(
+                primary_language__scope=LanguageScope.PRIVATE_USE
+            ).exists()
+        )
         self.assertIn('en-boont', {language.tag for language in Language.objects.all()})
         grandfathered = Language.objects.get(grandfathered_tag='i-klingon')
         self.assertEqual(grandfathered.tag, 'i-klingon')

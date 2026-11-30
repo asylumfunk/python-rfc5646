@@ -38,8 +38,19 @@ reads `data/language_iana-subtag-registry.txt` on first access. It exposes
 `GRANDFATHERED`, and `REDUNDANT` as read-only mappings. Look up a subtag
 or whole tag case-insensitively, as in `REGIONS['us']`, or iterate over
 records with `REGIONS.values()`. Private-use region ranges expand into
-individual codes such as `REGIONS['QM']` through `REGIONS['QZ']`. The
-database sync imports each code as a region subtag.
+individual codes such as `REGIONS['QM']` through `REGIONS['QZ']`. Private-use
+language ranges likewise expand to individual entries in `LANGUAGES`.
+The database sync imports each expanded subtag.
+
+For ISO 639 lookups without a database, the `locales.language` modules
+`iso639_1`, `iso639_2`, `iso639_3`, and `iso639_5` each expose a read-only
+`LANGUAGES` mapping backed by the corresponding bundled snapshot.
+Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
+`iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']` for a lookup.
+The ISO 639-2 and ISO 639-3 collections accept available alternate codes.
+Use `.values()` to iterate over records, including language groups and
+families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into
+individual codes.
 
 ISO 3166-1 country records and UN M49 geographic nodes expose
 `iana_region` for their exact IANA match. IANA region records link back

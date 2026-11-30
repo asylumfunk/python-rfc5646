@@ -30,6 +30,12 @@ class IanaSubtagRegistryTests(TestCase):
             Added: 2005-10-16
             Suppress-Script: Latn
             %%
+            Type: language
+            Subtag: qaa..qab
+            Description: Private use
+            Added: 2005-10-16
+            Scope: private-use
+            %%
             Type: extlang
             Subtag: yue
             Description: Yue Chinese
@@ -89,6 +95,9 @@ class IanaSubtagRegistryTests(TestCase):
 
         self.assertIsInstance(registry.languages['EN'], iana.LanguageSubtag)
         self.assertEqual(registry.languages['en'].suppress_script, 'Latn')
+        self.assertEqual(registry.languages['QAB'].scope, 'private-use')
+        self.assertEqual(registry.languages['qaa'].subtag, 'qaa')
+        self.assertNotIn('qaa..qab', registry.languages)
         self.assertIsInstance(registry.extlangs['YUE'], iana.ExtlangSubtag)
         self.assertEqual(
             registry.extlangs['yue'].descriptions,

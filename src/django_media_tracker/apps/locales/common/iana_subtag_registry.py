@@ -11,14 +11,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
-from itertools import product
 from pathlib import Path
-from string import ascii_uppercase
 from typing import TYPE_CHECKING
 from typing import ClassVar
 from typing import TypeVar
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.common.codes import expand_alpha_range
 
 if TYPE_CHECKING:
     from django_media_tracker.apps.locales.geography import iso3166_1
@@ -30,24 +29,9 @@ RegistryRecord = dict[str, list[str]]
 Registry = dict[str, dict[str, RegistryRecord]]
 
 
-def _region_codes(code: str) -> Iterator[str]:
-    bounds = re.fullmatch(r'([A-Z]{2})(?:\.\.|-)([A-Z]{2})', code.upper())
-    if bounds is None:
-        yield code
-        return
-
-    first, last = bounds.groups()
-    if first > last:
-        raise ValueError(f'Reversed IANA region range: {code}.')
-    for letters in product(ascii_uppercase, repeat=2):
-        candidate = ''.join(letters)
-        if first <= candidate <= last:
-            yield candidate
-
-
 def read_registry(path: Path, *, include_ranges: bool = False) -> Registry:
     """
-    Read IANA records and expand private-use region ranges into individual codes.
+    Read IANA records and expand private-use language and region ranges.
     """
     text = path.read_text(encoding='utf-8')
     header, separator, data = text.partition('\n%%\n')
@@ -75,10 +59,13 @@ def read_registry(path: Path, *, include_ranges: bool = False) -> Registry:
             code = registry_value(fields, 'Subtag') or registry_value(fields, 'Tag')
             if not kind or not code or not registry_value(fields, 'Description'):
                 raise ValueError(f'{path}: registry record is missing required fields.')
-            if kind != 'region' and not include_ranges and '..' in code:
+            if kind in ('language', 'region'):
+                codes = expand_alpha_range(code, width=3 if kind == 'language' else 2)
+            elif not include_ranges and '..' in code:
                 continue
+            else:
+                codes = (code,)
             entries = registry.setdefault(kind, {})
-            codes = _region_codes(code) if kind == 'region' else (code,)
             for entry_code in codes:
                 if entry_code in entries:
                     raise ValueError(
