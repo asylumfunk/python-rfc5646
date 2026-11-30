@@ -136,7 +136,7 @@ class LanguageDataTests(TestCase):
             'fra',
             'fr',
             iso639_3.LanguageScope.INDIVIDUAL,
-            'L',
+            iso639_3.LanguageType.LIVING,
             'French',
             None,
         )
@@ -149,7 +149,7 @@ class LanguageDataTests(TestCase):
                     None,
                     'sh',
                     iso639_3.LanguageScope.MACROLANGUAGE,
-                    'L',
+                    iso639_3.LanguageType.LIVING,
                     'Serbo-Croatian',
                     None,
                 ),
@@ -187,6 +187,30 @@ class LanguageDataTests(TestCase):
         )
         with self.assertRaisesRegex(ValueError, 'invalid ISO 639-3 scope on line 2'):
             iso639_3.parse_languages(snapshot)
+
+    def test_iso639_3_exposes_language_type_enum_members(self) -> None:
+        """
+        Convert current and legacy language type codes to enum members.
+        """
+        header = 'Id\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\tRef_Name\tComment\n'
+        for code, expected in (
+            ('A', iso639_3.LanguageType.ANCIENT),
+            ('C', iso639_3.LanguageType.CONSTRUCTED),
+            ('E', iso639_3.LanguageType.EXTINCT),
+            ('H', iso639_3.LanguageType.HISTORICAL),
+            ('L', iso639_3.LanguageType.LIVING),
+            ('S', iso639_3.LanguageType.SPECIAL),
+        ):
+            with self.subTest(code=code):
+                snapshot = header + f'eng\teng\teng\ten\tI\t{code}\tEnglish\t\n'
+                language = iso639_3.parse_languages(snapshot)['eng']
+                self.assertIs(language.type, expected)
+                self.assertEqual(language.type, code)
+                self.assertFalse(hasattr(language, 'language_type'))
+        with self.assertRaisesRegex(
+            ValueError, 'invalid ISO 639-3 language type on line 2'
+        ):
+            iso639_3.parse_languages(header + 'eng\teng\teng\ten\tI\tZ\tEnglish\t\n')
 
     def test_iso639_snapshots_agree_on_shared_language_codes(self) -> None:
         """

@@ -19,7 +19,7 @@ COLUMN_FIELDS = {
     'part2t': '_alpha3t',
     'part1': '_alpha2',
     'scope': 'scope',
-    'language_type': 'language_type',
+    'language_type': 'type',
     'ref_name': 'name',
     'comment': 'comment',
 }
@@ -35,6 +35,19 @@ class LanguageScope(StrEnum):
     SPECIAL = 'S'
 
 
+class LanguageType(StrEnum):
+    """
+    Identify published language types, including the legacy ancient type.
+    """
+
+    ANCIENT = 'A'
+    CONSTRUCTED = 'C'
+    EXTINCT = 'E'
+    HISTORICAL = 'H'
+    LIVING = 'L'
+    SPECIAL = 'S'
+
+
 @dataclass(frozen=True, slots=True)
 class ISO6393Language:
     """
@@ -46,7 +59,7 @@ class ISO6393Language:
     _alpha3t: str | None
     _alpha2: str | None
     scope: LanguageScope
-    language_type: str
+    type: LanguageType
     name: str
     comment: str | None
 
@@ -88,6 +101,12 @@ def parse_languages(
         except ValueError as error:
             raise ValueError(
                 f'{source}: invalid ISO 639-3 scope on line {reader.line_num}.'
+            ) from error
+        try:
+            fields['type'] = LanguageType(row['type'])
+        except ValueError as error:
+            raise ValueError(
+                f'{source}: invalid ISO 639-3 language type on line {reader.line_num}.'
             ) from error
         rows.append(fields)
     if not rows:

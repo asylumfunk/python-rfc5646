@@ -57,6 +57,9 @@ Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 The ISO 639-2 and ISO 639-3 collections accept available alternate codes.
 ISO 639-3 records expose `scope` as a string-compatible `LanguageScope`
 enum with values `I` (individual), `M` (macrolanguage), and `S` (special).
+Their `type` uses the string-compatible `LanguageType` enum with values
+`L` (living), `E` (extinct), `H` (historical), `C` (constructed), and
+`S` (special). The loader also accepts the legacy `A` (ancient) code.
 The `code` property returns the alpha-2 code for ISO 639-1, the
 terminological alpha-3 code for ISO 639-2, and the alpha-3 identifier
 for ISO 639-3 and ISO 639-5. ISO 639-5 groups expose their immediate
