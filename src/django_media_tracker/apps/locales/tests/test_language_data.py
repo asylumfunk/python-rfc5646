@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock
+from unittest.mock import patch
 
 from django_media_tracker.apps.locales.language import LanguageCollection
 from django_media_tracker.apps.locales.language import iso639_1
@@ -45,6 +46,24 @@ class LanguageDataTests(TestCase):
         self.assertEqual(iso639_3.LANGUAGES['FRE'].ref_name, 'French')
         self.assertEqual(iso639_5.LANGUAGES['AAV'].hierarchy, 'aav')
         self.assertIn(iso639_5.LANGUAGES['aav'], iso639_5.LANGUAGES.values())
+
+    def test_iso639_1_reuses_the_iso639_2_collection(self) -> None:
+        """
+        Load the shared snapshot only once when using both collections.
+        """
+        snapshot = Mock(
+            return_value={
+                'fra': iso639_2.ISO6392Language(
+                    'fr', 'fre', 'fra', 'French', 'français'
+                ),
+            },
+        )
+        set_two = LanguageCollection(snapshot)
+        with patch.object(iso639_2, 'LANGUAGES', set_two):
+            set_one = LanguageCollection(iso639_1.load_languages)
+            snapshot.assert_not_called()
+            self.assertEqual(set_one['fr'].name_en, set_two['fra'].name_en)
+            snapshot.assert_called_once_with()
 
     def test_iso639_2_expands_both_range_spellings(self) -> None:
         """

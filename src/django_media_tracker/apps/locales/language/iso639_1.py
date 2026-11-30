@@ -24,10 +24,13 @@ class ISO6391Language:
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6391Language]:
     """
-    Select the alpha-2 code and bilingual names from ISO 639-2 records.
+    Select alpha-2 records, reusing the ISO 639-2 collection by default.
     """
+    source = (
+        iso639_2.LANGUAGES if path == DEFAULT_PATH else iso639_2.load_languages(path)
+    )
     languages: dict[str, ISO6391Language] = {}
-    for record in iso639_2.load_languages(path).values():
+    for record in source.values():
         if record.alpha2:
             code = record.alpha2.lower()
             if code in languages:
