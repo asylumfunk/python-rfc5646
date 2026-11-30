@@ -1,5 +1,5 @@
 """
-Represent ISO 639-1 languages derived from the bundled ISO 639-2 snapshot.
+Represent ISO 639-1 languages derived from the ISO 639-2 collection.
 """
 
 from dataclasses import dataclass
@@ -14,7 +14,7 @@ DEFAULT_PATH = iso639_2.DEFAULT_PATH
 @dataclass(frozen=True, slots=True)
 class ISO6391Language:
     """
-    Store an ISO 639-1 alpha-2 code and its bilingual names.
+    Store an ISO 639-1 alpha-2 code and its name fields.
     """
 
     alpha2: str

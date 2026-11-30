@@ -98,13 +98,9 @@ class LocaleSyncDatabaseTests(TestCase):
                 },
             ],
         )
-        (self.data / 'language_iso-639-2.txt').write_text(
-            'eng||en|English from Set 2|anglais\n',
-            encoding='utf-8',
-        )
         (self.data / 'language_iso-639-3.tab').write_text(
             'Id\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\tRef_Name\tComment\n'
-            'eng\teng\teng\ten\tI\tL\tEnglish\t\n',
+            'eng\teng\teng\ten\tI\tL\tEnglish from Set 3\t\n',
             encoding='utf-8',
         )
         self.write_rows(
@@ -150,7 +146,7 @@ class LocaleSyncDatabaseTests(TestCase):
         self.assertIsNone(private_regions.get(code='QZ').country)
         english = PrimaryLanguageSubtag.objects.get(code='en')
         self.assertEqual(english.scope, LanguageScope.INDIVIDUAL)
-        self.assertEqual(english.name, 'English from Set 2')
+        self.assertEqual(english.name, 'English from Set 3')
         self.assertEqual(
             english.language_type, PrimaryLanguageSubtag.LanguageType.LIVING
         )

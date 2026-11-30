@@ -25,8 +25,7 @@ subdivision list and ISO 3166-3 former country list. The command saves them
 as `data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
 `locale_sync_files` saves the ISO 639-2 text as published in
-`data/language_iso-639-2.txt`.
-ISO 639-1 lookups use its alpha-2 entries.
+`data/language_iso-639-2.txt` for comparison with ISO 639-3.
 The ISO 639-3 snapshot is saved in SIL's tab-delimited format at
 `data/language_iso-639-3.tab`.
 UN M49 uses the English overview
@@ -48,11 +47,16 @@ The database sync imports each expanded subtag.
 
 For ISO 639 lookups without a database, the `locales.language` modules
 `iso639_1`, `iso639_2`, `iso639_3`, and `iso639_5` each expose a read-only
-`LANGUAGES` mapping backed by bundled snapshots.
+`LANGUAGES` mapping backed by bundled reference data. ISO 639-2
+lookups use the ISO 639-3 cross-references, and ISO 639-1 derives its
+alpha-2 entries from that collection. Both use the ISO 639-3 reference
+name for `name_en` and expose an empty `name_fr` because ISO 639-3
+supplies no French names. ISO 639-2 entries with no ISO 639-3
+cross-reference remain in the reference snapshot.
 Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 `iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']` for a lookup.
 The ISO 639-2 and ISO 639-3 collections accept available alternate codes.
-ISO 639-1 records expose the alpha-2 code and bilingual names. Use ISO 639-2
+ISO 639-1 records expose the alpha-2 code and name fields. Use ISO 639-2
 for bibliographic and terminological alpha-3 codes.
 Use `.values()` to iterate over records, including language groups and
 families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into

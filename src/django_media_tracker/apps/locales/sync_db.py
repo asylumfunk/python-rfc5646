@@ -14,7 +14,6 @@ from django_media_tracker.apps.locales.common.iana_subtag_registry import Regist
 from django_media_tracker.apps.locales.common.iana_subtag_registry import read_registry
 from django_media_tracker.apps.locales.common.iana_subtag_registry import registry_date
 from django_media_tracker.apps.locales.common.iana_subtag_registry import registry_value
-from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
@@ -109,16 +108,13 @@ def sync_primary_languages(
     for language in iso639_3.load_languages(paths['iso-639-3']).values():
         if language.ref_name:
             names[language.id] = language.ref_name
+            if language.part1:
+                names[language.part1] = language.ref_name
         if language.language_type:
             language_types[language.id] = language.language_type
             if language.part1:
                 language_types[language.part1] = language.language_type
 
-    for language in iso639_2.load_languages(paths['iso-639-2']).values():
-        name = language.name_en.split(';', 1)[0]
-        names[language.alpha3_terminological] = name
-        if language.alpha2:
-            names[language.alpha2] = name
     for row in read_rows(paths['iso-639-5'], 'languages'):
         names[row['alpha3']] = row['name_en']
 
