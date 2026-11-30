@@ -106,14 +106,14 @@ def sync_primary_languages(
     names: dict[str, str] = {}
     language_types: dict[str, str] = {}
     for language in iso639_3.load_languages(paths['iso-639-3']).values():
-        if language.ref_name:
-            names[language.id] = language.ref_name
-            if language.part1:
-                names[language.part1] = language.ref_name
+        if language.name:
+            names[language.code] = language.name
+            if language._alpha2:
+                names[language._alpha2] = language.name
         if language.language_type:
-            language_types[language.id] = language.language_type
-            if language.part1:
-                language_types[language.part1] = language.language_type
+            language_types[language.code] = language.language_type
+            if language._alpha2:
+                language_types[language._alpha2] = language.language_type
 
     for row in read_rows(paths['iso-639-5'], 'languages'):
         names[row['alpha3']] = row['name_en']

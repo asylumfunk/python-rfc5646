@@ -2,12 +2,13 @@
 Represent language groups and families in the bundled ISO 639-5 snapshot.
 """
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.language import LanguageCollection
-from django_media_tracker.apps.locales.language import load_language_records
+from django_media_tracker.apps.locales.language import index_language_records
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-5.json'
 
@@ -18,19 +19,36 @@ class ISO6395LanguageGroup:
     Store a language group or family and its published hierarchy and note code.
     """
 
-    alpha3: str
-    name_en: str
-    name_fr: str
-    iso_639_2: str
+    _alpha3: str
+    name: str
+    _alpha3t: str
     hierarchy: str
     notes: str
+
+    @property
+    def code(self) -> str:
+        """
+        Return the ISO 639-5 alpha-3 code.
+        """
+        return self._alpha3
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]:
     """
     Read ISO 639-5 groups and families keyed by alpha-3 code.
     """
-    return load_language_records(path, ISO6395LanguageGroup, 'alpha3')
+    records = json.loads(path.read_text(encoding='utf-8'))['languages']
+    rows = (
+        {
+            '_alpha3': record['alpha3'],
+            'name': record['name_en'],
+            '_alpha3t': record['iso_639_2'],
+            'hierarchy': record['hierarchy'],
+            'notes': record['notes'],
+        }
+        for record in records
+    )
+    return index_language_records(rows, ISO6395LanguageGroup, '_alpha3', path)
 
 
 LANGUAGES = LanguageCollection(load_languages)

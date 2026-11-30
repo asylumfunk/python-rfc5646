@@ -20,11 +20,17 @@ class ISO6392Language:
     Store an ISO 639-2 entry with its bibliographic and terminological codes.
     """
 
-    alpha2: str | None
-    alpha3_bibliographic: str
-    alpha3_terminological: str
-    name_en: str
-    name_fr: str
+    _alpha2: str | None
+    _alpha3b: str
+    _alpha3t: str
+    name: str
+
+    @property
+    def code(self) -> str:
+        """
+        Return the ISO 639-2 terminological code.
+        """
+        return self._alpha3t
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6392Language]:
@@ -35,15 +41,14 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6392Language]:
         iso639_3.LANGUAGES if path == DEFAULT_PATH else iso639_3.load_languages(path)
     )
     return {
-        language.part2t: ISO6392Language(
-            alpha2=language.part1,
-            alpha3_bibliographic=language.part2b or language.part2t,
-            alpha3_terminological=language.part2t,
-            name_en=language.ref_name,
-            name_fr='',
+        language._alpha3t: ISO6392Language(
+            _alpha2=language._alpha2,
+            _alpha3b=language._alpha3b or language._alpha3t,
+            _alpha3t=language._alpha3t,
+            name=language.name,
         )
         for language in source.values()
-        if language.part2t
+        if language._alpha3t
     }
 
 
@@ -60,14 +65,13 @@ def parse_languages(
         columns = line.split('|')
         if len(columns) != 5:
             raise ValueError(f'{source}: expected five columns on line {line_number}.')
-        bibliographic, terminological, alpha2, name_en, name_fr = columns
+        bibliographic, terminological, alpha2, name, _ = columns
         rows.append(
             {
-                'alpha2': alpha2 or None,
-                'alpha3_bibliographic': bibliographic,
-                'alpha3_terminological': terminological or bibliographic,
-                'name_en': name_en,
-                'name_fr': name_fr,
+                '_alpha2': alpha2 or None,
+                '_alpha3b': bibliographic,
+                '_alpha3t': terminological or bibliographic,
+                'name': name,
             },
         )
     if not rows:
@@ -75,16 +79,16 @@ def parse_languages(
     return index_language_records(
         rows,
         ISO6392Language,
-        'alpha3_terminological',
+        '_alpha3t',
         source,
-        alias_fields=('alpha3_bibliographic',),
+        alias_fields=('_alpha3b',),
     )
 
 
 LANGUAGES = LanguageCollection(
     load_languages,
     alternate_codes=lambda language: (
-        language.alpha2,
-        language.alpha3_bibliographic,
+        language._alpha2,
+        language._alpha3b,
     ),
 )

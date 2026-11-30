@@ -4,7 +4,6 @@ Represent languages in the bundled ISO 639-3 snapshot.
 
 import csv
 from dataclasses import dataclass
-from dataclasses import fields
 from io import StringIO
 from pathlib import Path
 
@@ -13,6 +12,16 @@ from django_media_tracker.apps.locales.language import LanguageCollection
 from django_media_tracker.apps.locales.language import index_language_records
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-3.tab'
+COLUMN_FIELDS = {
+    'id': '_alpha3',
+    'part2b': '_alpha3b',
+    'part2t': '_alpha3t',
+    'part1': '_alpha2',
+    'scope': 'scope',
+    'language_type': 'language_type',
+    'ref_name': 'name',
+    'comment': 'comment',
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,14 +30,21 @@ class ISO6393Language:
     Store a language identifier, its classification, and ISO cross-references.
     """
 
-    id: str
-    part2b: str | None
-    part2t: str | None
-    part1: str | None
+    _alpha3: str
+    _alpha3b: str | None
+    _alpha3t: str | None
+    _alpha2: str | None
     scope: str
     language_type: str
-    ref_name: str
+    name: str
     comment: str | None
+
+    @property
+    def code(self) -> str:
+        """
+        Return the ISO 639-3 alpha-3 identifier.
+        """
+        return self._alpha3
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6393Language]:
@@ -46,9 +62,9 @@ def parse_languages(
     """
     reader = csv.DictReader(StringIO(text, newline=''), delimiter='\t')
     headers = [name.lower() for name in reader.fieldnames or []]
-    if sorted(headers) != sorted(field.name for field in fields(ISO6393Language)):
+    if sorted(headers) != sorted(COLUMN_FIELDS):
         raise ValueError(f'{source}: invalid ISO 639-3 table header.')
-    reader.fieldnames = headers
+    reader.fieldnames = [COLUMN_FIELDS[header] for header in headers]
     rows = []
     for row in reader:
         if None in row or any(value is None for value in row.values()):
@@ -61,11 +77,11 @@ def parse_languages(
     return index_language_records(
         rows,
         ISO6393Language,
-        'id',
+        '_alpha3',
         source,
         alias_fields=(
-            'part2b',
-            'part2t',
+            '_alpha3b',
+            '_alpha3t',
         ),
     )
 
@@ -73,8 +89,8 @@ def parse_languages(
 LANGUAGES = LanguageCollection(
     load_languages,
     alternate_codes=lambda language: (
-        language.part1,
-        language.part2b,
-        language.part2t,
+        language._alpha2,
+        language._alpha3b,
+        language._alpha3t,
     ),
 )

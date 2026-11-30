@@ -50,14 +50,15 @@ For ISO 639 lookups without a database, the `locales.language` modules
 `LANGUAGES` mapping backed by bundled reference data. ISO 639-2
 lookups use the ISO 639-3 cross-references, and ISO 639-1 derives its
 alpha-2 entries from that collection. Both use the ISO 639-3 reference
-name for `name_en` and expose an empty `name_fr` because ISO 639-3
-supplies no French names. ISO 639-2 entries with no ISO 639-3
+name for `name`. ISO 639-2 entries with no ISO 639-3
 cross-reference remain in the reference snapshot.
 Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 `iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']` for a lookup.
 The ISO 639-2 and ISO 639-3 collections accept available alternate codes.
-ISO 639-1 records expose the alpha-2 code and name fields. Use ISO 639-2
-for bibliographic and terminological alpha-3 codes.
+The `code` property returns the alpha-2 code for ISO 639-1, the
+terminological alpha-3 code for ISO 639-2, and the alpha-3 identifier
+for ISO 639-3 and ISO 639-5. ISO 639-5 records also expose their hierarchy
+and notes.
 Use `.values()` to iterate over records, including language groups and
 families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into
 individual codes.

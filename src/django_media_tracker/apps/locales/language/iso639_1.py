@@ -17,9 +17,15 @@ class ISO6391Language:
     Store an ISO 639-1 alpha-2 code and its name fields.
     """
 
-    alpha2: str
-    name_en: str
-    name_fr: str
+    _alpha2: str
+    name: str
+
+    @property
+    def code(self) -> str:
+        """
+        Return the ISO 639-1 alpha-2 code.
+        """
+        return self._alpha2
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6391Language]:
@@ -31,15 +37,15 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6391Language]:
     )
     languages: dict[str, ISO6391Language] = {}
     for record in source.values():
-        if not record.alpha2:
+        if not record._alpha2:
             continue
-        code = record.alpha2.lower()
+        code = record._alpha2.lower()
         if code == 'sh':
             # ISO 639-3 retains this deprecated alpha-2 code for historical lookup.
             continue
         if code in languages:
             raise ValueError(f'{path}: duplicate alpha-2 language code {code}.')
-        languages[code] = ISO6391Language(code, record.name_en, record.name_fr)
+        languages[code] = ISO6391Language(code, record.name)
     return languages
 
 

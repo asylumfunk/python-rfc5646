@@ -26,30 +26,37 @@ class LanguageDataTests(TestCase):
         """
         french = iso639_1.LANGUAGES['FR']
         self.assertEqual(iso639_1.DEFAULT_PATH, iso639_2.DEFAULT_PATH)
-        self.assertEqual(french, iso639_1.ISO6391Language('fr', 'French', ''))
+        self.assertEqual(french, iso639_1.ISO6391Language('fr', 'French'))
+        self.assertEqual(french.code, french._alpha2)
+        self.assertFalse(hasattr(french, 'name_fr'))
         self.assertFalse(hasattr(french, 'alpha3_bibliographic'))
         self.assertFalse(hasattr(french, 'alpha3_terminological'))
         self.assertEqual(
             set(iso639_1.LANGUAGES),
             {
-                language.alpha2
+                language._alpha2
                 for language in iso639_2.LANGUAGES.values()
-                if language.alpha2 and language.alpha2.lower() != 'sh'
+                if language._alpha2 and language._alpha2.lower() != 'sh'
             },
         )
         self.assertIsInstance(iso639_2.LANGUAGES['FRE'], iso639_2.ISO6392Language)
         self.assertIs(iso639_2.LANGUAGES['FRE'], iso639_2.LANGUAGES['fra'])
         self.assertIs(iso639_2.LANGUAGES['fr'], iso639_2.LANGUAGES['fra'])
-        self.assertEqual(iso639_2.LANGUAGES['fra'].name_fr, '')
-        self.assertEqual(
-            iso639_2.LANGUAGES['fra'].name_en, iso639_3.LANGUAGES['fra'].ref_name
-        )
+        self.assertEqual(iso639_2.LANGUAGES['fra'].code, 'fra')
+        self.assertFalse(hasattr(iso639_2.LANGUAGES['fra'], 'name_fr'))
+        self.assertEqual(iso639_2.LANGUAGES['fra'].name, iso639_3.LANGUAGES['fra'].name)
         self.assertNotIn('fre', list(iso639_2.LANGUAGES))
         self.assertIs(iso639_3.LANGUAGES['FR'], iso639_3.LANGUAGES['fra'])
-        self.assertEqual(iso639_3.LANGUAGES['FRE'].ref_name, 'French')
-        self.assertEqual(iso639_3.LANGUAGES['sh'].id, 'hbs')
+        self.assertEqual(iso639_3.LANGUAGES['FRE'].name, 'French')
+        self.assertEqual(iso639_3.LANGUAGES['sh'].code, 'hbs')
         self.assertNotIn('sh', iso639_1.LANGUAGES)
         self.assertEqual(iso639_5.LANGUAGES['AAV'].hierarchy, 'aav')
+        germanic = iso639_5.LANGUAGES['gem']
+        self.assertEqual(germanic._alpha3, 'gem')
+        self.assertEqual(germanic.code, germanic._alpha3)
+        self.assertEqual(germanic.name, 'Germanic languages')
+        self.assertIn('remainder group', germanic._alpha3t)
+        self.assertFalse(hasattr(germanic, 'name_fr'))
         self.assertIn(iso639_5.LANGUAGES['aav'], iso639_5.LANGUAGES.values())
 
     def test_iso639_1_reuses_the_iso639_2_collection(self) -> None:
@@ -58,19 +65,15 @@ class LanguageDataTests(TestCase):
         """
         snapshot = Mock(
             return_value={
-                'fra': iso639_2.ISO6392Language(
-                    'fr', 'fre', 'fra', 'French', 'français'
-                ),
-                'hbs': iso639_2.ISO6392Language(
-                    'SH', 'hbs', 'hbs', 'Serbo-Croatian', ''
-                ),
+                'fra': iso639_2.ISO6392Language('fr', 'fre', 'fra', 'French'),
+                'hbs': iso639_2.ISO6392Language('SH', 'hbs', 'hbs', 'Serbo-Croatian'),
             },
         )
         set_two = LanguageCollection(snapshot)
         with patch.object(iso639_2, 'LANGUAGES', set_two):
             set_one = LanguageCollection(iso639_1.load_languages)
             snapshot.assert_not_called()
-            self.assertEqual(set_one['fr'].name_en, set_two['fra'].name_en)
+            self.assertEqual(set_one['fr'].name, set_two['fra'].name)
             self.assertNotIn('SH', set_one)
             snapshot.assert_called_once_with()
 
@@ -95,7 +98,7 @@ class LanguageDataTests(TestCase):
             snapshot.assert_not_called()
             self.assertEqual(
                 set_two['fra'],
-                iso639_2.ISO6392Language('fr', 'fre', 'fra', 'French', ''),
+                iso639_2.ISO6392Language('fr', 'fre', 'fra', 'French'),
             )
             self.assertIs(set_three['fra'], french)
             self.assertNotIn('hbs', set_two)
@@ -117,16 +120,16 @@ class LanguageDataTests(TestCase):
             with self.subTest(code=code):
                 two = set_two[code]
                 three = set_three[code]
-                self.assertEqual(two.alpha2, three.part1)
-                self.assertEqual(two.alpha3_bibliographic, three.part2b)
-                self.assertEqual(two.alpha3_terminological, three.part2t)
+                self.assertEqual(two._alpha2, three._alpha2)
+                self.assertEqual(two._alpha3b, three._alpha3b)
+                self.assertEqual(two._alpha3t, three._alpha3t)
         by_alpha2 = {
-            language.alpha2: language.alpha3_terminological
+            language._alpha2: language._alpha3t
             for language in set_two.values()
-            if language.alpha2
+            if language._alpha2
         }
         for code, terminological in by_alpha2.items():
-            self.assertEqual(set_three[code].id, terminological)
+            self.assertEqual(set_three[code].code, terminological)
 
     def test_iso639_2_expands_both_range_spellings(self) -> None:
         """
@@ -153,9 +156,9 @@ class LanguageDataTests(TestCase):
                         'qba',
                     ],
                 )
-                self.assertEqual(languages['QAZ'].alpha3_bibliographic, 'qaz')
-                self.assertEqual(languages['qba'].alpha3_terminological, 'qba')
-                self.assertEqual(languages['qba'].name_en, 'Reserved for local use')
+                self.assertEqual(languages['QAZ']._alpha3b, 'qaz')
+                self.assertEqual(languages['qba']._alpha3t, 'qba')
+                self.assertEqual(languages['qba'].name, 'Reserved for local use')
                 self.assertIsNot(languages['qaz'], languages['qba'])
                 self.assertNotIn(code_range, languages)
                 load.assert_called_once_with()

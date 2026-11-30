@@ -2,7 +2,6 @@
 Expose read-only language collections backed by bundled ISO snapshots.
 """
 
-import json
 from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Iterator
@@ -72,22 +71,6 @@ class LanguageCollection(Mapping[str, LanguageT]):
         Return the number of language records.
         """
         return len(self._languages)
-
-
-def load_language_records(
-    path: Path,
-    record_type: type[LanguageT],
-    code_field: str,
-    *,
-    alias_fields: tuple[str, ...] = (),
-) -> dict[str, LanguageT]:
-    """
-    Read ISO records and assign separate objects to codes in a literal range.
-    """
-    rows = json.loads(path.read_text(encoding='utf-8'))['languages']
-    return index_language_records(
-        rows, record_type, code_field, path, alias_fields=alias_fields
-    )
 
 
 def index_language_records(
