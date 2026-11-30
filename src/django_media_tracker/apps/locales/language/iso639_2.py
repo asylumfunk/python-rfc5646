@@ -1,5 +1,5 @@
 """
-Represent ISO 639-2 languages through their ISO 639-3 cross-references.
+Represent languages and groups in the bundled ISO 639-2 snapshot.
 """
 
 from dataclasses import dataclass
@@ -12,7 +12,7 @@ from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.language import iso639_5
 
 SNAPSHOT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-2.txt'
-DEFAULT_PATH = iso639_3.DEFAULT_PATH
+DEFAULT_PATH = SNAPSHOT_PATH
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,28 +50,16 @@ class ISO6392Language:
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6392Language]:
     """
-    Derive ISO 639-2 records from the ISO 639-3 collection's cross-references.
+    Read ISO 639-2 records from the publisher's pipe-delimited snapshot.
     """
-    source = (
-        iso639_3.LANGUAGES if path == DEFAULT_PATH else iso639_3.load_languages(path)
-    )
-    return {
-        language._alpha3t: ISO6392Language(
-            _alpha2=language._alpha2,
-            _alpha3b=language._alpha3b or language._alpha3t,
-            _alpha3t=language._alpha3t,
-            name=language.name,
-        )
-        for language in source.values()
-        if language._alpha3t
-    }
+    return parse_languages(path.read_text(encoding='utf-8-sig'), source=path)
 
 
 def parse_languages(
     text: str, *, source: Path | str = 'ISO 639-2'
 ) -> dict[str, ISO6392Language]:
     """
-    Parse the publisher's pipe-delimited code list for validation and comparison.
+    Parse and index the publisher's pipe-delimited code list.
     """
     rows = []
     for line_number, line in enumerate(text.splitlines(), start=1):

@@ -154,46 +154,18 @@ class LanguageDataTests(TestCase):
             self.assertNotIn('SH', set_one)
             snapshot.assert_called_once_with()
 
-    def test_iso639_2_derives_from_the_shared_iso639_3_collection(self) -> None:
+    def test_iso639_2_loads_its_own_snapshot(self) -> None:
         """
-        Reuse the ISO 639-3 cache and require an ISO 639-2 cross-reference.
+        Retain ISO 639-2 names and entries available only in that snapshot.
         """
-        french = iso639_3.ISO6393Language(
-            'fra',
-            'fre',
-            'fra',
-            'fr',
-            iso639_3.LanguageScope.INDIVIDUAL,
-            iso639_3.LanguageType.LIVING,
-            'French',
-            None,
-        )
-        snapshot = Mock(
-            return_value={
-                'fra': french,
-                'hbs': iso639_3.ISO6393Language(
-                    'hbs',
-                    None,
-                    None,
-                    'sh',
-                    iso639_3.LanguageScope.MACROLANGUAGE,
-                    iso639_3.LanguageType.LIVING,
-                    'Serbo-Croatian',
-                    None,
-                ),
-            },
-        )
-        set_three = LanguageCollection(snapshot)
+        load_set_three = Mock()
+        set_three = LanguageCollection(load_set_three)
         with patch.object(iso639_3, 'LANGUAGES', set_three):
-            set_two = LanguageCollection(iso639_2.load_languages)
-            snapshot.assert_not_called()
-            self.assertEqual(
-                set_two['fra'],
-                iso639_2.ISO6392Language('fr', 'fre', 'fra', 'French'),
-            )
-            self.assertIs(set_three['fra'], french)
-            self.assertNotIn('hbs', set_two)
-            snapshot.assert_called_once_with()
+            languages = LanguageCollection(iso639_2.load_languages)
+            self.assertEqual(languages['ady'].name, 'Adyghe; Adygei')
+            self.assertEqual(languages['him'].code, 'him')
+            self.assertEqual(languages['qaa'].name, 'Reserved for local use')
+            load_set_three.assert_not_called()
 
     def test_iso639_3_exposes_scope_enum_members(self) -> None:
         """
@@ -251,7 +223,6 @@ class LanguageDataTests(TestCase):
         set_three = iso639_3.LANGUAGES
         shared = set_two.keys() & set(set_three)
         self.assertTrue(shared)
-        self.assertEqual(shared, set(iso639_2.LANGUAGES))
         for code in sorted(shared):
             with self.subTest(code=code):
                 two = set_two[code]
@@ -278,11 +249,7 @@ class LanguageDataTests(TestCase):
                     f"{code_range}|||Reserved for local use|Réservée à l'usage local\n",
                     encoding='utf-8',
                 )
-                load = Mock(
-                    side_effect=lambda: iso639_2.parse_languages(
-                        path.read_text(encoding='utf-8'), source=path
-                    ),
-                )
+                load = Mock(side_effect=lambda: iso639_2.load_languages(path))
                 languages = LanguageCollection(load)
                 load.assert_not_called()
                 self.assertEqual(
