@@ -59,7 +59,9 @@ class LocaleSyncDatabaseTests(TestCase):
             '%%\nType: variant\nSubtag: boont\nDescription: Boontling\n'
             'Added: 2006-09-18\n'
             '%%\nType: redundant\nTag: en-boont\nDescription: Boontling\n'
-            'Added: 2003-02-14\n',
+            'Added: 2003-02-14\n'
+            '%%\nType: grandfathered\nTag: i-klingon\nDescription: Klingon\n'
+            'Added: 1999-05-26\nDeprecated: 2004-02-24\nPreferred-Value: tlh\n',
             encoding='utf-8',
         )
         self.write_rows(
@@ -195,6 +197,9 @@ class LocaleSyncDatabaseTests(TestCase):
         self.assertEqual(extended.language.macrolanguage, extended.prefix)
         self.assertFalse(Language.objects.filter(primary_language__code='iw').exists())
         self.assertIn('en-boont', {language.tag for language in Language.objects.all()})
+        grandfathered = Language.objects.get(grandfathered_tag='i-klingon')
+        self.assertEqual(grandfathered.tag, 'i-klingon')
+        self.assertEqual(grandfathered.added_on, date(1999, 5, 26))
         tags_before = set(Language.objects.values_list('pk', flat=True))
 
         call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())

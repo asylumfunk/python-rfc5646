@@ -162,9 +162,10 @@ def sync_language_tags(
     variants: dict[str, VariantSubtag],
 ) -> None:
     """
-    Seed active standalone languages and active, structured IANA whole tags.
+    Seed active standalone languages and registered IANA whole tags.
     """
     bare_tags = Language.objects.filter(
+        primary_language__isnull=False,
         extlang__isnull=True,
         script__isnull=True,
         region__isnull=True,
@@ -178,6 +179,20 @@ def sync_language_tags(
             Language(primary_language=language)
             for language in primary.values()
             if not language.deprecated_on and language.pk not in existing_primary
+        ],
+    )
+
+    Language.objects.bulk_create(
+        [
+            Language(grandfathered_tag=tag, added_on=registry_date(record, 'Added'))
+            for tag, record in registry.get('grandfathered', {}).items()
+        ],
+        update_conflicts=True,
+        update_fields=[
+            'added_on',
+        ],
+        unique_fields=[
+            'grandfathered_tag',
         ],
     )
 

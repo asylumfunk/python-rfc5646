@@ -136,6 +136,7 @@ class LanguageAdmin(admin.ModelAdmin):
 
     list_display = (
         'primary_language',
+        'grandfathered_tag',
         'extlang',
         'script',
         'region',
@@ -149,6 +150,7 @@ class LanguageAdmin(admin.ModelAdmin):
         'region',
     )
     search_fields = (
+        '^grandfathered_tag',
         '^primary_language__code',
         'primary_language__name',
         '^extlang__language__code',

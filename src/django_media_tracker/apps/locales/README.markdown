@@ -127,8 +127,8 @@ over historical reuse. For a split with no single replacement, use an exact
 alpha-4 code in `iso3166_3.COUNTRIES` to retrieve the former record.
 [ISO 3166 glossary](https://www.iso.org/ru/glossary-for-iso-3166.html)
 
-The `locales` models store ISO 3166-1 countries and structured BCP 47 tags.
-A tag links to a primary language and can add an extlang, script, region,
+The `locales` models store ISO 3166-1 countries and BCP 47 tags.
+A structured tag links to a primary language and can add an extlang, script, region,
 ordered variants, extensions, and a private-use suffix. Numeric UN M49
 regions can stand on their own, as in `es-419`. Primary subtags can record
 their ISO 639-3 language type and IANA deprecation date. Primary and
@@ -143,15 +143,25 @@ registration dates on existing records.
 Run `make data.migrate` to create the tables, then import the synced files
 with `.venv/bin/python -B src/manage.py locale_sync_db`. The import uses
 the same path options and defaults as `locale_sync_files`. It refreshes
-countries and registered subtags, seeds current primary tags and structured
+countries and registered subtags, seeds current primary tags and registered
 IANA whole tags, and preserves unrelated rows. If any input fails, the
-database changes roll back. The schema covers tags with a primary language,
-with legacy whole tags and private-use-only tags outside its scope.
+database changes roll back.
 
 Use `Language.from_string('sr-Latn-RS')` to build an unsaved language tag
 from the imported subtags. It raises Django's `ValidationError` for invalid
 syntax, unknown registered subtags, or tags outside the model's scope.
 Call `save()` to store the tag and its variants and extensions together.
+The parser also accepts grandfathered tags such as `i-klingon` and
+private-use-only tags such as `x-example`, which have no primary language.
+The database sync imports grandfathered tags, including deprecated ones.
+Fetch an already imported tag with
+`Language.objects.get(grandfathered_tag='i-klingon')`.
+
+Pass `canonicalize=True` to apply IANA preferred values from the bundled
+registry. For example, `Language.from_string('i-klingon', canonicalize=True)`
+produces `tlh`, and `en-BU` becomes `en-MM`. A deprecated tag with no
+preferred value can still be represented with its original code.
+[RFC 5646 canonicalization](https://www.rfc-editor.org/rfc/rfc5646.html#section-4.5)
 
 ## BCP 47 Country Support
 
@@ -160,7 +170,7 @@ Call `save()` to store the tag and its variants and extensions together.
 | **ISO 3166** | Local loaders cover ISO 3166-1 countries, ISO 3166-2 subdivisions, and ISO 3166-3 former countries. All 249 ISO 3166-1 records in the local snapshot link to their IANA alpha-2 region subtags. Country lookups resolve unambiguous historical replacements and aliases. | A historical split can have multiple successors. Its former record is available by alpha-4 code. |
 | **UN M49** | Countries and areas are reachable through their geographic hierarchy. All 30 coded geographic nodes in the local snapshot and the North America grouping (`003`) link to IANA. | The hierarchy covers the UN Overview table, with North America provided as a cross-branch grouping. [UN M49 methodology](https://unstats.un.org/unsd/methodology/m49/) |
 | **IANA region subtags** | The local registry exposes 343 individual region entries, including all 42 private-use codes. Django imports those private-use codes as region subtags. | The database import doesn't preserve every registry field, including `Preferred-Value`, all descriptions, and comments. |
-| **BCP 47** | `Language.from_string()` handles structured tags such as `sr-Latn-RS`, `es-419`, and `en-QM` using imported subtags. | Grandfathered tags such as `i-klingon` and private-use-only tags such as `x-example` are outside the parser's scope. Preferred-value canonicalization is also missing. [Parser](models.py#L313) · [RFC 5646 syntax](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.1) |
+| **BCP 47** | `Language.from_string()` handles structured, grandfathered, and private-use-only tags. Pass `canonicalize=True` to apply IANA preferred values. | Extension parsing for structured tags is limited to the `t` and `u` singletons. [RFC 5646 syntax](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.1) |
 
 ## ISO 3166-3 Splits With No Single Successor
 

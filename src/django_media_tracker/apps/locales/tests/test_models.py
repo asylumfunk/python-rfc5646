@@ -176,6 +176,63 @@ class LocaleModelTests(TestCase):
 
         self.assertFalse(Language.objects.exists())
 
+    def test_grandfathered_and_private_use_only_tags_round_trip(self) -> None:
+        """
+        Store complete grandfathered tags and private-use-only tags.
+        """
+        for source, expected in (
+            ('I-KLINGON', 'i-klingon'),
+            ('EN-gb-OED', 'en-GB-oed'),
+            ('i-default', 'i-default'),
+            ('X-Catalog-1', 'x-catalog-1'),
+        ):
+            with self.subTest(tag=source):
+                language = Language.from_string(source)
+                self.assertIsNone(language.primary_language_id)
+                language.full_clean()
+                language.save()
+                language.refresh_from_db()
+                self.assertEqual(language.tag, expected)
+
+        for source in ('i-unknown', 'x-', 'x-too-long-partnumber', 'x-ü'):
+            with self.subTest(tag=source), self.assertRaises(ValidationError):
+                Language.from_string(source)
+
+    def test_canonicalization_applies_iana_preferred_values(self) -> None:
+        """
+        Rewrite whole tags and structured subtags when requested.
+        """
+        for code in ('en', 'tlh', 'he', 'yue'):
+            PrimaryLanguageSubtag.objects.create(code=code, name=code)
+        RegionSubtag.objects.create(code='MM', name='Myanmar')
+        for source, expected in (
+            ('I-KLINGON', 'tlh'),
+            ('iw-BU-u-ca-gregory-x-catalog', 'he-MM-u-ca-gregory-x-catalog'),
+            ('ZH-yue', 'yue'),
+            ('i-default', 'i-default'),
+            ('X-Example', 'x-example'),
+        ):
+            with self.subTest(tag=source):
+                self.assertEqual(
+                    Language.from_string(source, canonicalize=True).tag, expected
+                )
+        with self.assertRaises(ValidationError):
+            Language.from_string('en-yue', canonicalize=True)
+
+    def test_special_tags_cannot_contain_structured_components(self) -> None:
+        """
+        Reject mixed tag forms and related extensions on special tags.
+        """
+        primary = PrimaryLanguageSubtag.objects.create(code='en', name='English')
+        language = Language.from_string('i-default')
+        language.save()
+        with self.assertRaises(ValidationError):
+            LanguageExtension(language=language, singleton='u', value='ca').full_clean()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Language.objects.filter(pk=language.pk).update(primary_language=primary)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Language.objects.create()
+
     def test_failed_save_rolls_back_parsed_components(self) -> None:
         """
         Preserve the unsaved tag for retry when a component insert fails.

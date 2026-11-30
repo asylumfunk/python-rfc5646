@@ -3,7 +3,9 @@ Store ISO countries and the components of structured BCP 47 language tags.
 """
 
 import re
+from collections import ChainMap
 from collections.abc import Iterable
+from collections.abc import Mapping
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError
@@ -11,6 +13,8 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.db import router
 from django.db import transaction
+
+from django_media_tracker.apps.locales.common import iana_subtag_registry as iana
 
 LANGUAGE_TAG_PATTERN = re.compile(
     r'(?P<primary>[a-z]{2,8})'
@@ -23,6 +27,51 @@ LANGUAGE_TAG_PATTERN = re.compile(
     flags=re.IGNORECASE | re.ASCII,
 )
 EXTENSION_PATTERN = re.compile(r'-([tu])((?:-[a-z0-9]{2,8})+)')
+
+
+def _preferred_value(code: str, entries: Mapping[str, iana.RegistryEntry]) -> str:
+    seen: set[str] = set()
+    while code:
+        entry = entries.get(code)
+        if entry is None or not entry.preferred_value:
+            break
+        key = code.lower()
+        if key in seen:
+            raise ValidationError('The IANA preferred values form a cycle.')
+        seen.add(key)
+        code = entry.preferred_value
+    return code
+
+
+def _apply_preferred_values(tag: str) -> str:
+    tag = _preferred_value(tag, ChainMap(iana.GRANDFATHERED, iana.REDUNDANT))
+    match = LANGUAGE_TAG_PATTERN.fullmatch(tag)
+    if match is None or tag in iana.GRANDFATHERED:
+        return tag
+
+    parts = match.groupdict(default='')
+    primary = parts['primary']
+    extlang = parts['extlang']
+    extlang_entry = iana.EXTLANGS.get(extlang) if extlang else None
+    if extlang_entry is not None:
+        if primary.lower() not in extlang_entry.prefixes:
+            raise ValidationError('This extlang requires a different prefix.')
+        if extlang_entry.preferred_value:
+            primary = extlang_entry.preferred_value
+            extlang = ''
+
+    variants = parts['variants'].lower().split('-')[1:]
+    if len(variants) != len(set(variants)):
+        raise ValidationError('A language tag cannot repeat a variant.')
+    core = [
+        _preferred_value(primary, iana.LANGUAGES),
+        extlang,
+        _preferred_value(parts['script'], iana.SCRIPTS),
+        _preferred_value(parts['region'], iana.REGIONS),
+        *(_preferred_value(variant, iana.VARIANTS) for variant in variants),
+    ]
+    private_use = f'-x-{parts["private_use"]}' if parts['private_use'] else ''
+    return '-'.join(filter(None, core)) + parts['extensions'] + private_use
 
 
 class Country(models.Model):
@@ -265,6 +314,11 @@ class Language(models.Model):
         PrimaryLanguageSubtag,
         on_delete=models.PROTECT,
         related_name='language_tags',
+        blank=True,
+        null=True,
+    )
+    grandfathered_tag = models.CharField(
+        max_length=255, blank=True, null=True, unique=True
     )
     extlang = models.ForeignKey(
         ExtendedLanguageSubtag,
@@ -309,14 +363,69 @@ class Language(models.Model):
     _parsed_variants: tuple[VariantSubtag, ...] = ()
     _parsed_extensions: tuple[tuple[str, str], ...] = ()
 
-    @classmethod
-    def from_string(cls, tag: str) -> 'Language':
+    class Meta:
         """
-        Build an unsaved tag using the imported subtag registry.
+        Keep the three supported tag forms mutually exclusive.
+        """
+
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        primary_language__isnull=False, grandfathered_tag__isnull=True
+                    )
+                    | (
+                        models.Q(
+                            primary_language__isnull=True,
+                            extlang__isnull=True,
+                            script__isnull=True,
+                            region__isnull=True,
+                        )
+                        & (
+                            (
+                                models.Q(grandfathered_tag__isnull=True)
+                                & ~models.Q(private_use='')
+                            )
+                            | (
+                                models.Q(
+                                    grandfathered_tag__isnull=False, private_use=''
+                                )
+                                & ~models.Q(grandfathered_tag='')
+                            )
+                        )
+                    )
+                ),
+                name='locales_language_valid_tag_form',
+            ),
+        ]
+
+    @classmethod
+    def from_string(cls, tag: str, *, canonicalize: bool = False) -> 'Language':
+        """
+        Build an unsaved tag, optionally applying IANA preferred values.
 
         Raise ValidationError if its syntax or registered subtags are invalid
         or the tag cannot be represented by this model.
         """
+        if not tag.isascii():
+            raise ValidationError(f'Invalid language tag: {tag!r}.')
+        if canonicalize and tag[:2].lower() != 'x-':
+            tag = _apply_preferred_values(tag)
+        if tag[:2].lower() == 'x-':
+            language = cls()
+            language.private_use = cls._meta.get_field('private_use').clean(
+                tag[2:].lower(), language
+            )
+            if not language.private_use:
+                raise ValidationError(f'Invalid private-use tag: {tag!r}.')
+            return language
+        if '-' in tag:
+            grandfathered = iana.GRANDFATHERED.get(tag)
+            if grandfathered is not None:
+                return cls(
+                    grandfathered_tag=grandfathered.tag, added_on=grandfathered.added
+                )
+
         match = LANGUAGE_TAG_PATTERN.fullmatch(tag)
         if match is None:
             raise ValidationError(f'Invalid or unsupported language tag: {tag!r}.')
@@ -426,9 +535,18 @@ class Language(models.Model):
 
     def clean(self) -> None:
         """
-        Require the primary language to match the extlang's registered prefix.
+        Validate registered grandfathered tags and extlang prefixes.
         """
         super().clean()
+        if self.grandfathered_tag is not None:
+            entry = iana.GRANDFATHERED.get(self.grandfathered_tag)
+            if entry is None or not self.grandfathered_tag.isascii():
+                raise ValidationError(
+                    {
+                        'grandfathered_tag': 'Enter a registered grandfathered tag.',
+                    },
+                )
+            self.grandfathered_tag = entry.tag
         if (
             ExtendedLanguageSubtag.objects.filter(pk=self.extlang_id)
             .exclude(
@@ -447,6 +565,10 @@ class Language(models.Model):
         """
         Render the tag using conventional subtag casing and order.
         """
+        if self.grandfathered_tag:
+            return self.grandfathered_tag
+        if self.primary_language_id is None:
+            return f'x-{self.private_use}' if self.private_use else ''
         parts = [
             self.primary_language.code,
         ]
@@ -495,6 +617,15 @@ class LanguageVariant(models.Model):
         related_name='language_links',
     )
     position = models.PositiveIntegerField()
+
+    def clean(self) -> None:
+        """
+        Attach variants only to tags with a primary language.
+        """
+        super().clean()
+        language = getattr(self, 'language', None)
+        if language is not None and language.primary_language_id is None:
+            raise ValidationError('Variants require a primary language.')
 
     class Meta:
         """
@@ -556,6 +687,15 @@ class LanguageExtension(models.Model):
                 name='locales_language_extension_singleton_unique',
             ),
         ]
+
+    def clean(self) -> None:
+        """
+        Attach extensions only to tags with a primary language.
+        """
+        super().clean()
+        language = getattr(self, 'language', None)
+        if language is not None and language.primary_language_id is None:
+            raise ValidationError('Extensions require a primary language.')
 
     def __str__(self) -> str:
         """
