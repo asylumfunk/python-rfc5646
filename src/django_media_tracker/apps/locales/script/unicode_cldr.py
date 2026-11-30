@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from django_media_tracker.apps.locales.data.scripts import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.data.scripts import ScriptCollection
+from django_media_tracker.apps.locales.script import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.script import ScriptCollection
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'scripts_unicode-cldr-metadata.csv'
 

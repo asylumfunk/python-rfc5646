@@ -49,7 +49,7 @@ UN M49 country and area records also expose `iana_region`, using only their
 numeric M49 code. IANA region records can resolve those entries by alpha-2
 or numeric M49 code through `unm49_country`.
 
-For script lookups without a database, the `locales.data.scripts` modules
+For script lookups without a database, the `locales.script` modules
 `iso15924`, `unicode_cldr`, and `meta` each expose a read-only `SCRIPTS`
 mapping. They load the synced files in `etc/` on first access. Iterate over
 `SCRIPTS.values()` to get script objects or index by code, such as

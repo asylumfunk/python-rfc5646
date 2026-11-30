@@ -6,9 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import fields
 
-from django_media_tracker.apps.locales.data.scripts import ScriptCollection
-from django_media_tracker.apps.locales.data.scripts import iso15924
-from django_media_tracker.apps.locales.data.scripts import unicode_cldr
+from django_media_tracker.apps.locales.script import ScriptCollection
+from django_media_tracker.apps.locales.script import iso15924
+from django_media_tracker.apps.locales.script import unicode_cldr
 
 ISO_FIELDS = frozenset(field.name for field in fields(iso15924.ISO15924Script))
 CLDR_FIELDS = frozenset(field.name for field in fields(unicode_cldr.UnicodeCLDRScript))

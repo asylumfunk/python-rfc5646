@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Generic
 from typing import TypeVar
 
-REFERENCE_DIRECTORY = Path(__file__).resolve().parents[6] / 'etc'
+REFERENCE_DIRECTORY = Path(__file__).resolve().parents[5] / 'etc'
 ScriptT = TypeVar('ScriptT')
 
 

@@ -6,8 +6,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from django_media_tracker.apps.locales.data.scripts import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.data.scripts import ScriptCollection
+from django_media_tracker.apps.locales.script import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.script import ScriptCollection
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'scripts_iso-15924.json'
 
