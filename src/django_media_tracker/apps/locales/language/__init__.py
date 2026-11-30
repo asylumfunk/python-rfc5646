@@ -78,9 +78,7 @@ def load_language_records(
     record_type: type[LanguageT],
     code_field: str,
     *,
-    width: int = 3,
     alias_fields: tuple[str, ...] = (),
-    excluded_fields: tuple[str, ...] = (),
 ) -> dict[str, LanguageT]:
     """
     Read ISO records and assign separate objects to codes in a literal range.
@@ -91,15 +89,11 @@ def load_language_records(
         code = row[code_field]
         if not code:
             raise ValueError(f'{path}: missing language code.')
-        for expanded in expand_alpha_range(code, width=width):
+        for expanded in expand_alpha_range(code, width=3):
             key = expanded.lower()
             if key in languages:
                 raise ValueError(f'{path}: duplicate language code {expanded}.')
-            fields = {
-                name: value
-                for name, value in row.items()
-                if name not in excluded_fields
-            }
+            fields = row.copy()
             for field in (code_field, *alias_fields):
                 if fields.get(field) == code:
                     fields[field] = expanded

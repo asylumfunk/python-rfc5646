@@ -116,7 +116,7 @@ class LocaleSyncFilesTests(SimpleTestCase):
         m49 = self.read_json('country_un-m-49.json')['countries'][0]
         self.assertEqual(m49['m49_code'], '036')
         self.assertEqual(len(m49), 15)
-        self.assertEqual(len(self.read_json('language_iso-639-1.json')['languages']), 1)
+        self.assertFalse((self.output / 'language_iso-639-1.json').exists())
         self.assertEqual(len(self.read_json('language_iso-639-2.json')['languages']), 2)
         self.assertEqual(
             self.read_json('language_iso-639-3.json')['languages'][0]['scope'], 'I'

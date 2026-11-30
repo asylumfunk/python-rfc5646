@@ -112,11 +112,12 @@ def sync_primary_languages(
                 language_types[row['part1']] = row['language_type']
 
     for row in read_rows(paths['iso-639-2'], 'languages'):
-        names[row['alpha3_terminological']] = row['name_en'].split(';', 1)[0]
+        name = row['name_en'].split(';', 1)[0]
+        names[row['alpha3_terminological']] = name
+        if alpha2 := row.get('alpha2'):
+            names[alpha2] = name
     for row in read_rows(paths['iso-639-5'], 'languages'):
         names[row['alpha3']] = row['name_en']
-    for row in read_rows(paths['iso-639-1'], 'languages'):
-        names[row['alpha2']] = row['name_en'].split(';', 1)[0]
 
     languages = upsert(
         PrimaryLanguageSubtag,

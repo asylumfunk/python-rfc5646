@@ -25,9 +25,18 @@ class LanguageDataTests(TestCase):
         Look up case-insensitive codes and alternate identifiers.
         """
         french = iso639_1.LANGUAGES['FR']
+        self.assertEqual(iso639_1.DEFAULT_PATH, iso639_2.DEFAULT_PATH)
         self.assertEqual(french, iso639_1.ISO6391Language('fr', 'French', 'français'))
         self.assertFalse(hasattr(french, 'alpha3_bibliographic'))
         self.assertFalse(hasattr(french, 'alpha3_terminological'))
+        self.assertEqual(
+            set(iso639_1.LANGUAGES),
+            {
+                language.alpha2
+                for language in iso639_2.LANGUAGES.values()
+                if language.alpha2
+            },
+        )
         self.assertIsInstance(iso639_2.LANGUAGES['FRE'], iso639_2.ISO6392Language)
         self.assertIs(iso639_2.LANGUAGES['FRE'], iso639_2.LANGUAGES['fra'])
         self.assertIs(iso639_2.LANGUAGES['fr'], iso639_2.LANGUAGES['fra'])

@@ -99,22 +99,13 @@ class LocaleSyncDatabaseTests(TestCase):
             ],
         )
         self.write_rows(
-            'language_iso-639-1.json',
-            'languages',
-            [
-                {
-                    'alpha2': 'en',
-                    'name_en': 'English from Set 1',
-                },
-            ],
-        )
-        self.write_rows(
             'language_iso-639-2.json',
             'languages',
             [
                 {
                     'alpha3_terminological': 'eng',
-                    'name_en': 'English',
+                    'alpha2': 'en',
+                    'name_en': 'English from Set 2',
                 },
             ],
         )
@@ -179,7 +170,7 @@ class LocaleSyncDatabaseTests(TestCase):
         self.assertIsNone(private_regions.get(code='QZ').country)
         english = PrimaryLanguageSubtag.objects.get(code='en')
         self.assertEqual(english.scope, LanguageScope.INDIVIDUAL)
-        self.assertEqual(english.name, 'English from Set 1')
+        self.assertEqual(english.name, 'English from Set 2')
         self.assertEqual(
             english.language_type, PrimaryLanguageSubtag.LanguageType.LIVING
         )

@@ -12,7 +12,7 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes eleven bundled snapshots in
+It refreshes ten bundled snapshots in
 `src/django_media_tracker/apps/locales/data/`. Wheels and source distributions
 include those snapshots. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.json`. A download or
@@ -24,8 +24,8 @@ available attributes. Debian's `iso-codes` project supplies the ISO 3166-2
 subdivision list and ISO 3166-3 former country list. The command saves them
 as `data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
-ISO 639-1 is derived from
-alpha-2 entries in the ISO 639-2 table. UN M49 uses the English overview
+ISO 639-1 lookups use the alpha-2 entries in `data/language_iso-639-2.json`.
+UN M49 uses the English overview
 table, and the IANA registry
 is saved as published. The CLDR script metadata is saved as
 `data/scripts_unicode-cldr-metadata.csv`. Use `--unicode-cldr-metadata-path`
@@ -44,7 +44,7 @@ The database sync imports each expanded subtag.
 
 For ISO 639 lookups without a database, the `locales.language` modules
 `iso639_1`, `iso639_2`, `iso639_3`, and `iso639_5` each expose a read-only
-`LANGUAGES` mapping backed by the corresponding bundled snapshot.
+`LANGUAGES` mapping backed by bundled snapshots.
 Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 `iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']` for a lookup.
 The ISO 639-2 and ISO 639-3 collections accept available alternate codes.

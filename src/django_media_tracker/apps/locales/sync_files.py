@@ -272,7 +272,7 @@ def load_m49_countries(fetch: Download) -> bytes:
     return encode_json('countries', records)
 
 
-def load_iso_languages(fetch: Download, *, alpha2_only: bool = False) -> bytes:
+def load_iso_languages(fetch: Download) -> bytes:
     """
     Read Set 2 and derive Set 1 from the records with an alpha-2 code.
     """
@@ -281,16 +281,15 @@ def load_iso_languages(fetch: Download, *, alpha2_only: bool = False) -> bytes:
         if not line.strip():
             continue
         bibliographic, terminological, alpha2, english, french = line.split('|')
-        if not alpha2_only or alpha2:
-            records.append(
-                {
-                    'alpha2': alpha2 or None,
-                    'alpha3_bibliographic': bibliographic,
-                    'alpha3_terminological': terminological or bibliographic,
-                    'name_en': english,
-                    'name_fr': french,
-                },
-            )
+        records.append(
+            {
+                'alpha2': alpha2 or None,
+                'alpha3_bibliographic': bibliographic,
+                'alpha3_terminological': terminological or bibliographic,
+                'name_en': english,
+                'name_fr': french,
+            },
+        )
     return encode_json('languages', records)
 
 
@@ -406,11 +405,6 @@ DATASETS = (
         'un-m-49',
         'country_un-m-49.json',
         load_m49_countries,
-    ),
-    (
-        'iso-639-1',
-        'language_iso-639-1.json',
-        partial(load_iso_languages, alpha2_only=True),
     ),
     (
         'iso-639-2',

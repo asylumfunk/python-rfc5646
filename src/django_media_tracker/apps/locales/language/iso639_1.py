@@ -1,15 +1,14 @@
 """
-Represent languages in the bundled ISO 639-1 snapshot.
+Represent ISO 639-1 languages derived from the bundled ISO 639-2 snapshot.
 """
 
 from dataclasses import dataclass
 from pathlib import Path
 
-from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.language import LanguageCollection
-from django_media_tracker.apps.locales.language import load_language_records
+from django_media_tracker.apps.locales.language import iso639_2
 
-DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-1.json'
+DEFAULT_PATH = iso639_2.DEFAULT_PATH
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,18 +24,16 @@ class ISO6391Language:
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6391Language]:
     """
-    Read ISO 639-1 records keyed by alpha-2 code.
+    Select the alpha-2 code and bilingual names from ISO 639-2 records.
     """
-    return load_language_records(
-        path,
-        ISO6391Language,
-        'alpha2',
-        width=2,
-        excluded_fields=(
-            'alpha3_bibliographic',
-            'alpha3_terminological',
-        ),
-    )
+    languages: dict[str, ISO6391Language] = {}
+    for record in iso639_2.load_languages(path).values():
+        if record.alpha2:
+            code = record.alpha2.lower()
+            if code in languages:
+                raise ValueError(f'{path}: duplicate alpha-2 language code {code}.')
+            languages[code] = ISO6391Language(code, record.name_en, record.name_fr)
+    return languages
 
 
 LANGUAGES = LanguageCollection(load_languages)
