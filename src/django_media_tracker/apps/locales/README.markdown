@@ -27,6 +27,8 @@ Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
 `locale_sync_files` saves the ISO 639-2 text as published in
 `data/language_iso-639-2.txt`.
 ISO 639-1 lookups use its alpha-2 entries.
+The ISO 639-3 snapshot is saved in SIL's tab-delimited format at
+`data/language_iso-639-3.tab`.
 UN M49 uses the English overview
 table, and the IANA registry
 is saved as published. The CLDR script metadata is saved as

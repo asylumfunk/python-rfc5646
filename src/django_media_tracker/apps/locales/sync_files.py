@@ -16,6 +16,7 @@ from urllib.request import urlopen
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.language import iso639_2
+from django_media_tracker.apps.locales.language import iso639_3
 
 ISO_COUNTRY_ASSIGNMENTS_URL = (
     'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json'
@@ -284,16 +285,11 @@ def load_iso_639_2(fetch: Download) -> bytes:
 
 def load_iso_639_3(fetch: Download) -> bytes:
     """
-    Preserve all columns from SIL's ISO 639-3 code table.
+    Validate and preserve SIL's tab-delimited ISO 639-3 table byte for byte.
     """
-    data = fetch(ISO_639_3_URL).decode('utf-8-sig')
-    reader = csv.DictReader(StringIO(data), delimiter='\t')
-    if not reader.fieldnames or reader.fieldnames[0] != 'Id':
-        raise ValueError('Invalid ISO 639-3 table header.')
-    records = [
-        {key.lower(): value or None for key, value in row.items()} for row in reader
-    ]
-    return encode_json('languages', records)
+    contents = fetch(ISO_639_3_URL)
+    iso639_3.parse_languages(contents.decode('utf-8-sig'), source=ISO_639_3_URL)
+    return contents
 
 
 def load_iso_639_5(fetch: Download) -> bytes:
@@ -402,7 +398,7 @@ DATASETS = (
     ),
     (
         'iso-639-3',
-        'language_iso-639-3.json',
+        'language_iso-639-3.tab',
         load_iso_639_3,
     ),
     (

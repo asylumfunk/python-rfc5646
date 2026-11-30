@@ -70,7 +70,10 @@ class LocaleSyncFilesTests(SimpleTestCase):
             sync_files.ISO_639_2_URL: (
                 b'\xef\xbb\xbfeng||en|English|anglais\r\nace|||Achinese|aceh\r\n'
             ),
-            sync_files.ISO_639_3_URL: b'Id\tScope\tRef_Name\neng\tI\tEnglish\n',
+            sync_files.ISO_639_3_URL: (
+                b'\xef\xbb\xbfId\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\t'
+                b'Ref_Name\tComment\r\neng\teng\teng\ten\tI\tL\tEnglish\t\r\n'
+            ),
             sync_files.ISO_639_5_URL: (
                 b'<table class="Dynamic639-5OutputTables"><tr><th>Header</th></tr>'
                 b'<tr><td>gem</td><td>Germanic languages</td><td>germaniques</td>'
@@ -125,8 +128,10 @@ class LocaleSyncFilesTests(SimpleTestCase):
         )
         self.assertFalse((self.output / 'language_iso-639-2.json').exists())
         self.assertEqual(
-            self.read_json('language_iso-639-3.json')['languages'][0]['scope'], 'I'
+            (self.output / 'language_iso-639-3.tab').read_bytes(),
+            self.sources[sync_files.ISO_639_3_URL],
         )
+        self.assertFalse((self.output / 'language_iso-639-3.json').exists())
         self.assertEqual(
             self.read_json('language_iso-639-5.json')['languages'][0]['notes'], 'Note'
         )

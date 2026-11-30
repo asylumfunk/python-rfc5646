@@ -102,17 +102,10 @@ class LocaleSyncDatabaseTests(TestCase):
             'eng||en|English from Set 2|anglais\n',
             encoding='utf-8',
         )
-        self.write_rows(
-            'language_iso-639-3.json',
-            'languages',
-            [
-                {
-                    'id': 'eng',
-                    'part1': 'en',
-                    'ref_name': 'English',
-                    'language_type': 'L',
-                },
-            ],
+        (self.data / 'language_iso-639-3.tab').write_text(
+            'Id\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\tRef_Name\tComment\n'
+            'eng\teng\teng\ten\tI\tL\tEnglish\t\n',
+            encoding='utf-8',
         )
         self.write_rows(
             'language_iso-639-5.json',
@@ -209,8 +202,8 @@ class LocaleSyncDatabaseTests(TestCase):
         """
         Keep the transaction from partially updating the reference tables.
         """
-        path = self.data / 'language_iso-639-3.json'
-        path.write_text('invalid JSON', encoding='utf-8')
+        path = self.data / 'language_iso-639-3.tab'
+        path.write_text('invalid header', encoding='utf-8')
 
         with self.assertRaisesMessage(CommandError, path.name):
             call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
