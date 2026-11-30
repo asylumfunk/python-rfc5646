@@ -59,11 +59,11 @@ class LanguageDataTests(TestCase):
         self.assertEqual(germanic.name, 'Germanic languages')
         self.assertIs(
             germanic._iso639_2_group_type,
-            iso639_2.LanguageGroupType.REMAINDER_GROUP,
+            iso639_5.LanguageGroupType.REMAINDER_GROUP,
         )
         self.assertIs(
             iso639_5.LANGUAGES['alg']._iso639_2_group_type,
-            iso639_2.LanguageGroupType.LANGUAGE_GROUP,
+            iso639_5.LanguageGroupType.LANGUAGE_GROUP,
         )
         self.assertIsNone(iso639_5.LANGUAGES['aav']._iso639_2_group_type)
         self.assertFalse(hasattr(germanic, 'name_fr'))
@@ -85,7 +85,7 @@ class LanguageDataTests(TestCase):
             'eng': replace(group, _alpha3='eng'),
         }
         with patch.object(iso639_5, 'LANGUAGES', groups):
-            self.assertIs(arabic.group_type, iso639_2.LanguageGroupType.REMAINDER_GROUP)
+            self.assertIs(arabic.group_type, iso639_5.LanguageGroupType.REMAINDER_GROUP)
             self.assertIsNone(english.group_type)
 
     def test_iso639_5_resolves_footnote_references(self) -> None:

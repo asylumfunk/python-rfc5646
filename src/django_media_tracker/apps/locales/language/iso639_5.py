@@ -4,14 +4,23 @@ Represent language groups and families in the bundled ISO 639-5 snapshot.
 
 import json
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.language import LanguageCollection
 from django_media_tracker.apps.locales.language import index_language_records
-from django_media_tracker.apps.locales.language.iso639_2 import LanguageGroupType
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-5.json'
+
+
+class LanguageGroupType(StrEnum):
+    """
+    Identify the group classifications used by ISO 639-2.
+    """
+
+    LANGUAGE_GROUP = 'language group'
+    REMAINDER_GROUP = 'remainder group'
 
 
 @dataclass(frozen=True, slots=True)
