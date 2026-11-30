@@ -53,7 +53,7 @@ namespaces = false
     'data/language_iso-639-2.txt',
     'data/language_iso-639-3.tab',
     'data/language_iso-639-5.json',
-    'data/scripts_iso-15924.json',
+    'data/scripts_iso-15924.txt',
     'data/scripts_unicode-cldr-metadata.csv',
 ]
 

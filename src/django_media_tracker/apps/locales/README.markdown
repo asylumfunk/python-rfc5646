@@ -70,7 +70,9 @@ or numeric M49 code through `unm49_country`.
 
 For script lookups without a database, the `locales.script` modules
 `iso15924`, `unicode_cldr`, and `meta` each expose a read-only `SCRIPTS`
-mapping. They load the bundled snapshots in `data/` on first access. Iterate over
+mapping. The ISO 15924 snapshot keeps the publisher's semicolon-delimited
+text in `data/scripts_iso-15924.txt`.
+The collections load their snapshots on first access. Iterate over
 `SCRIPTS.values()` to get script objects or index by code, such as
 `meta.SCRIPTS['Arab']`. The combined mapping retains codes from either
 source and exposes both sets of attributes, including `rtl` from CLDR.

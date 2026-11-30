@@ -23,14 +23,11 @@ class ScriptDataTests(TestCase):
         Write representative ISO and CLDR snapshots with overlapping codes.
         """
         root = Path(self.enterContext(TemporaryDirectory()))
-        self.iso_path = root / 'scripts.json'
+        self.iso_path = root / 'scripts.txt'
         self.iso_path.write_text(
-            '{"scripts": ['
-            '{"code":"Arab","numeric":"160","name_en":"Arabic","name_fr":"arabe",'
-            '"property_value_alias":"Arabic","unicode_version":"1.1","date":"2004-05-01"},'
-            '{"code":"Afak","numeric":"439","name_en":"Afaka","name_fr":"afaka",'
-            '"property_value_alias":"","unicode_version":"","date":"2010-12-21"}'
-            ']}',
+            '# ISO 15924\n\n'
+            'Arab;160;Arabic;arabe;Arabic;1.1;2004-05-01\n'
+            'Afak;439;Afaka;afaka;;;2010-12-21\n',
             encoding='utf-8',
         )
         self.cldr_path = root / 'scripts.csv'

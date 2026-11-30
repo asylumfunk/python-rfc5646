@@ -2,14 +2,13 @@
 Represent scripts in the synced ISO 15924 code list.
 """
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from django_media_tracker.apps.locales.script import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.script import ScriptCollection
 
-DEFAULT_PATH = REFERENCE_DIRECTORY / 'scripts_iso-15924.json'
+DEFAULT_PATH = REFERENCE_DIRECTORY / 'scripts_iso-15924.txt'
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,15 +28,32 @@ class ISO15924Script:
 
 def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, ISO15924Script]:
     """
-    Read the synced ISO 15924 JSON and index all scripts by alphabetic code.
+    Read the ISO 15924 text snapshot and index scripts by alphabetic code.
     """
-    records = json.loads(path.read_text(encoding='utf-8'))['scripts']
+    return parse_scripts(path.read_text(encoding='utf-8-sig'), source=path)
+
+
+def parse_scripts(
+    text: str, *, source: Path | str = 'ISO 15924'
+) -> dict[str, ISO15924Script]:
+    """
+    Parse the publisher's semicolon-delimited list and skip comment lines.
+    """
     scripts: dict[str, ISO15924Script] = {}
-    for record in records:
-        script = ISO15924Script(**record)
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.startswith('#'):
+            continue
+        columns = line.split(';')
+        if len(columns) != 7 or not columns[0]:
+            raise ValueError(
+                f'{source}: invalid ISO 15924 record on line {line_number}.'
+            )
+        script = ISO15924Script(*columns)
         if script.code in scripts:
             raise ValueError(f'Duplicate ISO 15924 script code: {script.code}')
         scripts[script.code] = script
+    if not scripts:
+        raise ValueError(f'{source}: no ISO 15924 script records.')
     return scripts
 
 

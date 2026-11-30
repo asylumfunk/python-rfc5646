@@ -25,6 +25,7 @@ from django_media_tracker.apps.locales.models import PrimaryLanguageSubtag
 from django_media_tracker.apps.locales.models import RegionSubtag
 from django_media_tracker.apps.locales.models import ScriptSubtag
 from django_media_tracker.apps.locales.models import VariantSubtag
+from django_media_tracker.apps.locales.script import iso15924
 
 LocaleModel = TypeVar('LocaleModel', bound=models.Model)
 
@@ -289,7 +290,8 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name_full',
     )
     script_names = {
-        row['code']: row['name_en'] for row in read_rows(paths['iso-15924'], 'scripts')
+        code: script.name_en
+        for code, script in iso15924.load_scripts(paths['iso-15924']).items()
     }
     scripts = upsert(
         ScriptSubtag,

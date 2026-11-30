@@ -82,7 +82,7 @@ class LocaleSyncFilesTests(SimpleTestCase):
                 b'</table>'
             ),
             sync_files.ISO_15924_URL: (
-                b'# header\nLatn;215;Latin;latin;Latin;1.1;2004-05-01\n'
+                b'\xef\xbb\xbf# header\r\nLatn;215;Latin;latin;Latin;1.1;2004-05-01\r\n'
             ),
             sync_files.CLDR_SCRIPT_METADATA_URL: self.script_metadata,
             sync_files.IANA_URL: self.registry,
@@ -142,8 +142,10 @@ class LocaleSyncFilesTests(SimpleTestCase):
             },
         )
         self.assertEqual(
-            self.read_json('scripts_iso-15924.json')['scripts'][0]['numeric'], '215'
+            (self.output / 'scripts_iso-15924.txt').read_bytes(),
+            self.sources[sync_files.ISO_15924_URL],
         )
+        self.assertFalse((self.output / 'scripts_iso-15924.json').exists())
         self.assertEqual(fetch.call_count, len(self.sources))
 
     def test_failed_download_preserves_file_and_other_datasets_still_save(self) -> None:

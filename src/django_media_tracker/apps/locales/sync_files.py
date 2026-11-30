@@ -17,6 +17,7 @@ from urllib.request import urlopen
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
+from django_media_tracker.apps.locales.script import iso15924
 
 ISO_COUNTRY_ASSIGNMENTS_URL = (
     'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json'
@@ -312,23 +313,11 @@ def load_iso_639_5(fetch: Download) -> bytes:
 
 def load_iso_scripts(fetch: Download) -> bytes:
     """
-    Preserve all published ISO 15924 script columns.
+    Validate and preserve the ISO 15924 text byte for byte.
     """
-    columns = (
-        'code',
-        'numeric',
-        'name_en',
-        'name_fr',
-        'property_value_alias',
-        'unicode_version',
-        'date',
-    )
-    records = [
-        dict(zip(columns, line.split(';'), strict=True))
-        for line in fetch(ISO_15924_URL).decode('utf-8-sig').splitlines()
-        if line.strip() and not line.startswith('#')
-    ]
-    return encode_json('scripts', records)
+    contents = fetch(ISO_15924_URL)
+    iso15924.parse_scripts(contents.decode('utf-8-sig'), source=ISO_15924_URL)
+    return contents
 
 
 def load_cldr_script_metadata(fetch: Download) -> bytes:
@@ -408,7 +397,7 @@ DATASETS = (
     ),
     (
         'iso-15924',
-        'scripts_iso-15924.json',
+        'scripts_iso-15924.txt',
         load_iso_scripts,
     ),
     (

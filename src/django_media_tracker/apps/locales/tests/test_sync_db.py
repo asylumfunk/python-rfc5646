@@ -117,15 +117,9 @@ class LocaleSyncDatabaseTests(TestCase):
                 },
             ],
         )
-        self.write_rows(
-            'scripts_iso-15924.json',
-            'scripts',
-            [
-                {
-                    'code': 'Latn',
-                    'name_en': 'Latin from ISO 15924',
-                },
-            ],
+        (self.data / 'scripts_iso-15924.txt').write_text(
+            'Latn;215;Latin from ISO 15924;latin;Latin;1.1;2004-05-01\n',
+            encoding='utf-8',
         )
 
     def write_rows(
