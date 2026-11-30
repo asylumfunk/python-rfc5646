@@ -3,7 +3,6 @@ Test bundled ISO 639 language and language-group lookups.
 """
 
 import json
-from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -69,24 +68,21 @@ class LanguageDataTests(TestCase):
         self.assertFalse(hasattr(germanic, 'name_fr'))
         self.assertIn(iso639_5.LANGUAGES['aav'], iso639_5.LANGUAGES.values())
 
-    def test_iso639_2_group_type_requires_a_macrolanguage_and_matching_group(
-        self,
-    ) -> None:
+    def test_iso639_2_group_type_uses_the_iso639_5_classification(self) -> None:
         """
-        Use the matching ISO 639-5 classification only for a macrolanguage.
+        Resolve group codes even when ISO 639-3 has no matching record.
         """
-        arabic = iso639_2.LANGUAGES['ara']
-        english = iso639_2.LANGUAGES['eng']
-        self.assertIsNone(arabic.group_type)
-
-        group = iso639_5.LANGUAGES['gem']
-        groups = {
-            'ara': replace(group, _alpha3='ara'),
-            'eng': replace(group, _alpha3='eng'),
-        }
-        with patch.object(iso639_5, 'LANGUAGES', groups):
-            self.assertIs(arabic.group_type, iso639_5.LanguageGroupType.REMAINDER_GROUP)
-            self.assertIsNone(english.group_type)
+        languages = iso639_2.LANGUAGES
+        self.assertNotIn('afa', iso639_3.LANGUAGES)
+        self.assertIs(
+            languages['afa'].group_type, iso639_5.LanguageGroupType.REMAINDER_GROUP
+        )
+        self.assertIs(
+            languages['alg'].group_type, iso639_5.LanguageGroupType.LANGUAGE_GROUP
+        )
+        for code in ('ara', 'eng', 'him'):
+            with self.subTest(code=code):
+                self.assertIsNone(languages[code].group_type)
 
     def test_iso639_5_resolves_footnote_references(self) -> None:
         """

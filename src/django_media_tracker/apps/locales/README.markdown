@@ -69,9 +69,8 @@ the group references a footnote.
 ISO 639-5 records classify shared ISO 639-2 group codes using the
 `iso639_5.LanguageGroupType` enum, with values `LANGUAGE_GROUP` and
 `REMAINDER_GROUP`.
-An ISO 639-2 record's `group_type` returns the matching classification
-when the record is a macrolanguage and has a corresponding ISO 639-5 group.
-Otherwise it returns `None`.
+An ISO 639-2 record's `group_type` returns the classification published for
+its code in ISO 639-5, or `None` when no classification is available.
 Use `.values()` to iterate over records, including language groups and
 families in ISO 639-5. Ranges such as `qaa-qtz` and `qaa..qtz` expand into
 individual codes.
