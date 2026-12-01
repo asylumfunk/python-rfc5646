@@ -42,6 +42,8 @@ class LocaleSyncDatabaseTests(TestCase):
             'File-Date: 2026-11-18\n'
             '%%\nType: language\nSubtag: en\nDescription: English\n'
             'Suppress-Script: Latn\nAdded: 2005-10-16\n'
+            '%%\nType: language\nSubtag: he\nDescription: Hebrew\n'
+            '%%\nType: language\nSubtag: tlh\nDescription: Klingon\n'
             '%%\nType: language\nSubtag: zh\nDescription: Chinese\n'
             'Scope: macrolanguage\n'
             '%%\nType: language\nSubtag: yue\nDescription: Cantonese\n'
@@ -56,12 +58,15 @@ class LocaleSyncDatabaseTests(TestCase):
             '%%\nType: region\nSubtag: US\nDescription: United States\n'
             'Added: 2005-10-16\n'
             '%%\nType: region\nSubtag: BU\nDescription: Burma\nPreferred-Value: MM\n'
+            '%%\nType: region\nSubtag: MM\nDescription: Myanmar\n'
             '%%\nType: region\nSubtag: 001\nDescription: World\n'
             '%%\nType: region\nSubtag: QM..QZ\nDescription: Private use\n'
             'Added: 2005-10-16\n'
             '%%\nType: script\nSubtag: Latn\nDescription: Latin\nAdded: 2005-10-16\n'
             '%%\nType: script\nSubtag: Qaai\nDescription: Inherited\n'
             'Preferred-Value: Zinh\n'
+            '%%\nType: script\nSubtag: Zinh\nDescription: Inherited\n'
+            '%%\nType: variant\nSubtag: alalc97\nDescription: ALA-LC Romanization\n'
             '%%\nType: variant\nSubtag: heploc\nDescription: Hepburn\n'
             'Preferred-Value: alalc97\n'
             '%%\nType: variant\nSubtag: boont\nDescription: Boontling\n'
@@ -200,18 +205,20 @@ class LocaleSyncDatabaseTests(TestCase):
         """
         call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
         primary = PrimaryLanguageSubtag.objects.get(code='iw')
-        self.assertEqual(primary.preferred_value, 'he')
-        self.assertEqual(RegionSubtag.objects.get(code='BU').preferred_value, 'MM')
-        self.assertEqual(ScriptSubtag.objects.get(code='Qaai').preferred_value, 'Zinh')
+        self.assertEqual(primary.preferred_value.code, 'he')
+        self.assertEqual(RegionSubtag.objects.get(code='BU').preferred_value.code, 'MM')
         self.assertEqual(
-            VariantSubtag.objects.get(code='heploc').preferred_value, 'alalc97'
+            ScriptSubtag.objects.get(code='Qaai').preferred_value.code, 'Zinh'
+        )
+        self.assertEqual(
+            VariantSubtag.objects.get(code='heploc').preferred_value.code, 'alalc97'
         )
         extlang = ExtendedLanguageSubtag.objects.get(language__code='yue')
-        self.assertEqual(extlang.preferred_value, 'yue')
+        self.assertEqual(extlang.preferred_value, extlang)
         redundant = Language.objects.get(variants__code='boont')
-        self.assertEqual(redundant.preferred_value, 'en-Latn')
+        self.assertEqual(redundant.preferred_value.tag, 'en-Latn')
         grandfathered = Language.objects.get(grandfathered_tag='i-klingon')
-        self.assertEqual(grandfathered.preferred_value, 'tlh')
+        self.assertEqual(grandfathered.preferred_value.tag, 'tlh')
 
         self.iana.write_text(
             self.iana.read_text(encoding='utf-8')
@@ -222,8 +229,8 @@ class LocaleSyncDatabaseTests(TestCase):
         call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
         primary.refresh_from_db()
         redundant.refresh_from_db()
-        self.assertEqual(primary.preferred_value, '')
-        self.assertEqual(redundant.preferred_value, 'en')
+        self.assertIsNone(primary.preferred_value)
+        self.assertEqual(redundant.preferred_value.tag, 'en')
 
     def test_invalid_input_rolls_back_changes(self) -> None:
         """
@@ -253,7 +260,9 @@ class LocaleSyncDatabaseTests(TestCase):
             ExtendedLanguageSubtag.objects.get(language__code='yue').added_on,
             date(2009, 7, 29),
         )
-        bare_tag = Language.objects.get(primary_language=english, variants__isnull=True)
+        bare_tag = Language.objects.get(
+            primary_language=english, script__isnull=True, variants__isnull=True
+        )
         self.assertIsNone(bare_tag.added_on)
         tag = Language.objects.get(primary_language=english, variants__code='boont')
         self.assertEqual(tag.variants.get().added_on, date(2006, 9, 18))
@@ -278,7 +287,7 @@ class LocaleSyncDatabaseTests(TestCase):
         self.assertEqual(grandfathered.deprecated_on, date(2004, 2, 24))
         self.assertIsNone(
             Language.objects.get(
-                primary_language__code='en', variants__isnull=True
+                primary_language__code='en', script__isnull=True, variants__isnull=True
             ).deprecated_on
         )
 

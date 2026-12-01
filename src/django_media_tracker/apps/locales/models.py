@@ -119,7 +119,9 @@ class RegisteredSubtag(models.Model):
     name = models.CharField(max_length=255)
     added_on = models.DateField(blank=True, null=True)
     deprecated_on = models.DateField(blank=True, null=True)
-    preferred_value = models.CharField(max_length=8, blank=True)
+    preferred_value = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, blank=True, null=True, related_name='+'
+    )
 
     class Meta:
         """
@@ -224,7 +226,9 @@ class ExtendedLanguageSubtag(models.Model):
     )
     added_on = models.DateField(blank=True, null=True)
     deprecated_on = models.DateField(blank=True, null=True)
-    preferred_value = models.CharField(max_length=8, blank=True)
+    preferred_value = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, blank=True, null=True, related_name='+'
+    )
     scope = models.CharField(
         max_length=13,
         choices=LanguageScope,
@@ -369,10 +373,8 @@ class Language(models.Model):
         null=True,
         help_text='IANA deprecation date for this whole tag, when available.',
     )
-    preferred_value = models.CharField(
-        max_length=255,
-        blank=True,
-        help_text='IANA preferred replacement for this whole tag.',
+    preferred_value = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, blank=True, null=True, related_name='+'
     )
     _parsed_variants: tuple[VariantSubtag, ...] = ()
     _parsed_extensions: tuple[tuple[str, str], ...] = ()

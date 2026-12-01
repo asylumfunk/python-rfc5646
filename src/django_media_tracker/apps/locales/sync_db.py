@@ -127,7 +127,6 @@ def sync_primary_languages(
                 scope=language_scope(record),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
-                preferred_value=registry_value(record, 'Preferred-Value'),
                 suppress_script=scripts.get(registry_value(record, 'Suppress-Script')),
             )
             for code, record in registry.items()
@@ -138,7 +137,6 @@ def sync_primary_languages(
         'scope',
         'added_on',
         'deprecated_on',
-        'preferred_value',
         'suppress_script',
     )
     for code, language in languages.items():
@@ -191,7 +189,6 @@ def sync_language_tags(
                 grandfathered_tag=tag,
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
-                preferred_value=registry_value(record, 'Preferred-Value'),
             )
             for tag, record in registry.get('grandfathered', {}).items()
         ],
@@ -199,73 +196,124 @@ def sync_language_tags(
         update_fields=[
             'added_on',
             'deprecated_on',
-            'preferred_value',
         ],
         unique_fields=[
             'grandfathered_tag',
         ],
     )
 
+    registered_tags = {
+        tag: [entry.pk]
+        for tag, entry in Language.objects.in_bulk(
+            registry.get('grandfathered', {}), field_name='grandfathered_tag'
+        ).items()
+    }
     for tag, record in registry.get('redundant', {}).items():
-        added_on = registry_date(record, 'Added')
-        deprecated_on = registry_date(record, 'Deprecated')
-        preferred_value = registry_value(record, 'Preferred-Value')
-        code, *parts = tag.split('-')
-        language = primary[code]
-        extended = (
-            extlangs.get(primary[parts[0]].pk)
-            if parts and parts[0] in primary
-            else None
+        ids = find_or_create_language_tag(
+            tag, primary, extlangs, scripts, regions, variants
         )
-        if extended and extended.prefix_id == language.pk:
-            parts.pop(0)
-        else:
-            extended = None
-        script = scripts[parts.pop(0)] if parts and parts[0] in scripts else None
-        region = regions[parts.pop(0)] if parts and parts[0] in regions else None
-        variant_ids = [variants[part].pk for part in parts]
-        matches = Language.objects.filter(
+        registered_tags[tag] = ids
+        Language.objects.filter(pk__in=ids).update(
+            added_on=registry_date(record, 'Added'),
+            deprecated_on=registry_date(record, 'Deprecated'),
+        )
+
+    for records in (registry.get('grandfathered', {}), registry.get('redundant', {})):
+        for tag, record in records.items():
+            preferred = registry_value(record, 'Preferred-Value')
+            target_ids = registered_tags.get(preferred)
+            if preferred and target_ids is None:
+                target_ids = find_or_create_language_tag(
+                    preferred, primary, extlangs, scripts, regions, variants
+                )
+            Language.objects.filter(pk__in=registered_tags[tag]).update(
+                preferred_value_id=target_ids[0] if target_ids else None,
+            )
+
+
+def find_or_create_language_tag(
+    tag: str,
+    primary: dict[str, PrimaryLanguageSubtag],
+    extlangs: dict[int, ExtendedLanguageSubtag],
+    scripts: dict[str, ScriptSubtag],
+    regions: dict[str, RegionSubtag],
+    variants: dict[str, VariantSubtag],
+) -> list[int]:
+    """
+    Resolve a tag by its components and ordered variants, creating it if needed.
+    """
+    code, *parts = tag.split('-')
+    language = primary[code]
+    extended = (
+        extlangs.get(primary[parts[0]].pk) if parts and parts[0] in primary else None
+    )
+    if extended and extended.prefix_id == language.pk:
+        parts.pop(0)
+    else:
+        extended = None
+    script = scripts[parts.pop(0)] if parts and parts[0] in scripts else None
+    region = regions[parts.pop(0)] if parts and parts[0] in regions else None
+    variant_ids = [variants[part].pk for part in parts]
+    matches = (
+        Language.objects.filter(
             primary_language=language,
             extlang=extended,
             script=script,
             region=region,
             private_use='',
             extensions__isnull=True,
-        ).prefetch_related(
+        )
+        .order_by('pk')
+        .prefetch_related(
             models.Prefetch(
                 'variant_links',
                 queryset=LanguageVariant.objects.order_by('position'),
             ),
         )
-        matching_ids = [
-            match.pk
-            for match in matches
-            if [link.variant_id for link in match.variant_links.all()] == variant_ids
-        ]
-        if matching_ids:
-            Language.objects.filter(pk__in=matching_ids).update(
-                added_on=added_on,
-                deprecated_on=deprecated_on,
-                preferred_value=preferred_value,
-            )
-            continue
-        saved = Language.objects.create(
-            primary_language=language,
-            extlang=extended,
-            script=script,
-            region=region,
-            added_on=added_on,
-            deprecated_on=deprecated_on,
-            preferred_value=preferred_value,
-        )
-        LanguageVariant.objects.bulk_create(
-            [
-                LanguageVariant(
-                    language=saved, variant_id=variant_id, position=position
-                )
-                for position, variant_id in enumerate(variant_ids)
-            ],
-        )
+    )
+    matching_ids = [
+        match.pk
+        for match in matches
+        if [link.variant_id for link in match.variant_links.all()] == variant_ids
+    ]
+    if matching_ids:
+        return matching_ids
+    saved = Language.objects.create(
+        primary_language=language,
+        extlang=extended,
+        script=script,
+        region=region,
+    )
+    LanguageVariant.objects.bulk_create(
+        [
+            LanguageVariant(language=saved, variant_id=variant_id, position=position)
+            for position, variant_id in enumerate(variant_ids)
+        ],
+    )
+    return [saved.pk]
+
+
+def sync_preferred_subtags(
+    model: type[LocaleModel],
+    entries: dict[str, LocaleModel],
+    records: dict[str, RegistryRecord],
+) -> None:
+    """
+    Link replacements after importing the subtags of this type.
+    """
+    replacements = []
+    for code, entry in entries.items():
+        target = entries.get(registry_value(records[code], 'Preferred-Value'))
+        target_id = target.pk if target is not None else None
+        if entry.preferred_value_id != target_id:
+            entry.preferred_value_id = target_id
+            replacements.append(entry)
+    model.objects.bulk_update(
+        replacements,
+        [
+            'preferred_value',
+        ],
+    )
 
 
 @transaction.atomic
@@ -304,7 +352,6 @@ def sync_database(paths: dict[str, Path]) -> None:
                 name=script_names.get(code) or registry_value(record, 'Description'),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
-                preferred_value=registry_value(record, 'Preferred-Value'),
             )
             for code, record in registry.get('script', {}).items()
         ],
@@ -312,7 +359,6 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name',
         'added_on',
         'deprecated_on',
-        'preferred_value',
     )
     numeric_countries = {
         country.numeric_code: country for country in countries.values()
@@ -326,7 +372,6 @@ def sync_database(paths: dict[str, Path]) -> None:
                 name=region_names.get(code) or registry_value(record, 'Description'),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
-                preferred_value=registry_value(record, 'Preferred-Value'),
                 country=countries.get(code) or numeric_countries.get(code),
             )
             for code, record in registry.get('region', {}).items()
@@ -335,7 +380,6 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name',
         'added_on',
         'deprecated_on',
-        'preferred_value',
         'country',
     )
     variants = upsert(
@@ -346,7 +390,6 @@ def sync_database(paths: dict[str, Path]) -> None:
                 name=registry_value(record, 'Description'),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
-                preferred_value=registry_value(record, 'Preferred-Value'),
             )
             for code, record in registry.get('variant', {}).items()
         ],
@@ -354,7 +397,6 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name',
         'added_on',
         'deprecated_on',
-        'preferred_value',
     )
     primary = sync_primary_languages(registry['language'], paths, scripts)
     ExtendedLanguageSubtag.objects.bulk_create(
@@ -365,7 +407,6 @@ def sync_database(paths: dict[str, Path]) -> None:
                 scope=language_scope(record),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
-                preferred_value=registry_value(record, 'Preferred-Value'),
             )
             for code, record in registry.get('extlang', {}).items()
         ],
@@ -375,11 +416,19 @@ def sync_database(paths: dict[str, Path]) -> None:
             'scope',
             'added_on',
             'deprecated_on',
-            'preferred_value',
         ],
         unique_fields=[
             'language',
         ],
     )
     extlangs = ExtendedLanguageSubtag.objects.in_bulk(field_name='language_id')
+    sync_preferred_subtags(PrimaryLanguageSubtag, primary, registry['language'])
+    sync_preferred_subtags(ScriptSubtag, scripts, registry.get('script', {}))
+    sync_preferred_subtags(RegionSubtag, regions, registry.get('region', {}))
+    sync_preferred_subtags(VariantSubtag, variants, registry.get('variant', {}))
+    sync_preferred_subtags(
+        ExtendedLanguageSubtag,
+        {code: extlangs[primary[code].pk] for code in registry.get('extlang', {})},
+        registry.get('extlang', {}),
+    )
     sync_language_tags(registry, primary, extlangs, scripts, regions, variants)
