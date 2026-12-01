@@ -9,6 +9,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from django_media_tracker.apps.locales.common.codes import expand_alpha_range
 from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.geography import CountryCollection
 from django_media_tracker.apps.locales.geography import iso3166_3
@@ -17,6 +18,12 @@ if TYPE_CHECKING:
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.json'
+_USER_ASSIGNED_ALPHA2_RANGES = (
+    'AA',
+    'QM-QZ',
+    'XA-XZ',
+    'ZZ',
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,9 +93,27 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
     return countries
 
 
+def _load_user_assigned_codes() -> dict[str, ISO3166Country]:
+    return {
+        code: ISO3166Country(
+            _alpha2_code=code,
+            _alpha3_code='',
+            _numeric_code='',
+            _short_name='USER-ASSIGNED',
+            _short_name_lower_case='User-assigned',
+            _status='User-assigned',
+        )
+        for bounds in _USER_ASSIGNED_ALPHA2_RANGES
+        for code in expand_alpha_range(bounds, width=2)
+    }
+
+
+USER_ASSIGNED = CountryCollection(_load_user_assigned_codes)
+
+
 class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
     """
-    Resolve current ISO country codes and unambiguous historical aliases.
+    Resolve current countries, user-assigned alpha-2 codes, and historical aliases.
     """
 
     @cached_property
@@ -97,7 +122,7 @@ class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
 
     def __getitem__(self, code: str) -> ISO3166Country:
         """
-        Prefer current assignments before looking up historical replacements.
+        Resolve published assignments and replacements before using a placeholder.
         """
         if len(code) == 3 and code.isdecimal():
             if country := self._countries_by_numeric_code.get(code):
@@ -105,7 +130,13 @@ class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
         try:
             return super().__getitem__(code)
         except KeyError:
+            pass
+        try:
             return iso3166_3.lookup_country_alias(code, self._countries)
+        except KeyError:
+            if country := USER_ASSIGNED.get(code):
+                return country
+            raise
 
 
 COUNTRIES = ISO3166CountryCollection(

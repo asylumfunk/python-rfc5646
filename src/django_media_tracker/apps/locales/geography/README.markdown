@@ -3,6 +3,12 @@
 The geography package provides local lookups for ISO 3166 countries and
 subdivisions and for UN M49 countries, areas, and regions.
 
+`iso3166_1.COUNTRIES` accepts all 42 user-assigned alpha-2 codes, including
+`AA`, `QM`–`QZ`, `XA`–`XZ`, and `ZZ`. The lookup returns a placeholder
+with no assigned country name, alpha-3 code, or numeric code. Iterate over
+the placeholders with `iso3166_1.USER_ASSIGNED` or over the published
+country and area assignments with `iso3166_1.COUNTRIES`.
+
 ## Discrepancies
 
 ### UN M49

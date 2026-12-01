@@ -3,6 +3,7 @@ Test loading locally synced ISO 3166 subdivisions and former countries.
 """
 
 from pathlib import Path
+from string import ascii_uppercase
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -205,6 +206,36 @@ class ISO3166DataTests(TestCase):
                 self.assertIsNone(combined.get(code))
             self.assertEqual(list(countries), list(current))
             self.assertEqual(set(combined), set(current))
+
+    def test_current_country_lookup_recognizes_user_assigned_alpha2_codes(self) -> None:
+        """
+        Expand every user-assigned alpha-2 code as a separate lookup entry.
+        """
+        assigned = iso3166_1.ISO3166Country('AD', 'AND', '020', 'ANDORRA', 'Andorra')
+        countries = iso3166_1.ISO3166CountryCollection(
+            lambda: {
+                'AD': assigned,
+            },
+        )
+        expected = {
+            'AA',
+            *('Q' + letter for letter in ascii_uppercase[12:]),
+            *('X' + letter for letter in ascii_uppercase),
+            'ZZ',
+        }
+        self.assertEqual(set(iso3166_1.USER_ASSIGNED), expected)
+        for code in expected:
+            with self.subTest(code=code):
+                entry = countries[code.lower()]
+                self.assertIs(entry, iso3166_1.USER_ASSIGNED[code])
+                self.assertEqual(entry.code, code)
+                self.assertEqual(entry._status, 'User-assigned')
+                self.assertEqual(entry._alpha3_code, '')
+                self.assertEqual(entry._numeric_code, '')
+        self.assertIs(countries['AD'], assigned)
+        self.assertEqual(list(countries), ['AD'])
+        self.assertIsNone(countries.get('QM-QZ'))
+        self.assertIsNone(countries.get('XA..XZ'))
 
     def test_duplicate_keys_raise(self) -> None:
         """
