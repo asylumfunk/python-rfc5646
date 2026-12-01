@@ -4,6 +4,7 @@ Test locale reference sync without network access.
 
 import json
 from io import StringIO
+from os import utime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -218,6 +219,28 @@ class LocaleSyncFilesTests(SimpleTestCase):
         )
         self.assertFalse((self.output / 'scripts_iso-15924.json').exists())
         self.assertEqual(fetch.call_count, len(self.sources))
+
+    def test_refresh_only_replaces_changed_files(self) -> None:
+        """
+        Keep the modification time of identical files during a mixed refresh.
+        """
+        with patch.object(sync_files, 'download', side_effect=self.sources.__getitem__):
+            call_command('locale_sync_files', stdout=StringIO())
+            unchanged = self.output / 'country_un-m-49.csv'
+            utime(unchanged, (1, 1))
+            original_mtime = unchanged.stat().st_mtime_ns
+
+            registry = self.registry.replace(b'2026-11-18', b'2026-11-19')
+            self.sources[sync_files.IANA_URL] = registry
+            output = StringIO()
+            call_command('locale_sync_files', stdout=output)
+
+        self.assertEqual(unchanged.stat().st_mtime_ns, original_mtime)
+        self.assertEqual(
+            (self.output / 'language_iana-subtag-registry.txt').read_bytes(), registry
+        )
+        self.assertIn('Unchanged un-m-49 at ', output.getvalue())
+        self.assertIn('Saved iana to ', output.getvalue())
 
     def test_invalid_m49_history_preserves_the_overridden_destination(self) -> None:
         """

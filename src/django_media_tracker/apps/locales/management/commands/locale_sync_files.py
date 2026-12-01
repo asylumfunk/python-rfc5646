@@ -44,6 +44,13 @@ class Command(BaseCommand):
             destination = paths[name]
             try:
                 contents = load(fetch)
+                try:
+                    existing_contents = destination.read_bytes()
+                except FileNotFoundError:
+                    existing_contents = None
+                if existing_contents == contents:
+                    self.stdout.write(f'Unchanged {name} at {destination}')
+                    continue
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 with TemporaryDirectory(dir=destination.parent) as directory:
                     staged = Path(directory) / destination.name

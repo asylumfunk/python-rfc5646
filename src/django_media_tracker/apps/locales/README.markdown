@@ -15,7 +15,8 @@ After installing the development dependencies and setting
 It refreshes eleven bundled snapshots in
 `src/django_media_tracker/apps/locales/data/`. Wheels and source distributions
 include those snapshots. Use `--help` to see the destination
-options, such as `--un-m-49-path /tmp/country_un-m-49.csv`. A download or
+options, such as `--un-m-49-path /tmp/country_un-m-49.csv`. The command skips
+files whose contents are byte-for-byte identical. A download or
 parsing failure preserves the affected file, and the command still attempts
 the other datasets before reporting errors.
 
