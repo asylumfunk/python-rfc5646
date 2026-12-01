@@ -33,6 +33,7 @@ ISO_COUNTRY_NAMES_URL = (
     'https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset'
 )
 M49_URL = 'https://unstats.un.org/unsd/methodology/m49/overview/'
+M49_HISTORY_URL = 'https://unstats.un.org/unsd/methodology/m49/#changes'
 ISO_639_2_URL = 'https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt'
 ISO_639_3_URL = 'https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab'
 ISO_639_5_URL = 'https://www.loc.gov/standards/iso639-5/id.php'
@@ -275,6 +276,127 @@ def load_m49_countries(fetch: Download) -> bytes:
     return encode_json('countries', records)
 
 
+class M49HistoryTables(CodeTable):
+    """
+    Collect the tables and their footnotes within the UN's Changes pane.
+    """
+
+    def __init__(self) -> None:
+        """
+        Select the striped tables within the Changes pane.
+        """
+        super().__init__('class', 'table table-striped')
+        self.tables: dict[str, list[list[str]]] = {}
+        self._div_depth = 0
+        self._heading: list[str] | None = None
+        self._table_title = ''
+        self._footnote: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """
+        Track the pane's boundaries and the anchors that start footnotes.
+        """
+        if tag == 'div' and (self._div_depth or dict(attrs).get('id') == 'changes'):
+            self._div_depth += 1
+        if not self._div_depth:
+            return
+        if tag == 'h4':
+            self._heading = []
+        elif tag == 'a' and not self.in_table:
+            anchor = dict(attrs).get('name') or dict(attrs).get('id') or ''
+            if re.fullmatch(r'ftn[0-9]+', anchor):
+                self.note_id = anchor
+                self._footnote = []
+        super().handle_starttag(tag, attrs)
+
+    def handle_data(self, data: str) -> None:
+        """
+        Collect both cell text and text following footnote anchors.
+        """
+        super().handle_data(data)
+        if self._heading is not None:
+            self._heading.append(data)
+        if self.note_id is not None and not self.in_table:
+            self._footnote.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        """
+        Save each table separately and associate footnotes with their anchors.
+        """
+        if not self._div_depth:
+            return
+        if tag == 'h4' and self._heading is not None:
+            self._table_title = ' '.join(''.join(self._heading).split()).rstrip(':.')
+            self._heading = None
+        if tag == 'table' and self.in_table:
+            if self._table_title in self.tables:
+                raise ValueError(
+                    f'Duplicate UN M49 history table {self._table_title!r}.'
+                )
+            self.tables[self._table_title] = self.rows
+            self.rows = []
+        if tag == 'p' and self.note_id is not None:
+            content = ' '.join(''.join(self._footnote).split())
+            self.notes[self.note_id] = content.removeprefix(self.note_id[3:]).lstrip()
+            self.note_id = None
+        if tag == 'div':
+            self._div_depth -= 1
+        super().handle_endtag(tag)
+
+
+def load_m49_history(fetch: Download) -> bytes:
+    """
+    Save the UN's five historical tables with their notes and original order.
+    """
+    parser = M49HistoryTables()
+    parser.feed(fetch(M49_HISTORY_URL).decode('utf-8-sig'))
+    parser.close()
+    change_types = {
+        'Country, area or region numerical codes added or changed since 1982': (
+            'code_change'
+        ),
+        'Name changes with no change in code since 1982': 'name_change',
+        'Codes not in current use since 1982': 'code_no_longer_in_use',
+        'Re-introduced to the M49 numerical code list from the '
+        'ISO-3166 numerical code list': 'code_reintroduced',
+        'Removed from the M49 numerical code list': 'code_removed',
+    }
+    if parser.tables.keys() != change_types.keys():
+        raise ValueError('Expected five UN M49 history tables.')
+
+    history = []
+    for title, table in parser.tables.items():
+        change_type = change_types[title]
+        headings = [
+            'Numerical code',
+            'Country or area',
+            'Note',
+        ]
+        if change_type == 'code_change':
+            headings.insert(2, 'Date of change')
+        if len(table) < 2 or table[0] != headings:
+            raise ValueError(f'Invalid UN M49 history table for {change_type}.')
+        for row in table[1:]:
+            if len(row) != len(headings):
+                raise ValueError(f'Invalid UN M49 history row for {change_type}.')
+            codes, name, *details, note = row
+            m49_codes = [code.strip() for code in codes.split(',')]
+            if not name or any(
+                not re.fullmatch(r'[0-9]{3}', code) for code in m49_codes
+            ):
+                raise ValueError(f'Invalid UN M49 history entry for {codes!r}.')
+            history.append(
+                {
+                    'change_type': change_type,
+                    'm49_codes': m49_codes,
+                    'country_or_area': name,
+                    'date_of_change': details[0] if details else None,
+                    'note': note,
+                },
+            )
+    return encode_json('history', history, notes=parser.notes)
+
+
 def load_iso_639_2(fetch: Download) -> bytes:
     """
     Validate the publisher's text and preserve it byte for byte.
@@ -379,6 +501,11 @@ DATASETS = (
         'un-m-49',
         'country_un-m-49.json',
         load_m49_countries,
+    ),
+    (
+        'un-m-49-history',
+        'country_un-m-49_history.json',
+        load_m49_history,
     ),
     (
         'iso-639-2',

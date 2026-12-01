@@ -47,6 +47,40 @@ class LocaleSyncFilesTests(SimpleTestCase):
             b'{"3166-3": [{"alpha_2": "AN", "alpha_4": "ANHH", '
             b'"name": "Netherlands Antilles", "withdrawal_date": "2010-12-15"}]}\n'
         )
+        historical_tables = (
+            (
+                'Country, area or region numerical codes added or changed since 1982:',
+                '<th>Date of change</th>',
+                '<td>531</td><td>Cura&ccedil;ao</td><td>2010</td><td>See note 4.</td>',
+            ),
+            (
+                'Name changes with no change in code since 1982:',
+                '',
+                '<td>028</td><td>Antigua and Barbuda</td><td>Formerly Antigua</td>',
+            ),
+            (
+                'Codes not in current use since 1982:',
+                '',
+                '<td>530, 532</td><td>Netherlands Antilles</td><td>See note 4.</td>',
+            ),
+            (
+                'Re-introduced to the M49 numerical code list from the '
+                'ISO-3166 numerical code list.',
+                '',
+                '<td>010</td><td>Antarctica</td><td></td>',
+            ),
+            (
+                'Removed from the M49 numerical code list',
+                '',
+                '<td>830</td><td>Channel Islands</td><td></td>',
+            ),
+        )
+        history = ''.join(
+            f'<h4>{title}</h4><table class="table table-striped">'
+            f'<tr><th>Numerical code</th><th>Country or area</th>{date_heading}'
+            f'<th>Note</th></tr><tr>{row}</tr></table>'
+            for title, date_heading, row in historical_tables
+        )
         self.sources = {
             sync_files.ISO_COUNTRY_ASSIGNMENTS_URL: (
                 b'{"3166-1":[{"alpha_2":"AU","alpha_3":"AUS","numeric":"036"}]}'
@@ -66,6 +100,12 @@ class LocaleSyncFilesTests(SimpleTestCase):
                 '<table id="downloadTableEN"><tr><td>Header</td></tr><tr>'
                 f'{world}<td>Australia</td><td>036</td><td>AU</td><td>AUS</td>'
                 '<td></td><td></td><td></td></tr></table>'
+            ).encode(),
+            sync_files.M49_HISTORY_URL: (
+                '<div id="changes"><div><h2>Recent changes</h2></div>'
+                f'{history}<p><a name="ftn4"></a><sup>4</sup> Dissolved in 2010.</p>'
+                '</div><table class="table table-striped"><tr><td>Other pane</td>'
+                '</tr></table>'
             ).encode(),
             sync_files.ISO_639_2_URL: (
                 b'\xef\xbb\xbfeng||en|English|anglais\r\nace|||Achinese|aceh\r\n'
@@ -121,6 +161,30 @@ class LocaleSyncFilesTests(SimpleTestCase):
         m49 = self.read_json('country_un-m-49.json')['countries'][0]
         self.assertEqual(m49['m49_code'], '036')
         self.assertEqual(len(m49), 15)
+        history = self.read_json('country_un-m-49_history.json')
+        changes = history['history']
+        self.assertEqual(
+            [record['change_type'] for record in changes],
+            [
+                'code_change',
+                'name_change',
+                'code_no_longer_in_use',
+                'code_reintroduced',
+                'code_removed',
+            ],
+        )
+        self.assertEqual(changes[0]['country_or_area'], 'Curaçao')
+        self.assertEqual(changes[0]['date_of_change'], '2010')
+        self.assertEqual(
+            changes[2]['m49_codes'],
+            [
+                '530',
+                '532',
+            ],
+        )
+        self.assertIsNone(changes[2]['date_of_change'])
+        self.assertEqual(changes[2]['note'], 'See note 4.')
+        self.assertEqual(history['notes']['ftn4'], 'Dissolved in 2010.')
         self.assertFalse((self.output / 'language_iso-639-1.json').exists())
         self.assertEqual(
             (self.output / 'language_iso-639-2.txt').read_bytes(),
@@ -147,6 +211,23 @@ class LocaleSyncFilesTests(SimpleTestCase):
         )
         self.assertFalse((self.output / 'scripts_iso-15924.json').exists())
         self.assertEqual(fetch.call_count, len(self.sources))
+
+    def test_invalid_m49_history_preserves_the_overridden_destination(self) -> None:
+        """
+        Report a missing change table without overwriting the existing snapshot.
+        """
+        destination = self.root / 'history.json'
+        destination.write_bytes(b'previous data')
+        self.sources[sync_files.M49_HISTORY_URL] = b'<div id="changes"></div>'
+        with (
+            patch.object(sync_files, 'download', side_effect=self.sources.__getitem__),
+            self.assertRaisesMessage(CommandError, 'un-m-49-history'),
+        ):
+            call_command(
+                'locale_sync_files', un_m_49_history_path=destination, stdout=StringIO()
+            )
+        self.assertEqual(destination.read_bytes(), b'previous data')
+        self.assertTrue((self.output / 'country_un-m-49.json').is_file())
 
     def test_failed_download_preserves_file_and_other_datasets_still_save(self) -> None:
         """

@@ -12,7 +12,7 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes ten bundled snapshots in
+It refreshes eleven bundled snapshots in
 `src/django_media_tracker/apps/locales/data/`. Wheels and source distributions
 include those snapshots. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.json`. A download or
@@ -28,9 +28,12 @@ Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
 `data/language_iso-639-2.txt`.
 The ISO 639-3 snapshot is saved in SIL's tab-delimited format at
 `data/language_iso-639-3.tab`.
-UN M49 uses the English overview
-table, and the IANA registry
-is saved as published. The CLDR script metadata is saved as
+UN M49 uses the English overview table. The separate
+`data/country_un-m-49_history.json` snapshot preserves the five tables and
+footnotes in the UN's Changes section. Use `--un-m-49-history-path` to
+override its destination. [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes)
+
+The IANA registry is saved as published. The CLDR script metadata is saved as
 `data/scripts_unicode-cldr-metadata.csv`. Use `--unicode-cldr-metadata-path`
 to override that destination.
 [Unicode CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv)
