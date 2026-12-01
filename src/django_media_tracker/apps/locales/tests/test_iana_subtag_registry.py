@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from textwrap import dedent
 from unittest import TestCase
 
-from django_media_tracker.apps.locales.common import iana_subtag_registry as iana
+from django_media_tracker.apps.locales.subtag import iana
 
 
 class IanaSubtagRegistryTests(TestCase):

@@ -13,11 +13,9 @@ from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.geography import CountryCollection
 
 if TYPE_CHECKING:
-    from django_media_tracker.apps.locales.common.iana_subtag_registry import (
-        RegionSubtag,
-    )
     from django_media_tracker.apps.locales.geography.meta import Country
     from django_media_tracker.apps.locales.geography.meta import MetaCountryCollection
+    from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_un-m-49.json'
 
@@ -49,9 +47,9 @@ class UNM49Country:
         """
         Resolve an IANA region subtag by numeric M49 country or area code.
         """
-        from django_media_tracker.apps.locales.common import iana_subtag_registry
+        from django_media_tracker.apps.locales.subtag import iana
 
-        return iana_subtag_registry.REGIONS.get(self.m49_code)
+        return iana.REGIONS.get(self.m49_code)
 
     @property
     def planet(self) -> 'Planet':
@@ -132,9 +130,9 @@ class _GeographicNode:
         """
         Resolve the IANA region subtag registered for this M49 geographic code.
         """
-        from django_media_tracker.apps.locales.common import iana_subtag_registry
+        from django_media_tracker.apps.locales.subtag import iana
 
-        return iana_subtag_registry.REGIONS.get(self.code) if self.code else None
+        return iana.REGIONS.get(self.code) if self.code else None
 
     @property
     def children(self) -> CountryCollection['_GeographicNode']:

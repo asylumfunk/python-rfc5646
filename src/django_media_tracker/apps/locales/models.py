@@ -14,7 +14,7 @@ from django.db import models
 from django.db import router
 from django.db import transaction
 
-from django_media_tracker.apps.locales.common import iana_subtag_registry as iana
+from django_media_tracker.apps.locales.subtag import iana
 
 EXTENSION_SINGLETON = r'[0-9a-wy-z]'
 LANGUAGE_TAG_PATTERN = re.compile(

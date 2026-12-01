@@ -60,14 +60,14 @@ def _successor_code(former: ISO3166FormerCountry) -> str | None:
 
 
 def _replacement_code(code: str) -> str | None:
-    from django_media_tracker.apps.locales.common import iana_subtag_registry
+    from django_media_tracker.apps.locales.subtag import iana
 
     # UK is an ISO exceptionally reserved alias for the United Kingdom.
     if code == 'UK':
         return 'GB'
     if len(code) == 2 and code.isalpha():
         try:
-            region = iana_subtag_registry.REGIONS.get(code)
+            region = iana.REGIONS.get(code)
         except FileNotFoundError:
             region = None
         if region is not None and region.preferred_value:
