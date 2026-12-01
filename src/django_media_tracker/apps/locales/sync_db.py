@@ -404,6 +404,8 @@ def sync_database(paths: dict[str, Path]) -> None:
             ExtendedLanguageSubtag(
                 language=primary[code],
                 prefix=primary[registry_value(record, 'Prefix')],
+                suppress_script=scripts.get(registry_value(record, 'Suppress-Script')),
+                macrolanguage=primary.get(registry_value(record, 'Macrolanguage')),
                 scope=language_scope(record),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
@@ -413,6 +415,8 @@ def sync_database(paths: dict[str, Path]) -> None:
         update_conflicts=True,
         update_fields=[
             'prefix',
+            'suppress_script',
+            'macrolanguage',
             'scope',
             'added_on',
             'deprecated_on',

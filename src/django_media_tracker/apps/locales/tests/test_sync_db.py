@@ -326,6 +326,32 @@ class LocaleSyncDatabaseTests(TestCase):
 
         self.assertEqual(extlang.scope, LanguageScope.INDIVIDUAL)
 
+    def test_extlang_relationships_are_refreshed_from_its_own_record(self) -> None:
+        """
+        Store and clear extlang metadata independently of the primary language.
+        """
+        registry = self.iana.read_text(encoding='utf-8')
+        self.iana.write_text(
+            registry.replace(
+                'Prefix: zh\n', 'Prefix: zh\nSuppress-Script: Latn\nMacrolanguage: zh\n'
+            ),
+            encoding='utf-8',
+        )
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        extlang = ExtendedLanguageSubtag.objects.get(language__code='yue')
+        self.assertEqual(extlang.suppress_script.code, 'Latn')
+        self.assertEqual(extlang.macrolanguage.code, 'zh')
+        self.assertIsNone(extlang.language.suppress_script)
+
+        self.iana.write_text(registry, encoding='utf-8')
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        extlang.refresh_from_db()
+
+        self.assertIsNone(extlang.suppress_script)
+        self.assertIsNone(extlang.macrolanguage)
+        self.assertEqual(extlang.language.macrolanguage.code, 'zh')
+        self.assertEqual(extlang.prefix.code, 'zh')
+
     def test_unknown_scope_rejects_import(self) -> None:
         """
         Reject an unknown registry scope without partially loading the database.

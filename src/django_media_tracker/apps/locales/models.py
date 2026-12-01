@@ -224,6 +224,20 @@ class ExtendedLanguageSubtag(models.Model):
         on_delete=models.PROTECT,
         related_name='extended_subtags',
     )
+    suppress_script = models.ForeignKey(
+        ScriptSubtag,
+        on_delete=models.PROTECT,
+        related_name='extlangs_with_suppressed_script',
+        blank=True,
+        null=True,
+    )
+    macrolanguage = models.ForeignKey(
+        PrimaryLanguageSubtag,
+        on_delete=models.PROTECT,
+        related_name='encompassed_extlangs',
+        blank=True,
+        null=True,
+    )
     added_on = models.DateField(blank=True, null=True)
     deprecated_on = models.DateField(blank=True, null=True)
     preferred_value = models.ForeignKey(

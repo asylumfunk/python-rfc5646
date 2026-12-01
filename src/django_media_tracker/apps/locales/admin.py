@@ -106,6 +106,8 @@ class ExtendedLanguageSubtagAdmin(admin.ModelAdmin):
         'language',
         'prefix',
         'preferred_value',
+        'macrolanguage',
+        'suppress_script',
     )
     search_fields = (
         '^language__code',
