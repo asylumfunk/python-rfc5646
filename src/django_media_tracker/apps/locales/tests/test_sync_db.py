@@ -21,6 +21,7 @@ from django_media_tracker.apps.locales.models import LanguageScope
 from django_media_tracker.apps.locales.models import PrimaryLanguageSubtag
 from django_media_tracker.apps.locales.models import RegionSubtag
 from django_media_tracker.apps.locales.models import ScriptSubtag
+from django_media_tracker.apps.locales.models import VariantSubtag
 
 
 class LocaleSyncDatabaseTests(TestCase):
@@ -47,21 +48,26 @@ class LocaleSyncDatabaseTests(TestCase):
             'Macrolanguage: zh\n'
             '%%\nType: language\nSubtag: cel\nDescription: Celtic\nScope: collection\n'
             '%%\nType: language\nSubtag: iw\nDescription: Hebrew\n'
-            'Deprecated: 1989-01-01\n'
+            'Deprecated: 1989-01-01\nPreferred-Value: he\n'
             '%%\nType: language\nSubtag: qaa-qab\nDescription: Private use\n'
             'Scope: private-use\n'
             '%%\nType: extlang\nSubtag: yue\nDescription: Cantonese\nPrefix: zh\n'
-            'Added: 2009-07-29\nDeprecated: 2010-01-01\n'
+            'Added: 2009-07-29\nPreferred-Value: yue\nDeprecated: 2010-01-01\n'
             '%%\nType: region\nSubtag: US\nDescription: United States\n'
             'Added: 2005-10-16\n'
+            '%%\nType: region\nSubtag: BU\nDescription: Burma\nPreferred-Value: MM\n'
             '%%\nType: region\nSubtag: 001\nDescription: World\n'
             '%%\nType: region\nSubtag: QM..QZ\nDescription: Private use\n'
             'Added: 2005-10-16\n'
             '%%\nType: script\nSubtag: Latn\nDescription: Latin\nAdded: 2005-10-16\n'
+            '%%\nType: script\nSubtag: Qaai\nDescription: Inherited\n'
+            'Preferred-Value: Zinh\n'
+            '%%\nType: variant\nSubtag: heploc\nDescription: Hepburn\n'
+            'Preferred-Value: alalc97\n'
             '%%\nType: variant\nSubtag: boont\nDescription: Boontling\n'
             'Added: 2006-09-18\n'
             '%%\nType: redundant\nTag: en-boont\nDescription: Boontling\n'
-            'Added: 2003-02-14\nDeprecated: 2010-01-01\n'
+            'Added: 2003-02-14\nDeprecated: 2010-01-01\nPreferred-Value: en-Latn\n'
             '%%\nType: grandfathered\nTag: i-klingon\nDescription: Klingon\n'
             'Added: 1999-05-26\nDeprecated: 2004-02-24\nPreferred-Value: tlh\n',
             encoding='utf-8',
@@ -187,6 +193,37 @@ class LocaleSyncDatabaseTests(TestCase):
         self.assertEqual(
             set(Language.objects.values_list('pk', flat=True)), tags_before
         )
+
+    def test_preferred_values_are_imported_and_refreshed(self) -> None:
+        """
+        Store preferred values for every registry type and refresh existing rows.
+        """
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        primary = PrimaryLanguageSubtag.objects.get(code='iw')
+        self.assertEqual(primary.preferred_value, 'he')
+        self.assertEqual(RegionSubtag.objects.get(code='BU').preferred_value, 'MM')
+        self.assertEqual(ScriptSubtag.objects.get(code='Qaai').preferred_value, 'Zinh')
+        self.assertEqual(
+            VariantSubtag.objects.get(code='heploc').preferred_value, 'alalc97'
+        )
+        extlang = ExtendedLanguageSubtag.objects.get(language__code='yue')
+        self.assertEqual(extlang.preferred_value, 'yue')
+        redundant = Language.objects.get(variants__code='boont')
+        self.assertEqual(redundant.preferred_value, 'en-Latn')
+        grandfathered = Language.objects.get(grandfathered_tag='i-klingon')
+        self.assertEqual(grandfathered.preferred_value, 'tlh')
+
+        self.iana.write_text(
+            self.iana.read_text(encoding='utf-8')
+            .replace('Preferred-Value: he\n', '')
+            .replace('Preferred-Value: en-Latn\n', 'Preferred-Value: en\n'),
+            encoding='utf-8',
+        )
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        primary.refresh_from_db()
+        redundant.refresh_from_db()
+        self.assertEqual(primary.preferred_value, '')
+        self.assertEqual(redundant.preferred_value, 'en')
 
     def test_invalid_input_rolls_back_changes(self) -> None:
         """

@@ -127,6 +127,7 @@ def sync_primary_languages(
                 scope=language_scope(record),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
+                preferred_value=registry_value(record, 'Preferred-Value'),
                 suppress_script=scripts.get(registry_value(record, 'Suppress-Script')),
             )
             for code, record in registry.items()
@@ -137,6 +138,7 @@ def sync_primary_languages(
         'scope',
         'added_on',
         'deprecated_on',
+        'preferred_value',
         'suppress_script',
     )
     for code, language in languages.items():
@@ -189,6 +191,7 @@ def sync_language_tags(
                 grandfathered_tag=tag,
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
+                preferred_value=registry_value(record, 'Preferred-Value'),
             )
             for tag, record in registry.get('grandfathered', {}).items()
         ],
@@ -196,6 +199,7 @@ def sync_language_tags(
         update_fields=[
             'added_on',
             'deprecated_on',
+            'preferred_value',
         ],
         unique_fields=[
             'grandfathered_tag',
@@ -205,6 +209,7 @@ def sync_language_tags(
     for tag, record in registry.get('redundant', {}).items():
         added_on = registry_date(record, 'Added')
         deprecated_on = registry_date(record, 'Deprecated')
+        preferred_value = registry_value(record, 'Preferred-Value')
         code, *parts = tag.split('-')
         language = primary[code]
         extended = (
@@ -239,7 +244,9 @@ def sync_language_tags(
         ]
         if matching_ids:
             Language.objects.filter(pk__in=matching_ids).update(
-                added_on=added_on, deprecated_on=deprecated_on
+                added_on=added_on,
+                deprecated_on=deprecated_on,
+                preferred_value=preferred_value,
             )
             continue
         saved = Language.objects.create(
@@ -249,6 +256,7 @@ def sync_language_tags(
             region=region,
             added_on=added_on,
             deprecated_on=deprecated_on,
+            preferred_value=preferred_value,
         )
         LanguageVariant.objects.bulk_create(
             [
@@ -296,6 +304,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 name=script_names.get(code) or registry_value(record, 'Description'),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
+                preferred_value=registry_value(record, 'Preferred-Value'),
             )
             for code, record in registry.get('script', {}).items()
         ],
@@ -303,6 +312,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name',
         'added_on',
         'deprecated_on',
+        'preferred_value',
     )
     numeric_countries = {
         country.numeric_code: country for country in countries.values()
@@ -316,6 +326,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 name=region_names.get(code) or registry_value(record, 'Description'),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
+                preferred_value=registry_value(record, 'Preferred-Value'),
                 country=countries.get(code) or numeric_countries.get(code),
             )
             for code, record in registry.get('region', {}).items()
@@ -324,6 +335,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name',
         'added_on',
         'deprecated_on',
+        'preferred_value',
         'country',
     )
     variants = upsert(
@@ -334,6 +346,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 name=registry_value(record, 'Description'),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
+                preferred_value=registry_value(record, 'Preferred-Value'),
             )
             for code, record in registry.get('variant', {}).items()
         ],
@@ -341,6 +354,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name',
         'added_on',
         'deprecated_on',
+        'preferred_value',
     )
     primary = sync_primary_languages(registry['language'], paths, scripts)
     ExtendedLanguageSubtag.objects.bulk_create(
@@ -351,6 +365,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 scope=language_scope(record),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
+                preferred_value=registry_value(record, 'Preferred-Value'),
             )
             for code, record in registry.get('extlang', {}).items()
         ],
@@ -360,6 +375,7 @@ def sync_database(paths: dict[str, Path]) -> None:
             'scope',
             'added_on',
             'deprecated_on',
+            'preferred_value',
         ],
         unique_fields=[
             'language',
