@@ -117,6 +117,11 @@ class RegisteredSubtag(models.Model):
     """
 
     name = models.CharField(max_length=255)
+    descriptions = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='IANA descriptions in registry order.',
+    )
     added_on = models.DateField(blank=True, null=True)
     deprecated_on = models.DateField(blank=True, null=True)
     preferred_value = models.ForeignKey(
@@ -237,6 +242,11 @@ class ExtendedLanguageSubtag(models.Model):
         related_name='encompassed_extlangs',
         blank=True,
         null=True,
+    )
+    descriptions = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='IANA descriptions in registry order.',
     )
     added_on = models.DateField(blank=True, null=True)
     deprecated_on = models.DateField(blank=True, null=True)
@@ -382,6 +392,11 @@ class Language(models.Model):
         ],
         help_text='Private-use subtags without the x- prefix.',
     )
+    descriptions = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='IANA descriptions in registry order.',
+    )
     added_on = models.DateField(
         blank=True,
         null=True,
@@ -459,6 +474,7 @@ class Language(models.Model):
             if grandfathered is not None:
                 return cls(
                     grandfathered_tag=grandfathered.tag,
+                    descriptions=list(grandfathered.descriptions),
                     added_on=grandfathered.added,
                     deprecated_on=grandfathered.deprecated,
                 )
@@ -512,6 +528,7 @@ class Language(models.Model):
             region=region,
         )
         if '-' in tag and (registered := iana.REDUNDANT.get(tag)) is not None:
+            language.descriptions = list(registered.descriptions)
             language.added_on = registered.added
             language.deprecated_on = registered.deprecated
         language.private_use = cls._meta.get_field('private_use').clean(

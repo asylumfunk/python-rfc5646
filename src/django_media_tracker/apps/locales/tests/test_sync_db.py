@@ -326,6 +326,45 @@ class LocaleSyncDatabaseTests(TestCase):
 
         self.assertEqual(extlang.scope, LanguageScope.INDIVIDUAL)
 
+    def test_descriptions_are_preserved_and_refreshed(self) -> None:
+        """
+        Keep ordered registry descriptions for all record types alongside names.
+        """
+        registry = self.iana.read_text(encoding='utf-8')
+        self.iana.write_text(
+            registry.replace(
+                'Description: ', 'Description: Test description\nDescription: '
+            ),
+            encoding='utf-8',
+        )
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        english = PrimaryLanguageSubtag.objects.get(code='en')
+        records = (
+            (english, 'English'),
+            (ScriptSubtag.objects.get(code='Latn'), 'Latin'),
+            (RegionSubtag.objects.get(code='001'), 'World'),
+            (VariantSubtag.objects.get(code='boont'), 'Boontling'),
+            (ExtendedLanguageSubtag.objects.get(language__code='yue'), 'Cantonese'),
+            (Language.objects.get(variants__code='boont'), 'Boontling'),
+            (Language.objects.get(grandfathered_tag='i-klingon'), 'Klingon'),
+        )
+        for entry, original in records:
+            with self.subTest(model=type(entry).__name__, description=original):
+                self.assertEqual(
+                    entry.descriptions,
+                    [
+                        'Test description',
+                        original,
+                    ],
+                )
+        self.assertEqual(english.name, 'English from Set 3')
+
+        self.iana.write_text(registry, encoding='utf-8')
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        for entry, original in records:
+            entry.refresh_from_db()
+            self.assertEqual(entry.descriptions, [original])
+
     def test_variant_prefixes_are_imported_in_order_and_refreshed(self) -> None:
         """
         Store every recommended prefix and clear the list when omitted.

@@ -125,6 +125,7 @@ def sync_primary_languages(
                 name=names.get(code) or registry_value(record, 'Description'),
                 language_type=language_types.get(code, ''),
                 scope=language_scope(record),
+                descriptions=record.get('Description', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
                 suppress_script=scripts.get(registry_value(record, 'Suppress-Script')),
@@ -135,6 +136,7 @@ def sync_primary_languages(
         'name',
         'language_type',
         'scope',
+        'descriptions',
         'added_on',
         'deprecated_on',
         'suppress_script',
@@ -187,6 +189,7 @@ def sync_language_tags(
         [
             Language(
                 grandfathered_tag=tag,
+                descriptions=record.get('Description', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -194,6 +197,7 @@ def sync_language_tags(
         ],
         update_conflicts=True,
         update_fields=[
+            'descriptions',
             'added_on',
             'deprecated_on',
         ],
@@ -214,6 +218,7 @@ def sync_language_tags(
         )
         registered_tags[tag] = ids
         Language.objects.filter(pk__in=ids).update(
+            descriptions=record.get('Description', []),
             added_on=registry_date(record, 'Added'),
             deprecated_on=registry_date(record, 'Deprecated'),
         )
@@ -350,6 +355,7 @@ def sync_database(paths: dict[str, Path]) -> None:
             ScriptSubtag(
                 code=code,
                 name=script_names.get(code) or registry_value(record, 'Description'),
+                descriptions=record.get('Description', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -357,6 +363,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         ],
         'code',
         'name',
+        'descriptions',
         'added_on',
         'deprecated_on',
     )
@@ -370,6 +377,7 @@ def sync_database(paths: dict[str, Path]) -> None:
             RegionSubtag(
                 code=code,
                 name=region_names.get(code) or registry_value(record, 'Description'),
+                descriptions=record.get('Description', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
                 country=countries.get(code) or numeric_countries.get(code),
@@ -378,6 +386,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         ],
         'code',
         'name',
+        'descriptions',
         'added_on',
         'deprecated_on',
         'country',
@@ -389,6 +398,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 code=code,
                 name=registry_value(record, 'Description'),
                 prefixes=record.get('Prefix', []),
+                descriptions=record.get('Description', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -397,6 +407,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         'code',
         'name',
         'prefixes',
+        'descriptions',
         'added_on',
         'deprecated_on',
     )
@@ -409,6 +420,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 suppress_script=scripts.get(registry_value(record, 'Suppress-Script')),
                 macrolanguage=primary.get(registry_value(record, 'Macrolanguage')),
                 scope=language_scope(record),
+                descriptions=record.get('Description', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -420,6 +432,7 @@ def sync_database(paths: dict[str, Path]) -> None:
             'suppress_script',
             'macrolanguage',
             'scope',
+            'descriptions',
             'added_on',
             'deprecated_on',
         ],
