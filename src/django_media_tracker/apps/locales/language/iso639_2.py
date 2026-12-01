@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.language import LanguageCollection
-from django_media_tracker.apps.locales.language import index_language_records
 from django_media_tracker.apps.locales.language import iso639_5
+from django_media_tracker.apps.locales.language.common import LanguageCollection
+from django_media_tracker.apps.locales.language.common import index_language_records
 
 SNAPSHOT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-2.txt'
 DEFAULT_PATH = SNAPSHOT_PATH

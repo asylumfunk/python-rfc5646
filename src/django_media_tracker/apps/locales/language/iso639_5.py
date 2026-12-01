@@ -8,8 +8,8 @@ from enum import StrEnum
 from pathlib import Path
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.language import LanguageCollection
-from django_media_tracker.apps.locales.language import index_language_records
+from django_media_tracker.apps.locales.language.common import LanguageCollection
+from django_media_tracker.apps.locales.language.common import index_language_records
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-5.json'
 

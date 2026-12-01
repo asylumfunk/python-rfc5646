@@ -9,11 +9,11 @@ from unittest import TestCase
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from django_media_tracker.apps.locales.language import LanguageCollection
 from django_media_tracker.apps.locales.language import iso639_1
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.language import iso639_5
+from django_media_tracker.apps.locales.language.common import LanguageCollection
 
 
 class LanguageDataTests(TestCase):

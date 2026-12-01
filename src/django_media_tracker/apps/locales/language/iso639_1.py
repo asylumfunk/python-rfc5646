@@ -5,8 +5,8 @@ Represent ISO 639-1 languages derived from the ISO 639-2 collection.
 from dataclasses import dataclass
 from pathlib import Path
 
-from django_media_tracker.apps.locales.language import LanguageCollection
 from django_media_tracker.apps.locales.language import iso639_2
+from django_media_tracker.apps.locales.language.common import LanguageCollection
 
 DEFAULT_PATH = iso639_2.DEFAULT_PATH
 
