@@ -326,14 +326,16 @@ class LocaleSyncDatabaseTests(TestCase):
 
         self.assertEqual(extlang.scope, LanguageScope.INDIVIDUAL)
 
-    def test_descriptions_are_preserved_and_refreshed(self) -> None:
+    def test_descriptions_and_comments_are_preserved_and_refreshed(self) -> None:
         """
-        Keep ordered registry descriptions for all record types alongside names.
+        Keep ordered registry descriptions and comments for all record types.
         """
         registry = self.iana.read_text(encoding='utf-8')
         self.iana.write_text(
             registry.replace(
-                'Description: ', 'Description: Test description\nDescription: '
+                'Description: ',
+                'Comments: First comment\nComments: Second comment\n'
+                'Description: Test description\nDescription: ',
             ),
             encoding='utf-8',
         )
@@ -351,6 +353,13 @@ class LocaleSyncDatabaseTests(TestCase):
         for entry, original in records:
             with self.subTest(model=type(entry).__name__, description=original):
                 self.assertEqual(
+                    entry.comments,
+                    [
+                        'First comment',
+                        'Second comment',
+                    ],
+                )
+                self.assertEqual(
                     entry.descriptions,
                     [
                         'Test description',
@@ -364,6 +373,7 @@ class LocaleSyncDatabaseTests(TestCase):
         for entry, original in records:
             entry.refresh_from_db()
             self.assertEqual(entry.descriptions, [original])
+            self.assertEqual(entry.comments, [])
 
     def test_variant_prefixes_are_imported_in_order_and_refreshed(self) -> None:
         """

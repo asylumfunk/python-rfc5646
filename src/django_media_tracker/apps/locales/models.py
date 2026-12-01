@@ -122,6 +122,11 @@ class RegisteredSubtag(models.Model):
         blank=True,
         help_text='IANA descriptions in registry order.',
     )
+    comments = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='IANA comments in registry order.',
+    )
     added_on = models.DateField(blank=True, null=True)
     deprecated_on = models.DateField(blank=True, null=True)
     preferred_value = models.ForeignKey(
@@ -247,6 +252,11 @@ class ExtendedLanguageSubtag(models.Model):
         default=list,
         blank=True,
         help_text='IANA descriptions in registry order.',
+    )
+    comments = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='IANA comments in registry order.',
     )
     added_on = models.DateField(blank=True, null=True)
     deprecated_on = models.DateField(blank=True, null=True)
@@ -397,6 +407,11 @@ class Language(models.Model):
         blank=True,
         help_text='IANA descriptions in registry order.',
     )
+    comments = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='IANA comments in registry order.',
+    )
     added_on = models.DateField(
         blank=True,
         null=True,
@@ -475,6 +490,7 @@ class Language(models.Model):
                 return cls(
                     grandfathered_tag=grandfathered.tag,
                     descriptions=list(grandfathered.descriptions),
+                    comments=list(grandfathered.comments),
                     added_on=grandfathered.added,
                     deprecated_on=grandfathered.deprecated,
                 )
@@ -529,6 +545,7 @@ class Language(models.Model):
         )
         if '-' in tag and (registered := iana.REDUNDANT.get(tag)) is not None:
             language.descriptions = list(registered.descriptions)
+            language.comments = list(registered.comments)
             language.added_on = registered.added
             language.deprecated_on = registered.deprecated
         language.private_use = cls._meta.get_field('private_use').clean(

@@ -126,6 +126,7 @@ def sync_primary_languages(
                 language_type=language_types.get(code, ''),
                 scope=language_scope(record),
                 descriptions=record.get('Description', []),
+                comments=record.get('Comments', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
                 suppress_script=scripts.get(registry_value(record, 'Suppress-Script')),
@@ -137,6 +138,7 @@ def sync_primary_languages(
         'language_type',
         'scope',
         'descriptions',
+        'comments',
         'added_on',
         'deprecated_on',
         'suppress_script',
@@ -190,6 +192,7 @@ def sync_language_tags(
             Language(
                 grandfathered_tag=tag,
                 descriptions=record.get('Description', []),
+                comments=record.get('Comments', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -198,6 +201,7 @@ def sync_language_tags(
         update_conflicts=True,
         update_fields=[
             'descriptions',
+            'comments',
             'added_on',
             'deprecated_on',
         ],
@@ -219,6 +223,7 @@ def sync_language_tags(
         registered_tags[tag] = ids
         Language.objects.filter(pk__in=ids).update(
             descriptions=record.get('Description', []),
+            comments=record.get('Comments', []),
             added_on=registry_date(record, 'Added'),
             deprecated_on=registry_date(record, 'Deprecated'),
         )
@@ -356,6 +361,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 code=code,
                 name=script_names.get(code) or registry_value(record, 'Description'),
                 descriptions=record.get('Description', []),
+                comments=record.get('Comments', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -364,6 +370,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         'code',
         'name',
         'descriptions',
+        'comments',
         'added_on',
         'deprecated_on',
     )
@@ -378,6 +385,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 code=code,
                 name=region_names.get(code) or registry_value(record, 'Description'),
                 descriptions=record.get('Description', []),
+                comments=record.get('Comments', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
                 country=countries.get(code) or numeric_countries.get(code),
@@ -387,6 +395,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         'code',
         'name',
         'descriptions',
+        'comments',
         'added_on',
         'deprecated_on',
         'country',
@@ -399,6 +408,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 name=registry_value(record, 'Description'),
                 prefixes=record.get('Prefix', []),
                 descriptions=record.get('Description', []),
+                comments=record.get('Comments', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -408,6 +418,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name',
         'prefixes',
         'descriptions',
+        'comments',
         'added_on',
         'deprecated_on',
     )
@@ -421,6 +432,7 @@ def sync_database(paths: dict[str, Path]) -> None:
                 macrolanguage=primary.get(registry_value(record, 'Macrolanguage')),
                 scope=language_scope(record),
                 descriptions=record.get('Description', []),
+                comments=record.get('Comments', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -433,6 +445,7 @@ def sync_database(paths: dict[str, Path]) -> None:
             'macrolanguage',
             'scope',
             'descriptions',
+            'comments',
             'added_on',
             'deprecated_on',
         ],
