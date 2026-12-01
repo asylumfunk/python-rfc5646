@@ -25,22 +25,24 @@ class ISO3166Country:
     Store an ISO assignment and the accompanying details from the snapshot.
     """
 
-    alpha2_code: str
-    alpha3_code: str
-    numeric_code: str
-    short_name: str
-    short_name_lower_case: str
-    full_name: str | None = None
-    remarks: str | None = None
-    independent: str | None = None
-    territory_name: str | None = None
-    status: str | None = None
-    subdivision_categories: list[dict[str, object]] | None = None
-    subdivisions: list[dict[str, object]] | None = None
-    additional_information: list[dict[str, object]] | None = None
-    change_history: list[dict[str, object]] | None = None
-    short_name_fr: str | None = None
-    short_name_lower_case_fr: str | None = None
+    _alpha2_code: str
+    _alpha3_code: str
+    _numeric_code: str
+    _short_name: str
+    _short_name_lower_case: str
+    _full_name: str | None = None
+    _remarks: str | None = None
+    _independent: str | None = None
+    _territory_name: str | None = None
+    _status: str | None = None
+    _subdivision_categories: list[dict[str, object]] | None = None
+    _subdivisions: list[dict[str, object]] | None = None
+    _additional_information: list[dict[str, object]] | None = None
+    _change_history: list[dict[str, object]] | None = None
+    _short_name_fr: str | None = None
+    _short_name_lower_case_fr: str | None = None
+    _full_name_fr: str | None = None
+    _remarks_fr: str | None = None
 
     @property
     def iana_region(self) -> 'RegionSubtag | None':
@@ -49,10 +51,21 @@ class ISO3166Country:
         """
         from django_media_tracker.apps.locales.subtag import iana
 
-        return iana.REGIONS.get(self.alpha2_code)
+        return iana.REGIONS.get(self.code)
 
-    full_name_fr: str | None = None
-    remarks_fr: str | None = None
+    @property
+    def code(self) -> str:
+        """
+        Return the ISO 3166-1 alpha-2 code.
+        """
+        return self._alpha2_code
+
+    @property
+    def name(self) -> str:
+        """
+        Return the record's display name.
+        """
+        return self._short_name_lower_case
 
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
@@ -65,8 +78,8 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
         for entry in record.get('change_history') or []:
             if date_text := entry.get('date'):
                 entry['date'] = date.fromisoformat(date_text)
-        country = ISO3166Country(**record)
-        code = country.alpha2_code
+        country = ISO3166Country(**{f'_{key}': value for key, value in record.items()})
+        code = country.code
         if not code or code in countries:
             raise ValueError(f'Missing or duplicate ISO 3166-1 alpha-2 code: {code!r}')
         countries[code] = country
@@ -80,7 +93,7 @@ class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
 
     @cached_property
     def _countries_by_numeric_code(self) -> dict[str, ISO3166Country]:
-        return {country.numeric_code: country for country in self._countries.values()}
+        return {country._numeric_code: country for country in self._countries.values()}
 
     def __getitem__(self, code: str) -> ISO3166Country:
         """
@@ -96,5 +109,5 @@ class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
 
 
 COUNTRIES = ISO3166CountryCollection(
-    load_countries, alpha3_code=lambda country: country.alpha3_code
+    load_countries, alpha3_code=lambda country: country._alpha3_code
 )

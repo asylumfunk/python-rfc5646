@@ -19,17 +19,17 @@ class ISO3166Subdivision:
     Store a subdivision with its explicit or inferred parent code.
     """
 
-    code: str
-    name: str
-    type: str
-    parent_code: str | None = None
+    _code: str
+    _name: str
+    _type: str
+    _parent_code: str | None = None
 
     def __post_init__(self) -> None:
         """
         Use the alpha-2 prefix when no parent code was supplied.
         """
-        if self.parent_code is None:
-            object.__setattr__(self, 'parent_code', self.code.partition('-')[0])
+        if self._parent_code is None:
+            object.__setattr__(self, '_parent_code', self.code.partition('-')[0])
 
     @property
     def parent(self) -> meta.Country | None:
@@ -37,6 +37,20 @@ class ISO3166Subdivision:
         Resolve the combined country record using the subdivision code's alpha-2 prefix.
         """
         return meta.COUNTRIES.get(self.code.partition('-')[0])
+
+    @property
+    def code(self) -> str:
+        """
+        Return the full ISO 3166-2 subdivision code.
+        """
+        return self._code
+
+    @property
+    def name(self) -> str:
+        """
+        Return the record's display name.
+        """
+        return self._name
 
 
 def load_subdivisions(
@@ -48,8 +62,12 @@ def load_subdivisions(
     records = json.loads(path.read_text(encoding='utf-8'))['3166-2']
     subdivisions: dict[str, ISO3166Subdivision] = {}
     for record in records:
-        parent_code = record.pop('parent', None)
-        subdivision = ISO3166Subdivision(**record, parent_code=parent_code)
+        subdivision = ISO3166Subdivision(
+            _code=record['code'],
+            _name=record['name'],
+            _type=record['type'],
+            _parent_code=record.get('parent'),
+        )
         code = subdivision.code
         if not code or code in subdivisions:
             raise ValueError(f'Missing or duplicate ISO 3166-2 code: {code!r}')

@@ -95,8 +95,8 @@ class CountryDataTests(TestCase):
         countries = CountryCollection(load)
         load.assert_not_called()
 
-        self.assertEqual(countries['ad'].numeric_code, '020')
-        self.assertEqual(countries['AD'].short_name_fr, 'ANDORRE')
+        self.assertEqual(countries['ad']._numeric_code, '020')
+        self.assertEqual(countries['AD']._short_name_fr, 'ANDORRE')
         self.assertEqual(list(countries), ['AD', 'TW'])
         self.assertEqual(len(countries.values()), 2)
         self.assertIsNone(countries.get('XX'))
@@ -179,7 +179,7 @@ class CountryDataTests(TestCase):
         countries = meta.combine_countries(iso_countries, {})
 
         self.assertEqual(
-            iso_countries['AD'].change_history,
+            iso_countries['AD']._change_history,
             [
                 {
                     'date': date(2015, 11, 27),
@@ -187,9 +187,9 @@ class CountryDataTests(TestCase):
                 },
             ],
         )
-        self.assertIsNone(iso_countries['TW'].change_history)
+        self.assertIsNone(iso_countries['TW']._change_history)
         self.assertIs(
-            countries['AD'].change_history, iso_countries['AD'].change_history
+            countries['AD']._change_history, iso_countries['AD']._change_history
         )
 
     def test_composite_proxies_both_sources_and_retains_unmatched_entries(self) -> None:
@@ -203,13 +203,18 @@ class CountryDataTests(TestCase):
 
         self.assertEqual(set(countries), {'999', 'AD', 'TW'})
         self.assertEqual(andorra.name, 'Andorra')
-        self.assertIs(andorra.iso3166_1, iso_countries['AD'])
-        self.assertIs(andorra.unm49, un_countries['AD'])
-        self.assertEqual(andorra.alpha3_code, 'AND')
-        self.assertEqual(andorra.region_name, 'Europe')
-        self.assertEqual(andorra.m49_code, '020')
-        self.assertIsNone(countries['TW'].region_name)
-        self.assertIsNone(countries['999'].short_name)
+        self.assertEqual(andorra.code, 'AD')
+        self.assertEqual(iso_countries['AD'].name, 'Andorra')
+        self.assertEqual(iso_countries['AD'].code, 'AD')
+        self.assertEqual(un_countries['AD'].name, 'Andorra (UN)')
+        self.assertEqual(un_countries['AD'].code, '020')
+        self.assertIs(andorra._iso3166_1, iso_countries['AD'])
+        self.assertIs(andorra._unm49, un_countries['AD'])
+        self.assertEqual(andorra._alpha3_code, 'AND')
+        self.assertEqual(andorra._region_name, 'Europe')
+        self.assertEqual(andorra._m49_code, '020')
+        self.assertIsNone(countries['TW']._region_name)
+        self.assertIsNone(countries['999']._short_name)
         self.assertEqual(countries['999'].name, 'Example area')
         with self.assertRaises(AttributeError):
             getattr(andorra, 'unrecognized_field')
@@ -225,14 +230,14 @@ class CountryDataTests(TestCase):
         ):
             with self.subTest(flag=flag):
                 countries = unm49.load_countries(self.un_path)
-                self.assertIs(getattr(countries['AD'], flag), False)
+                self.assertIs(getattr(countries['AD'], f'_{flag}'), False)
 
                 self.un_records[0][flag] = 'x'
                 self.un_records[1][flag] = ''
                 self.write_snapshot(self.un_path, self.un_records)
                 countries = unm49.load_countries(self.un_path)
-                self.assertIs(getattr(countries['AD'], flag), True)
-                self.assertIs(getattr(countries['999'], flag), False)
+                self.assertIs(getattr(countries['AD'], f'_{flag}'), True)
+                self.assertIs(getattr(countries['999'], f'_{flag}'), False)
 
     def test_un_geography_links_regions_and_combined_countries(self) -> None:
         """

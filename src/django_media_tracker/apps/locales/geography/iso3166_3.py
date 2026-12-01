@@ -21,13 +21,27 @@ class ISO3166FormerCountry:
     Store a former country's codes, name, and published withdrawal date.
     """
 
-    alpha_2: str
-    alpha_3: str
-    alpha_4: str
-    name: str
-    withdrawal_date: str
-    numeric: str | None = None
-    comment: str | None = None
+    _alpha_2: str
+    _alpha_3: str
+    _alpha4: str
+    _name: str
+    _withdrawal_date: str
+    _numeric: str | None = None
+    _comment: str | None = None
+
+    @property
+    def code(self) -> str:
+        """
+        Return the ISO 3166-3 alpha-4 code.
+        """
+        return self._alpha4
+
+    @property
+    def name(self) -> str:
+        """
+        Return the record's display name.
+        """
+        return self._name
 
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166FormerCountry]:
@@ -37,8 +51,11 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166FormerCountry]
     records = json.loads(path.read_text(encoding='utf-8'))['3166-3']
     countries: dict[str, ISO3166FormerCountry] = {}
     for record in records:
-        country = ISO3166FormerCountry(**record)
-        code = country.alpha_4
+        country = ISO3166FormerCountry(
+            _alpha4=record['alpha_4'],
+            **{f'_{key}': value for key, value in record.items() if key != 'alpha_4'},
+        )
+        code = country.code
         if not code or code in countries:
             raise ValueError(f'Missing or duplicate ISO 3166-3 alpha-4 code: {code!r}')
         countries[code] = country
@@ -49,11 +66,11 @@ COUNTRIES = CountryCollection(load_countries)
 
 
 def _successor_code(former: ISO3166FormerCountry) -> str | None:
-    suffix = former.alpha_4[2:]
+    suffix = former.code[2:]
     # ISO 3166-3 uses AA when the alpha-2 code remained the same and
     # HH or XX when a single successor cannot be identified.
     if suffix == 'AA':
-        return former.alpha_2
+        return former._alpha_2
     if suffix in ('HH', 'XX', 'OO'):
         return None
     return suffix
@@ -80,7 +97,7 @@ def _replacement_code(code: str) -> str | None:
     successors = {
         _successor_code(former)
         for former in former_countries
-        if code in (former.alpha_2, former.alpha_3, former.alpha_4, former.numeric)
+        if code in (former._alpha_2, former._alpha_3, former.code, former._numeric)
     }
     return successors.pop() if len(successors) == 1 else None
 

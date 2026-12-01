@@ -202,7 +202,7 @@ class RegionSubtag(_Subtag):
                 (
                     country
                     for country in unm49.COUNTRIES.values()
-                    if country.m49_code == self.subtag
+                    if country.code == self.subtag
                 ),
                 None,
             )

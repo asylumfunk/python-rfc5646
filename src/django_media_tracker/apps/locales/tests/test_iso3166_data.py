@@ -41,9 +41,9 @@ class ISO3166DataTests(TestCase):
 
         self.assertEqual(len(subdivisions), 2)
         self.assertEqual(subdivisions['az-bab'].name, 'Babək')
-        self.assertEqual(subdivisions['az-bab'].type, 'Rayon')
-        self.assertEqual(subdivisions['az-bab'].parent_code, 'AZ-NX')
-        self.assertEqual(subdivisions['az-nx'].parent_code, 'AZ')
+        self.assertEqual(subdivisions['az-bab']._type, 'Rayon')
+        self.assertEqual(subdivisions['az-bab']._parent_code, 'AZ-NX')
+        self.assertEqual(subdivisions['az-nx']._parent_code, 'AZ')
 
     def test_country_and_subdivision_relationships(self) -> None:
         """
@@ -85,7 +85,7 @@ class ISO3166DataTests(TestCase):
             self.assertIs(children['az-nx'], subdivisions['AZ-NX'])
             self.assertIs(children.get('AZ-BAB'), subdivisions['AZ-BAB'])
             self.assertIsNone(children.get('AD-02'))
-            self.assertEqual(children['NX'].parent_code, 'AZ')
+            self.assertEqual(children['NX']._parent_code, 'AZ')
             self.assertIs(azerbaijan['nx'], subdivisions['AZ-NX'])
             self.assertIs(azerbaijan['az-bab'], subdivisions['AZ-BAB'])
             with self.assertRaises(KeyError):
@@ -108,11 +108,13 @@ class ISO3166DataTests(TestCase):
         countries = CountryCollection(lambda: iso3166_3.load_countries(self.path))
 
         self.assertEqual(set(countries), {'CSHH', 'CSXX'})
-        self.assertEqual(countries['cshh'].numeric, '200')
-        self.assertEqual(countries['cshh'].withdrawal_date, '1993')
-        self.assertIsNone(countries['cshh'].comment)
-        self.assertIsNone(countries['csxx'].numeric)
-        self.assertEqual(countries['csxx'].comment, 'Former state union')
+        self.assertEqual(countries['cshh'].code, 'CSHH')
+        self.assertEqual(countries['csxx'].name, 'Serbia and Montenegro')
+        self.assertEqual(countries['cshh']._numeric, '200')
+        self.assertEqual(countries['cshh']._withdrawal_date, '1993')
+        self.assertIsNone(countries['cshh']._comment)
+        self.assertIsNone(countries['csxx']._numeric)
+        self.assertEqual(countries['csxx']._comment, 'Former state union')
 
     def test_current_country_lookup_resolves_unambiguous_historical_codes(self) -> None:
         """
@@ -141,7 +143,7 @@ class ISO3166DataTests(TestCase):
             ),
         }
         countries = iso3166_1.ISO3166CountryCollection(
-            lambda: current, alpha3_code=lambda country: country.alpha3_code
+            lambda: current, alpha3_code=lambda country: country._alpha3_code
         )
         historic_region = iana.RegionSubtag(
             code='BU', descriptions=('Burma',), added=None, preferred_value='MM'

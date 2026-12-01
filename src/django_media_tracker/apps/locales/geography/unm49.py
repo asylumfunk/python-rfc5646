@@ -26,21 +26,21 @@ class UNM49Country:
     Store a UN M49 country or area and its geographic classifications.
     """
 
-    country_or_area: str
-    m49_code: str
-    global_code: str
-    global_name: str
-    region_code: str
-    region_name: str
-    subregion_code: str
-    subregion_name: str
-    intermediate_region_code: str
-    intermediate_region_name: str
-    iso_alpha2_code: str = ''
-    iso_alpha3_code: str = ''
-    least_developed_countries: bool = False
-    landlocked_developing_countries: bool = False
-    small_island_developing_states: bool = False
+    _country_or_area: str
+    _m49_code: str
+    _global_code: str
+    _global_name: str
+    _region_code: str
+    _region_name: str
+    _subregion_code: str
+    _subregion_name: str
+    _intermediate_region_code: str
+    _intermediate_region_name: str
+    _iso_alpha2_code: str = ''
+    _iso_alpha3_code: str = ''
+    _least_developed_countries: bool = False
+    _landlocked_developing_countries: bool = False
+    _small_island_developing_states: bool = False
 
     @property
     def iana_region(self) -> 'RegionSubtag | None':
@@ -49,36 +49,36 @@ class UNM49Country:
         """
         from django_media_tracker.apps.locales.subtag import iana
 
-        return iana.REGIONS.get(self.m49_code)
+        return iana.REGIONS.get(self.code)
 
     @property
     def planet(self) -> 'Planet':
         """
         Resolve the planet identified by the global code.
         """
-        return PLANETS[self.global_code]
+        return PLANETS[self._global_code]
 
     @property
     def region(self) -> 'Region | None':
         """
         Resolve the region when the country has a region code.
         """
-        return REGIONS[self.region_code] if self.region_code else None
+        return REGIONS[self._region_code] if self._region_code else None
 
     @property
     def subregion(self) -> 'SubRegion | None':
         """
         Resolve the subregion when the country has a subregion code.
         """
-        return SUBREGIONS[self.subregion_code] if self.subregion_code else None
+        return SUBREGIONS[self._subregion_code] if self._subregion_code else None
 
     @property
     def intermediate_region(self) -> 'IntermediateRegion | None':
         """
         Resolve the intermediate region when the country has its code.
         """
-        if self.intermediate_region_code:
-            return INTERMEDIATE_REGIONS[self.intermediate_region_code]
+        if self._intermediate_region_code:
+            return INTERMEDIATE_REGIONS[self._intermediate_region_code]
         return None
 
     @property
@@ -87,6 +87,20 @@ class UNM49Country:
         Resolve the deepest geographic classification for this country or area.
         """
         return self.intermediate_region or self.subregion or self.region or self.planet
+
+    @property
+    def code(self) -> str:
+        """
+        Return the three-digit UN M49 code.
+        """
+        return self._m49_code
+
+    @property
+    def name(self) -> str:
+        """
+        Return the record's display name.
+        """
+        return self._country_or_area
 
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
@@ -102,8 +116,8 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
             'small_island_developing_states',
         ):
             record[flag] = bool(record.get(flag))
-        country = UNM49Country(**record)
-        code = country.iso_alpha2_code or country.m49_code
+        country = UNM49Country(**{f'_{key}': value for key, value in record.items()})
+        code = country._iso_alpha2_code or country.code
         if not code or code in countries:
             raise ValueError(f'Missing or duplicate UN M49 country key: {code!r}')
         countries[code] = country
@@ -111,7 +125,7 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
 
 
 COUNTRIES = CountryCollection(
-    load_countries, alpha3_code=lambda country: country.iso_alpha3_code
+    load_countries, alpha3_code=lambda country: country._iso_alpha3_code
 )
 
 
@@ -277,7 +291,7 @@ def _geography() -> _Geography:
         countries=defaultdict(dict),
     )
     for country in meta.COUNTRIES.values():
-        record = country.unm49
+        record = country._unm49
         node: _GeographicNode
         if record is None:
             node = geography.planets.setdefault('', Planet('', ''))
@@ -291,32 +305,34 @@ def _assign_geographic_nodes(
     geography: _Geography, record: UNM49Country
 ) -> _GeographicNode:
     planet = geography.planets.setdefault(
-        record.global_code, Planet(record.global_code, record.global_name)
+        record._global_code, Planet(record._global_code, record._global_name)
     )
     node: _GeographicNode = planet
-    if record.region_code:
+    if record._region_code:
         region = geography.regions.setdefault(
-            record.region_code,
-            Region(record.region_code, record.region_name, record.global_code),
+            record._region_code,
+            Region(record._region_code, record._region_name, record._global_code),
         )
         geography.parents[region] = node
         geography.children[node][region.code] = region
         node = region
-    if record.subregion_code:
+    if record._subregion_code:
         subregion = geography.subregions.setdefault(
-            record.subregion_code,
-            SubRegion(record.subregion_code, record.subregion_name, record.region_code),
+            record._subregion_code,
+            SubRegion(
+                record._subregion_code, record._subregion_name, record._region_code
+            ),
         )
         geography.parents[subregion] = node
         geography.children[node][subregion.code] = subregion
         node = subregion
-    if record.intermediate_region_code:
+    if record._intermediate_region_code:
         intermediate = geography.intermediate_regions.setdefault(
-            record.intermediate_region_code,
+            record._intermediate_region_code,
             IntermediateRegion(
-                record.intermediate_region_code,
-                record.intermediate_region_name,
-                record.subregion_code,
+                record._intermediate_region_code,
+                record._intermediate_region_name,
+                record._subregion_code,
             ),
         )
         geography.parents[intermediate] = node

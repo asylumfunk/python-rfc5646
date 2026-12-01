@@ -27,46 +27,46 @@ class Country:
     Proxy the fields of a country's ISO and UN records.
     """
 
-    code: str
-    iso3166_1: iso3166_1.ISO3166Country | None
-    unm49: unm49.UNM49Country | None
+    _code: str
+    _iso3166_1: iso3166_1.ISO3166Country | None
+    _unm49: unm49.UNM49Country | None
 
     @property
     def name(self) -> str | None:
         """
         Prefer the ISO short name and fall back to the UN country or area name.
         """
-        if self.iso3166_1 is not None:
-            return self.iso3166_1.short_name_lower_case
-        return self.unm49.country_or_area if self.unm49 is not None else None
+        if self._iso3166_1 is not None:
+            return self._iso3166_1.name
+        return self._unm49.name if self._unm49 is not None else None
 
     @property
     def planet(self) -> unm49.Planet | None:
         """
         Return the planet from the UN M49 record, if present.
         """
-        return self.unm49.planet if self.unm49 is not None else None
+        return self._unm49.planet if self._unm49 is not None else None
 
     @property
     def region(self) -> unm49.Region | None:
         """
         Return the region from the UN M49 record, if present.
         """
-        return self.unm49.region if self.unm49 is not None else None
+        return self._unm49.region if self._unm49 is not None else None
 
     @property
     def subregion(self) -> unm49.SubRegion | None:
         """
         Return the subregion from the UN M49 record, if present.
         """
-        return self.unm49.subregion if self.unm49 is not None else None
+        return self._unm49.subregion if self._unm49 is not None else None
 
     @property
     def intermediate_region(self) -> unm49.IntermediateRegion | None:
         """
         Return the intermediate region from the UN M49 record, if present.
         """
-        return self.unm49.intermediate_region if self.unm49 is not None else None
+        return self._unm49.intermediate_region if self._unm49 is not None else None
 
     @property
     def parent(
@@ -75,8 +75,8 @@ class Country:
         """
         Resolve the UN M49 geographic parent or the unclassified root.
         """
-        if self.unm49 is not None:
-            return self.unm49.parent
+        if self._unm49 is not None:
+            return self._unm49.parent
         return unm49.PLANETS['']
 
     def __getitem__(self, code: str) -> 'ISO3166Subdivision':
@@ -110,10 +110,17 @@ class Country:
         Delegate known fields and return None when their source has no record.
         """
         if name in ISO_FIELDS:
-            return getattr(self.iso3166_1, name, None)
+            return getattr(self._iso3166_1, name, None)
         if name in UN_FIELDS:
-            return getattr(self.unm49, name, None)
+            return getattr(self._unm49, name, None)
         raise AttributeError(name)
+
+    @property
+    def code(self) -> str:
+        """
+        Return the combined collection key.
+        """
+        return self._code
 
 
 def combine_countries(
@@ -131,9 +138,9 @@ def combine_countries(
 
 
 def _alpha3_code(country: Country) -> str | None:
-    if country.iso3166_1 is not None and country.iso3166_1.alpha3_code:
-        return country.iso3166_1.alpha3_code
-    return country.unm49.iso_alpha3_code if country.unm49 is not None else None
+    if country._iso3166_1 is not None and country._iso3166_1._alpha3_code:
+        return country._iso3166_1._alpha3_code
+    return country._unm49._iso_alpha3_code if country._unm49 is not None else None
 
 
 class MetaCountryCollection(CountryCollection[Country]):
@@ -157,9 +164,9 @@ class MetaCountryCollection(CountryCollection[Country]):
     @cached_property
     def _countries_by_numeric_code(self) -> dict[str, Country]:
         return {
-            country.iso3166_1.numeric_code: country
+            country._iso3166_1._numeric_code: country
             for country in self._countries.values()
-            if country.iso3166_1 is not None
+            if country._iso3166_1 is not None
         }
 
     def __getitem__(self, code: str) -> Country:

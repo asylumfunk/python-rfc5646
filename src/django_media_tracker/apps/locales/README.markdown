@@ -119,9 +119,12 @@ and geographic `countries` mappings also accept three-digit
 ISO numeric codes, such as `meta.COUNTRIES['020']` for Andorra.
 A UN area without an alpha-2 code uses its
 three-digit M49 code as its key. The combined mapping retains entries
-from either source, exposes both records' fields, and prefers the ISO
-short name for its `name` attribute.
-Dates in ISO 3166-1 `change_history` entries are exposed as Python
+from either source and prefers the ISO short name for its `name` property.
+Geography records expose read-only `name` and `code` properties. The ISO
+3166-1 code is alpha-2, the ISO 3166-2 code is the full subdivision code,
+the ISO 3166-3 code is alpha-4, and the UN M49 code is numeric. A combined
+record's `code` is its collection key.
+Dates in ISO 3166-1 `_change_history` entries are exposed as Python
 `datetime.date` objects.
 
 The UN M49 flags for least developed countries, landlocked developing
@@ -165,7 +168,7 @@ provides a case-insensitive mapping of all its ISO 3166-2 subdivisions by code
 suffix, such as `country.children['02']` for `AD-02`. Lookups also accept
 the full code, as in `country.children['AD-02']`. You can also index the country
 directly with either form, such as `country['02']` or `country['AD-02']`.
-`subdivision.parent_code` uses the hierarchy code from the JSON when
+`subdivision._parent_code` uses the hierarchy code from the JSON when
 available and otherwise uses the alpha-2 prefix of the subdivision code.
 
 The ISO 3166-1 and combined country collections accept historical codes
