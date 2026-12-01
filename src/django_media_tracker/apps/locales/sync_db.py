@@ -12,6 +12,7 @@ from django.db import transaction
 from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
+from django_media_tracker.apps.locales.models import IANARegistryImport
 from django_media_tracker.apps.locales.models import Language
 from django_media_tracker.apps.locales.models import LanguageScope
 from django_media_tracker.apps.locales.models import LanguageVariant
@@ -22,7 +23,7 @@ from django_media_tracker.apps.locales.models import VariantSubtag
 from django_media_tracker.apps.locales.script import iso15924
 from django_media_tracker.apps.locales.subtag.iana import Registry
 from django_media_tracker.apps.locales.subtag.iana import RegistryRecord
-from django_media_tracker.apps.locales.subtag.iana import read_registry
+from django_media_tracker.apps.locales.subtag.iana import read_registry_snapshot
 from django_media_tracker.apps.locales.subtag.iana import registry_date
 from django_media_tracker.apps.locales.subtag.iana import registry_value
 
@@ -331,7 +332,7 @@ def sync_database(paths: dict[str, Path]) -> None:
     """
     Import the locale datasets as an atomic, repeatable update.
     """
-    registry = read_registry(paths['iana'])
+    file_date, registry = read_registry_snapshot(paths['iana'])
     countries = upsert(
         Country,
         [
@@ -464,3 +465,4 @@ def sync_database(paths: dict[str, Path]) -> None:
         registry.get('extlang', {}),
     )
     sync_language_tags(registry, primary, extlangs, scripts, regions, variants)
+    IANARegistryImport.objects.create(file_date=file_date)

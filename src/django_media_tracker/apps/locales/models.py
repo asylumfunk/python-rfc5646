@@ -111,6 +111,14 @@ class Country(models.Model):
         return self.name
 
 
+class IANARegistryImport(models.Model):
+    """
+    Record the file date of one successful IANA registry import.
+    """
+
+    file_date = models.DateField()
+
+
 class RegisteredSubtag(models.Model):
     """
     Share the display and registration metadata of IANA subtags.

@@ -33,12 +33,25 @@ def read_registry(path: Path, *, include_ranges: bool = False) -> Registry:
     """
     Read IANA records and expand private-use language and region ranges.
     """
+    return read_registry_snapshot(path, include_ranges=include_ranges)[1]
+
+
+def read_registry_snapshot(
+    path: Path, *, include_ranges: bool = False
+) -> tuple[date, Registry]:
+    """
+    Read the file date and records from the same registry snapshot.
+    """
     text = path.read_text(encoding='utf-8')
     header, separator, data = text.partition('\n%%\n')
     if not separator or not re.fullmatch(
         r'File-Date: [0-9]{4}-[0-9]{2}-[0-9]{2}', header
     ):
         raise ValueError(f'{path}: invalid IANA registry header.')
+    try:
+        file_date = date.fromisoformat(header.removeprefix('File-Date: '))
+    except ValueError as error:
+        raise ValueError(f'{path}: invalid IANA registry file date.') from error
 
     registry: Registry = {}
     for block in re.split(r'^%%$', data, flags=re.MULTILINE):
@@ -82,7 +95,7 @@ def read_registry(path: Path, *, include_ranges: bool = False) -> Registry:
                 entries[entry_code] = entry
     if not registry.get('language'):
         raise ValueError(f'{path}: no primary language records.')
-    return registry
+    return file_date, registry
 
 
 def registry_value(fields: RegistryRecord, field: str) -> str:

@@ -16,6 +16,7 @@ from django.test import TestCase
 from django_media_tracker.apps.locales import sync_files
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
+from django_media_tracker.apps.locales.models import IANARegistryImport
 from django_media_tracker.apps.locales.models import Language
 from django_media_tracker.apps.locales.models import LanguageScope
 from django_media_tracker.apps.locales.models import PrimaryLanguageSubtag
@@ -231,6 +232,51 @@ class LocaleSyncDatabaseTests(TestCase):
         redundant.refresh_from_db()
         self.assertIsNone(primary.preferred_value)
         self.assertEqual(redundant.preferred_value.tag, 'en')
+
+    def test_registry_file_date_logs_each_successful_import(self) -> None:
+        """
+        Append a row on success, including repeats, and skip failed imports.
+        """
+        self.assertFalse(IANARegistryImport.objects.exists())
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        self.assertEqual(IANARegistryImport.objects.get().file_date, date(2026, 11, 18))
+
+        registry = self.iana.read_text(encoding='utf-8')
+        newer_registry = registry.replace(
+            'File-Date: 2026-11-18', 'File-Date: 2026-11-19'
+        )
+        self.iana.write_text(
+            newer_registry.replace('Scope: collection', 'Scope: invalid'),
+            encoding='utf-8',
+        )
+        with self.assertRaises(CommandError):
+            call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        self.assertEqual(IANARegistryImport.objects.get().file_date, date(2026, 11, 18))
+
+        self.iana.write_text(
+            newer_registry.replace('File-Date: 2026-11-19', 'File-Date: 2026-11-31'),
+            encoding='utf-8',
+        )
+        with self.assertRaisesMessage(CommandError, 'invalid IANA registry file date'):
+            call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        self.assertEqual(IANARegistryImport.objects.get().file_date, date(2026, 11, 18))
+
+        self.iana.write_text(newer_registry, encoding='utf-8')
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        self.iana.write_text(registry, encoding='utf-8')
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        self.assertEqual(
+            list(
+                IANARegistryImport.objects.order_by('pk').values_list(
+                    'file_date', flat=True
+                )
+            ),
+            [
+                date(2026, 11, 18),
+                date(2026, 11, 19),
+                date(2026, 11, 18),
+            ],
+        )
 
     def test_invalid_input_rolls_back_changes(self) -> None:
         """
