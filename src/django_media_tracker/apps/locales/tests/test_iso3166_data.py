@@ -42,7 +42,9 @@ class ISO3166DataTests(TestCase):
         self.assertEqual(len(subdivisions), 2)
         self.assertEqual(subdivisions['az-bab'].name, 'Babək')
         self.assertEqual(subdivisions['az-bab']._type, 'Rayon')
-        self.assertEqual(subdivisions['az-bab']._parent_code, 'AZ-NX')
+        self.assertEqual(subdivisions['az-bab']._parent_code, 'AZ')
+        self.assertEqual(subdivisions['az-bab']._alpha2, 'BAB')
+        self.assertEqual(subdivisions['az-bab'].code, 'AZ-BAB')
         self.assertEqual(subdivisions['az-nx']._parent_code, 'AZ')
 
     def test_country_and_subdivision_relationships(self) -> None:
@@ -62,9 +64,9 @@ class ISO3166DataTests(TestCase):
         )
         azerbaijan = countries['az']
         subdivisions = {
-            'AZ-NX': iso3166_2.ISO3166Subdivision('AZ-NX', 'Naxçıvan', 'Region'),
-            'AZ-BAB': iso3166_2.ISO3166Subdivision('AZ-BAB', 'Babək', 'Rayon', 'AZ-NX'),
-            'AD-02': iso3166_2.ISO3166Subdivision('AD-02', 'Canillo', 'Parish'),
+            'AZ-NX': iso3166_2.ISO3166Subdivision('NX', 'Naxçıvan', 'Region', 'AZ'),
+            'AZ-BAB': iso3166_2.ISO3166Subdivision('BAB', 'Babək', 'Rayon', 'AZ'),
+            'AD-02': iso3166_2.ISO3166Subdivision('02', 'Canillo', 'Parish', 'AD'),
         }
         with (
             patch.object(meta, 'COUNTRIES', countries),

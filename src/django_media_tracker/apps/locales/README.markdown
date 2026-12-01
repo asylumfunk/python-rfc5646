@@ -168,8 +168,8 @@ provides a case-insensitive mapping of all its ISO 3166-2 subdivisions by code
 suffix, such as `country.children['02']` for `AD-02`. Lookups also accept
 the full code, as in `country.children['AD-02']`. You can also index the country
 directly with either form, such as `country['02']` or `country['AD-02']`.
-`subdivision._parent_code` uses the hierarchy code from the JSON when
-available and otherwise uses the alpha-2 prefix of the subdivision code.
+The loader splits the snapshot's full subdivision code into `_parent_code`
+and `_alpha2`. For `AD-02`, these are `AD` and `02`.
 
 The ISO 3166-1 and combined country collections accept historical codes
 with a single current replacement. For example, `BU`, `BUR`, and `BUMM`

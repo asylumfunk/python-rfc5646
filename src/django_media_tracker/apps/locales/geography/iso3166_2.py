@@ -16,34 +16,27 @@ DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-2.json'
 @dataclass(frozen=True, slots=True)
 class ISO3166Subdivision:
     """
-    Store a subdivision with its explicit or inferred parent code.
+    Store a subdivision's country prefix and local suffix.
     """
 
-    _code: str
+    _alpha2: str
     _name: str
     _type: str
-    _parent_code: str | None = None
-
-    def __post_init__(self) -> None:
-        """
-        Use the alpha-2 prefix when no parent code was supplied.
-        """
-        if self._parent_code is None:
-            object.__setattr__(self, '_parent_code', self.code.partition('-')[0])
+    _parent_code: str
 
     @property
     def parent(self) -> meta.Country | None:
         """
         Resolve the combined country record using the subdivision code's alpha-2 prefix.
         """
-        return meta.COUNTRIES.get(self.code.partition('-')[0])
+        return meta.COUNTRIES.get(self._parent_code)
 
     @property
     def code(self) -> str:
         """
         Return the full ISO 3166-2 subdivision code.
         """
-        return self._code
+        return f'{self._parent_code}-{self._alpha2}'
 
     @property
     def name(self) -> str:
@@ -62,15 +55,18 @@ def load_subdivisions(
     records = json.loads(path.read_text(encoding='utf-8'))['3166-2']
     subdivisions: dict[str, ISO3166Subdivision] = {}
     for record in records:
+        code = record['code']
+        parent_code, _, alpha2 = code.partition('-')
+        if not parent_code or not alpha2 or '-' in alpha2:
+            raise ValueError(f'Invalid ISO 3166-2 code: {code!r}')
+        if code in subdivisions:
+            raise ValueError(f'Missing or duplicate ISO 3166-2 code: {code!r}')
         subdivision = ISO3166Subdivision(
-            _code=record['code'],
+            _alpha2=alpha2,
             _name=record['name'],
             _type=record['type'],
-            _parent_code=record.get('parent'),
+            _parent_code=parent_code,
         )
-        code = subdivision.code
-        if not code or code in subdivisions:
-            raise ValueError(f'Missing or duplicate ISO 3166-2 code: {code!r}')
         subdivisions[code] = subdivision
     return subdivisions
 
