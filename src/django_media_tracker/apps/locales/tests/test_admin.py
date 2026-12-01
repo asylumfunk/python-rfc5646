@@ -2,6 +2,7 @@
 Verify Django Admin access to locale reference models.
 """
 
+from django.contrib.admin.widgets import AutocompleteSelect
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -74,6 +75,26 @@ class LocaleAdminTests(TestCase):
         self.assertContains(response, 'variant_links-0-position')
         self.assertContains(response, 'extensions-0-value')
         self.assertContains(response, 'ca-gregory')
+
+    def test_preferred_value_is_listed_and_editable_with_autocomplete(self) -> None:
+        """
+        Show a replacement column and an autocomplete field on registry pages.
+        """
+        self.client.force_login(self.administrator)
+        for name in (
+            'extendedlanguagesubtag',
+            'language',
+            'primarylanguagesubtag',
+            'regionsubtag',
+            'scriptsubtag',
+            'variantsubtag',
+        ):
+            with self.subTest(model=name):
+                index = self.client.get(reverse(f'admin:locales_{name}_changelist'))
+                self.assertIn('preferred_value', index.context['cl'].list_display)
+                form = self.client.get(reverse(f'admin:locales_{name}_add'))
+                field = form.context['adminform'].form.fields['preferred_value']
+                self.assertIsInstance(field.widget.widget, AutocompleteSelect)
 
     def test_admin_can_add_country(self) -> None:
         """

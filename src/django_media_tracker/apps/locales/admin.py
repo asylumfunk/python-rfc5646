@@ -48,7 +48,9 @@ class SubtagAdmin(admin.ModelAdmin):
         'name',
         'added_on',
         'deprecated_on',
+        'preferred_value',
     )
+    autocomplete_fields = ('preferred_value',)
     search_fields = (
         '^code',
         'name',
@@ -66,7 +68,7 @@ class PrimaryLanguageSubtagAdmin(SubtagAdmin):
         'language_type',
         'scope',
     )
-    autocomplete_fields = (
+    autocomplete_fields = SubtagAdmin.autocomplete_fields + (
         'macrolanguage',
         'suppress_script',
     )
@@ -78,7 +80,7 @@ class RegionSubtagAdmin(SubtagAdmin):
     Browse region subtags and their associated countries.
     """
 
-    autocomplete_fields = ('country',)
+    autocomplete_fields = SubtagAdmin.autocomplete_fields + ('country',)
 
 
 @admin.register(ExtendedLanguageSubtag)
@@ -93,14 +95,17 @@ class ExtendedLanguageSubtagAdmin(admin.ModelAdmin):
         'scope',
         'added_on',
         'deprecated_on',
+        'preferred_value',
     )
     list_select_related = (
         'language',
         'prefix',
+        'preferred_value__language',
     )
     autocomplete_fields = (
         'language',
         'prefix',
+        'preferred_value',
     )
     search_fields = (
         '^language__code',
@@ -144,12 +149,17 @@ class LanguageAdmin(admin.ModelAdmin):
         'private_use',
         'added_on',
         'deprecated_on',
+        'preferred_value',
     )
     list_select_related = (
         'primary_language',
         'extlang__language',
         'script',
         'region',
+        'preferred_value__primary_language',
+        'preferred_value__extlang__language',
+        'preferred_value__script',
+        'preferred_value__region',
     )
     search_fields = (
         '^grandfathered_tag',
@@ -165,6 +175,7 @@ class LanguageAdmin(admin.ModelAdmin):
         'extlang',
         'script',
         'region',
+        'preferred_value',
     )
     inlines = (
         LanguageVariantInline,
