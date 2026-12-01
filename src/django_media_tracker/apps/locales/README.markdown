@@ -12,7 +12,7 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes thirteen bundled snapshots in
+It refreshes fourteen bundled snapshots in
 `src/django_media_tracker/apps/locales/data/`. Wheels and source distributions
 include those snapshots. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.csv`. The command skips
@@ -56,6 +56,11 @@ The IANA registry is saved as published. The CLDR script metadata is saved as
 to override that destination.
 [Unicode CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv)
 
+The CLDR language containment snapshot is stored as
+`data/language_unicode-cldr-groups.xml`. Use
+`--unicode-cldr-language-groups-path` to override its destination.
+[CLDR language containment](https://unicode.org/reports/tr35/tr35-info.html#Supplemental_Language_Grouping) · [Unicode data license](data/unicode-license.txt)
+
 For IANA lookups without a database, `locales.subtag.iana`
 reads `data/language_iana-subtag-registry.txt` on first access. It exposes
 `LANGUAGES`, `EXTLANGS`, `SCRIPTS`, `REGIONS`, `VARIANTS`,
@@ -94,6 +99,18 @@ terminological alpha-3 code for ISO 639-2, and the alpha-3 identifier
 for ISO 639-3 and ISO 639-5. ISO 639-5 groups expose their immediate
 `parent` and a tuple of direct `children`. A top-level group has
 `parent=None`, and a group without children returns an empty tuple.
+`iso639_5.LANGUAGES['gem'].members` lists known individual ISO 639-3 languages
+in code order, including members of descendant groups. The lookup follows
+the ISO 639-5 hierarchy between groups and uses CLDR language containment
+for individual membership. It expands SIL macrolanguage members where
+applicable. CLDR omits `bih`, `crp`, and `hyx`. The Bihari and Armenian groups
+use supplemental membership from the Library of Congress and Glottolog,
+respectively. The Creoles and pidgins group uses its three published ISO
+subgroups. These sources give every group a membership lookup. Coverage
+depends on the source data and can be incomplete. ISO 639-2 remainder-group
+classifications remain available separately through `group_type`.
+[ISO 639-5 hierarchy](https://www.loc.gov/standards/iso639-5/hier.php) · [Library of Congress subject headings](https://www.loc.gov/aba/publications/Archived-LCSH39/B.pdf#page=202) · [Glottolog Armenic family](https://glottolog.org/resource/languoid/id/arme1241)
+
 The `_notes` field contains the first line of the matching published footnote when
 the group references a footnote.
 ISO 639-5 records classify shared ISO 639-2 group codes using the

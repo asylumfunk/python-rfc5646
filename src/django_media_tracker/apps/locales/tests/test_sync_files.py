@@ -135,6 +135,12 @@ class LocaleSyncFilesTests(SimpleTestCase):
                 b'\xef\xbb\xbf# header\r\nLatn;215;Latin;latin;Latin;1.1;2004-05-01\r\n'
             ),
             sync_files.CLDR_SCRIPT_METADATA_URL: self.script_metadata,
+            sync_files.CLDR_LANGUAGE_GROUPS_URL: (
+                b'<?xml version="1.0" encoding="UTF-8"?>\r\n'
+                b'<supplementalData><languageGroups>'
+                b'<languageGroup parent="gem">en de</languageGroup>'
+                b'</languageGroups></supplementalData>\r\n'
+            ),
             sync_files.IANA_URL: self.registry,
         }
 
@@ -234,6 +240,10 @@ class LocaleSyncFilesTests(SimpleTestCase):
         )
         self.assertFalse((self.output / 'scripts_iso-15924.json').exists())
         self.assertEqual(fetch.call_count, len(self.sources))
+        self.assertEqual(
+            (self.output / 'language_unicode-cldr-groups.xml').read_bytes(),
+            self.sources[sync_files.CLDR_LANGUAGE_GROUPS_URL],
+        )
 
     def test_refresh_only_replaces_changed_files(self) -> None:
         """

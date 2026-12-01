@@ -166,6 +166,67 @@ class LanguageDataTests(TestCase):
             self.assertEqual(languages['qaa'].name, 'Reserved for local use')
             load_set_three.assert_not_called()
 
+    def test_iso639_5_enumerates_individual_members_for_every_group(self) -> None:
+        """
+        Resolve and deduplicate individual entries for each bundled group.
+        """
+        for group in iso639_5.LANGUAGES.values():
+            with self.subTest(group=group.code):
+                members = group.members
+                codes = [language.code for language in members]
+                self.assertTrue(codes)
+                self.assertEqual(codes, sorted(set(codes)))
+                for language in members:
+                    self.assertIs(language._scope, iso639_3.LanguageScope.INDIVIDUAL)
+                    self.assertIs(language, iso639_3.LANGUAGES[language.code])
+
+        self.assertIn(iso639_3.LANGUAGES['eng'], iso639_5.LANGUAGES['gem'].members)
+        self.assertIn(iso639_3.LANGUAGES['eng'], iso639_5.LANGUAGES['ine'].members)
+        self.assertIn(iso639_3.LANGUAGES['yue'], iso639_5.LANGUAGES['zhx'].members)
+        self.assertIn(iso639_3.LANGUAGES['bho'], iso639_5.LANGUAGES['bih'].members)
+        self.assertIn(iso639_3.LANGUAGES['vjk'], iso639_5.LANGUAGES['bih'].members)
+        self.assertIn(iso639_3.LANGUAGES['xcl'], iso639_5.LANGUAGES['hyx'].members)
+        self.assertEqual(
+            set(iso639_5.LANGUAGES['crp'].members),
+            {
+                member
+                for group in iso639_5.LANGUAGES['crp'].children
+                for member in group.members
+            },
+        )
+
+    def test_iso639_5_members_use_the_iso_hierarchy_for_group_links(self) -> None:
+        """
+        Follow published ISO group ancestry when CLDR supplies a different edge.
+        """
+        groups = {
+            'roa': (
+                'fr',
+                'cpf',
+            ),
+            'cpf': ('ht',),
+        }
+        with patch.object(iso639_5, 'CLDR_LANGUAGE_GROUPS', groups):
+            self.assertIn(iso639_3.LANGUAGES['fra'], iso639_5.LANGUAGES['roa'].members)
+            self.assertNotIn(
+                iso639_3.LANGUAGES['hat'], iso639_5.LANGUAGES['roa'].members
+            )
+            self.assertIn(iso639_3.LANGUAGES['hat'], iso639_5.LANGUAGES['crp'].members)
+
+    def test_iso639_5_rejects_invalid_cldr_group_xml(self) -> None:
+        """
+        Reject a truncated CLDR snapshot or a duplicate group.
+        """
+        with self.assertRaisesRegex(ValueError, 'invalid CLDR language grouping XML'):
+            iso639_5.parse_cldr_language_groups(b'<supplementalData>')
+        with self.assertRaisesRegex(ValueError, 'duplicate CLDR language group'):
+            iso639_5.parse_cldr_language_groups(
+                b'<supplementalData><languageGroups>'
+                b'<languageGroup parent="gem">en</languageGroup>'
+                b'<languageGroup parent="gem">de</languageGroup>'
+                b'</languageGroups></supplementalData>'
+            )
+
     def test_iso639_3_memberships_link_active_and_retired_languages(self) -> None:
         """
         Enumerate active members and retain the published retired memberships.

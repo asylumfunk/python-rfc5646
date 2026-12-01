@@ -18,6 +18,7 @@ from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
+from django_media_tracker.apps.locales.language import iso639_5
 from django_media_tracker.apps.locales.script import iso15924
 
 ISO_COUNTRY_ASSIGNMENTS_URL = (
@@ -46,6 +47,10 @@ ISO_15924_URL = 'https://www.unicode.org/iso15924/iso15924.txt'
 CLDR_SCRIPT_METADATA_URL = (
     'https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/'
     'src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv'
+)
+CLDR_LANGUAGE_GROUPS_URL = (
+    'https://raw.githubusercontent.com/unicode-org/cldr/main/'
+    'common/supplemental/languageGroup.xml'
 )
 IANA_URL = (
     'https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry'
@@ -476,6 +481,15 @@ def load_cldr_script_metadata(fetch: Download) -> bytes:
     return contents
 
 
+def load_cldr_language_groups(fetch: Download) -> bytes:
+    """
+    Validate and preserve the published CLDR language containment XML.
+    """
+    contents = fetch(CLDR_LANGUAGE_GROUPS_URL)
+    iso639_5.parse_cldr_language_groups(contents, source=CLDR_LANGUAGE_GROUPS_URL)
+    return contents
+
+
 def load_iana_registry(fetch: Download) -> bytes:
     """
     Preserve the registry text byte for byte after checking its header.
@@ -557,6 +571,11 @@ DATASETS = (
         'unicode-cldr-metadata',
         'scripts_unicode-cldr-metadata.csv',
         load_cldr_script_metadata,
+    ),
+    (
+        'unicode-cldr-language-groups',
+        iso639_5.CLDR_GROUPS_PATH.name,
+        load_cldr_language_groups,
     ),
     (
         'iana',
