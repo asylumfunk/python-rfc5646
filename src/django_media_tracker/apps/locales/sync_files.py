@@ -37,6 +37,10 @@ M49_URL = 'https://unstats.un.org/unsd/methodology/m49/overview/'
 M49_HISTORY_URL = 'https://unstats.un.org/unsd/methodology/m49/#changes'
 ISO_639_2_URL = 'https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt'
 ISO_639_3_URL = 'https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab'
+ISO_639_3_MACROLANGUAGES_URL = 'https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3-macrolanguages.tab'
+ISO_639_3_RETIREMENTS_URL = (
+    'https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3_Retirements.tab'
+)
 ISO_639_5_URL = 'https://www.loc.gov/standards/iso639-5/id.php'
 ISO_15924_URL = 'https://www.unicode.org/iso15924/iso15924.txt'
 CLDR_SCRIPT_METADATA_URL = (
@@ -405,6 +409,28 @@ def load_iso_639_3(fetch: Download) -> bytes:
     return contents
 
 
+def load_iso_639_3_macrolanguages(fetch: Download) -> bytes:
+    """
+    Validate and preserve SIL's published macrolanguage table.
+    """
+    contents = fetch(ISO_639_3_MACROLANGUAGES_URL)
+    iso639_3.parse_macrolanguages(
+        contents.decode('utf-8-sig'), source=ISO_639_3_MACROLANGUAGES_URL
+    )
+    return contents
+
+
+def load_iso_639_3_retirements(fetch: Download) -> bytes:
+    """
+    Validate and preserve SIL's published retirement table.
+    """
+    contents = fetch(ISO_639_3_RETIREMENTS_URL)
+    iso639_3.parse_retirements(
+        contents.decode('utf-8-sig'), source=ISO_639_3_RETIREMENTS_URL
+    )
+    return contents
+
+
 def load_iso_639_5(fetch: Download) -> bytes:
     """
     Preserve bilingual names, hierarchy, and notes from the Set 5 table.
@@ -506,6 +532,16 @@ DATASETS = (
         'iso-639-3',
         'language_iso-639-3.tab',
         load_iso_639_3,
+    ),
+    (
+        'iso-639-3-macrolanguages',
+        iso639_3.MACROLANGUAGES_PATH.name,
+        load_iso_639_3_macrolanguages,
+    ),
+    (
+        'iso-639-3-retirements',
+        iso639_3.RETIREMENTS_PATH.name,
+        load_iso_639_3_retirements,
     ),
     (
         'iso-639-5',

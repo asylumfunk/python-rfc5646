@@ -52,6 +52,8 @@ namespaces = false
     'data/country_un-m-49_history.json',
     'data/language_iana-subtag-registry.txt',
     'data/language_iso-639-2.txt',
+    'data/language_iso-639-3-macrolanguages.tab',
+    'data/language_iso-639-3-retirements.tab',
     'data/language_iso-639-3.tab',
     'data/language_iso-639-5.json',
     'data/scripts_iso-15924.txt',

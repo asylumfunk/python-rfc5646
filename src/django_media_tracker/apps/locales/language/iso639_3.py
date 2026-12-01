@@ -1,9 +1,15 @@
 """
-Represent languages in the bundled ISO 639-3 snapshot.
+Represent languages, macrolanguage memberships, and retirements from SIL.
 """
 
+from __future__ import annotations
+
 import csv
+import re
+from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from io import StringIO
 from pathlib import Path
@@ -13,6 +19,8 @@ from django_media_tracker.apps.locales.language.common import LanguageCollection
 from django_media_tracker.apps.locales.language.common import index_language_records
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-3.tab'
+MACROLANGUAGES_PATH = REFERENCE_DIRECTORY / 'language_iso-639-3-macrolanguages.tab'
+RETIREMENTS_PATH = REFERENCE_DIRECTORY / 'language_iso-639-3-retirements.tab'
 COLUMN_FIELDS = {
     'id': '_alpha3',
     'part2b': '_alpha3b',
@@ -48,6 +56,27 @@ class LanguageType(StrEnum):
     SPECIAL = 'S'
 
 
+class MacrolanguageMemberStatus(StrEnum):
+    """
+    Identify whether SIL lists a member code as active or retired.
+    """
+
+    ACTIVE = 'A'
+    RETIRED = 'R'
+
+
+class RetirementReason(StrEnum):
+    """
+    Preserve the reasons published in SIL's retirement table.
+    """
+
+    CODE_CHANGE = 'C'
+    DUPLICATE = 'D'
+    NON_EXISTENT = 'N'
+    SPLIT = 'S'
+    MERGE = 'M'
+
+
 @dataclass(frozen=True, slots=True)
 class ISO6393Language:
     """
@@ -69,6 +98,136 @@ class ISO6393Language:
         Return the ISO 639-3 alpha-3 identifier.
         """
         return self._alpha3
+
+    @property
+    def memberships(self) -> tuple[ISO6393MacrolanguageMembership, ...]:
+        """
+        Return the published membership rows for this macrolanguage.
+        """
+        return (
+            MACROLANGUAGES.get(self.code, ())
+            if self._scope is LanguageScope.MACROLANGUAGE
+            else ()
+        )
+
+    @property
+    def members(self) -> tuple[ISO6393Language, ...]:
+        """
+        Return active member languages in SIL's table order.
+        """
+        return tuple(
+            language
+            for membership in self.memberships
+            if membership.status is MacrolanguageMemberStatus.ACTIVE
+            if (language := LANGUAGES.get(membership.member_code)) is not None
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ISO6393MacrolanguageMembership:
+    """
+    Link a macrolanguage code to an active or retired member identifier.
+    """
+
+    macrolanguage_code: str
+    member_code: str
+    status: MacrolanguageMemberStatus
+
+    @property
+    def macrolanguage(self) -> ISO6393Language | None:
+        """
+        Look up the macrolanguage in the active table.
+        """
+        return LANGUAGES.get(self.macrolanguage_code)
+
+    @property
+    def member(self) -> ISO6393Language | ISO6393Retirement | None:
+        """
+        Look up the member in the table matching its published status.
+        """
+        if self.status is MacrolanguageMemberStatus.RETIRED:
+            return RETIREMENTS.get(self.member_code)
+        return LANGUAGES.get(self.member_code)
+
+
+@dataclass(frozen=True, slots=True)
+class ISO6393Retirement:
+    """
+    Preserve the published retirement and its replacement guidance.
+    """
+
+    code: str
+    name: str
+    reason: RetirementReason
+    change_to: str | None
+    remedy: str | None
+    effective: date
+
+    @property
+    def successor_codes(self) -> tuple[str, ...]:
+        """
+        Return the direct replacement or the codes named in a split remedy.
+        """
+        if self.change_to:
+            return (self.change_to,)
+        if self.reason is RetirementReason.SPLIT and self.remedy:
+            return tuple(dict.fromkeys(re.findall(r'\[([a-z]{3})\]', self.remedy)))
+        return ()
+
+    @property
+    def replacements(self) -> tuple[ISO6393Language, ...]:
+        """
+        Follow replacement chains to all available active languages.
+        """
+        return _resolve_replacements(self.successor_codes)[0]
+
+    @property
+    def replacement(self) -> ISO6393Language | None:
+        """
+        Return a single active replacement when every branch leads to it.
+        """
+        replacements, complete = _resolve_replacements(self.successor_codes)
+        return replacements[0] if complete and len(replacements) == 1 else None
+
+
+def _resolve_replacements(
+    codes: tuple[str, ...],
+) -> tuple[tuple[ISO6393Language, ...], bool]:
+    visiting: set[str] = set()
+    completed: dict[str, bool] = {}
+    active: dict[str, ISO6393Language] = {}
+
+    def visit(code: str) -> bool:
+        if code in visiting:
+            return False
+        if code in completed:
+            return completed[code]
+        if (language := LANGUAGES.get(code)) is not None:
+            active[language.code] = language
+            return True
+        retirement = RETIREMENTS.get(code)
+        if retirement is None or not (successors := retirement.successor_codes):
+            return False
+
+        visiting.add(code)
+        # Visit every branch so partial results are available even if one fails.
+        branches = [visit(successor) for successor in successors]
+        visiting.remove(code)
+        completed[code] = all(branches)
+        return completed[code]
+
+    branches = [visit(code) for code in codes]
+    return tuple(active.values()), bool(branches) and all(branches)
+
+
+def resolve_language(code: str) -> ISO6393Language | None:
+    """
+    Look up an active language or follow an unambiguous retirement chain.
+    """
+    if (language := LANGUAGES.get(code)) is not None:
+        return language
+    retirement = RETIREMENTS.get(code)
+    return retirement.replacement if retirement is not None else None
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6393Language]:
@@ -123,6 +282,118 @@ def parse_languages(
     )
 
 
+def _publisher_rows(
+    text: str, columns: tuple[str, ...], source: Path | str
+) -> Iterator[tuple[int, list[str]]]:
+    reader = csv.reader(StringIO(text, newline=''), delimiter='\t', strict=True)
+    if tuple(next(reader, ())) != columns:
+        raise ValueError(f'{source}: invalid ISO 639-3 table header.')
+    for row in reader:
+        if len(row) != len(columns):
+            raise ValueError(
+                f'{source}: invalid ISO 639-3 row on line {reader.line_num}.'
+            )
+        yield reader.line_num, row
+
+
+def parse_macrolanguages(
+    text: str, *, source: Path | str = 'ISO 639-3 macrolanguages'
+) -> dict[str, tuple[ISO6393MacrolanguageMembership, ...]]:
+    """
+    Index SIL's membership rows by macrolanguage code in published order.
+    """
+    columns = (
+        'M_Id',
+        'I_Id',
+        'I_Status',
+    )
+    members: dict[str, dict[str, ISO6393MacrolanguageMembership]] = defaultdict(dict)
+    for line, (macro, member, status) in _publisher_rows(text, columns, source):
+        try:
+            if not all(re.fullmatch(r'[a-z]{3}', code) for code in (macro, member)):
+                raise ValueError('Invalid macrolanguage or member code.')
+            if member in members[macro]:
+                raise ValueError(f'Duplicate member {member!r} for {macro!r}.')
+            members[macro][member] = ISO6393MacrolanguageMembership(
+                macro, member, MacrolanguageMemberStatus(status)
+            )
+        except ValueError as error:
+            raise ValueError(
+                f'{source}: invalid membership on line {line}. {error}'
+            ) from error
+    if not members:
+        raise ValueError(f'{source}: no ISO 639-3 macrolanguage memberships.')
+    return {code: tuple(group.values()) for code, group in members.items()}
+
+
+def load_macrolanguages(
+    path: Path = MACROLANGUAGES_PATH,
+) -> dict[str, tuple[ISO6393MacrolanguageMembership, ...]]:
+    """
+    Read macrolanguage memberships from the local SIL snapshot.
+    """
+    return parse_macrolanguages(path.read_text(encoding='utf-8-sig'), source=path)
+
+
+def parse_retirements(
+    text: str, *, source: Path | str = 'ISO 639-3 retirements'
+) -> dict[str, ISO6393Retirement]:
+    """
+    Index SIL's retirement rows by their former alpha-3 identifier.
+    """
+    columns = (
+        'Id',
+        'Ref_Name',
+        'Ret_Reason',
+        'Change_To',
+        'Ret_Remedy',
+        'Effective',
+    )
+    retirements = {}
+    for line, (code, name, reason, target, remedy, effective) in _publisher_rows(
+        text, columns, source
+    ):
+        try:
+            if not re.fullmatch(r'[a-z]{3}', code) or not name:
+                raise ValueError('Missing or invalid retired language code or name.')
+            if target and not re.fullmatch(r'[a-z]{3}', target):
+                raise ValueError(f'Invalid replacement code {target!r}.')
+            if code in retirements:
+                raise ValueError(f'Duplicate retired code {code!r}.')
+            retirement_reason = RetirementReason(reason)
+            needs_target = retirement_reason in (
+                RetirementReason.CODE_CHANGE,
+                RetirementReason.DUPLICATE,
+                RetirementReason.MERGE,
+            )
+            if bool(target) != needs_target:
+                raise ValueError(
+                    'Replacement code does not match the retirement reason.'
+                )
+            retirements[code] = ISO6393Retirement(
+                code,
+                name,
+                retirement_reason,
+                target or None,
+                remedy or None,
+                date.fromisoformat(effective),
+            )
+        except ValueError as error:
+            raise ValueError(
+                f'{source}: invalid retirement on line {line}. {error}'
+            ) from error
+    if not retirements:
+        raise ValueError(f'{source}: no ISO 639-3 retirements.')
+    return retirements
+
+
+def load_retirements(path: Path = RETIREMENTS_PATH) -> dict[str, ISO6393Retirement]:
+    """
+    Read retired identifiers from the local SIL snapshot.
+    """
+    return parse_retirements(path.read_text(encoding='utf-8-sig'), source=path)
+
+
 LANGUAGES = LanguageCollection(
     load_languages,
     alternate_codes=lambda language: (
@@ -131,3 +402,5 @@ LANGUAGES = LanguageCollection(
         language._alpha3t,
     ),
 )
+MACROLANGUAGES = LanguageCollection(load_macrolanguages)
+RETIREMENTS = LanguageCollection(load_retirements)

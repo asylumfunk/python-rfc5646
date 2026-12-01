@@ -3,6 +3,7 @@ Test bundled ISO 639 language and language-group lookups.
 """
 
 import json
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -164,6 +165,81 @@ class LanguageDataTests(TestCase):
             self.assertEqual(languages['him'].code, 'him')
             self.assertEqual(languages['qaa'].name, 'Reserved for local use')
             load_set_three.assert_not_called()
+
+    def test_iso639_3_memberships_link_active_and_retired_languages(self) -> None:
+        """
+        Enumerate active members and retain the published retired memberships.
+        """
+        arabic = iso639_3.LANGUAGES['ara']
+        self.assertIs(arabic.memberships, iso639_3.MACROLANGUAGES['ARA'])
+        self.assertIn(iso639_3.LANGUAGES['apc'], arabic.members)
+        self.assertNotIn('ajp', {language.code for language in arabic.members})
+        self.assertEqual(iso639_3.LANGUAGES['eng'].members, ())
+
+        ajp = next(row for row in arabic.memberships if row.member_code == 'ajp')
+        self.assertIs(ajp.status, iso639_3.MacrolanguageMemberStatus.RETIRED)
+        self.assertIs(ajp.macrolanguage, arabic)
+        self.assertIs(ajp.member, iso639_3.RETIREMENTS['ajp'])
+        self.assertIs(ajp.member.replacement, iso639_3.LANGUAGES['apc'])
+
+    def test_iso639_3_retirements_preserve_splits_and_unmapped_codes(self) -> None:
+        """
+        Resolve unambiguous aliases and expose split candidates separately.
+        """
+        frisian = iso639_3.RETIREMENTS['FRI']
+        self.assertIs(frisian.reason, iso639_3.RetirementReason.CODE_CHANGE)
+        self.assertEqual(frisian.effective, date(2005, 11, 16))
+        self.assertIs(iso639_3.resolve_language('FRI'), iso639_3.LANGUAGES['fry'])
+        self.assertIs(iso639_3.resolve_language('EN'), iso639_3.LANGUAGES['eng'])
+        split = iso639_3.RETIREMENTS['bvs']
+        self.assertIs(split.reason, iso639_3.RetirementReason.SPLIT)
+        self.assertEqual(
+            tuple(language.code for language in split.replacements), ('sfb', 'vgt')
+        )
+        self.assertIsNone(iso639_3.resolve_language('bvs'))
+        self.assertIs(iso639_3.resolve_language('mwd'), iso639_3.LANGUAGES['dmw'])
+        self.assertEqual(iso639_3.RETIREMENTS['aay'].replacements, ())
+        self.assertIsNone(iso639_3.resolve_language('aay'))
+
+    def test_iso639_3_follows_retirement_chains_and_handles_cycles(self) -> None:
+        """
+        Follow chained replacements and terminate if a source contains a cycle.
+        """
+        retirements = iso639_3.parse_retirements(
+            'Id\tRef_Name\tRet_Reason\tChange_To\tRet_Remedy\tEffective\n'
+            'qaa\tFirst code\tC\tqab\t\t2026-01-01\n'
+            'qab\tSecond code\tM\teng\t\t2026-02-01\n'
+            'qac\tCycle start\tD\tqad\t\t2026-02-01\n'
+            'qad\tCycle end\tD\tqac\t\t2026-02-01\n'
+            'qae\tFormer split\tC\tqaf\t\t2026-02-01\n'
+            'qaf\tSplit\tS\t\tSplit into English [eng] and French [fra]\t2026-03-01\n'
+            'qag\tPartial split\tS\t\tSplit into English [eng] and [qah]\t2026-03-01\n'
+        )
+        with patch.object(
+            iso639_3, 'RETIREMENTS', LanguageCollection(lambda: retirements)
+        ):
+            self.assertIs(iso639_3.resolve_language('QAA'), iso639_3.LANGUAGES['eng'])
+            self.assertIsNone(iso639_3.resolve_language('qac'))
+            self.assertIsNone(iso639_3.resolve_language('qae'))
+            self.assertIsNone(iso639_3.resolve_language('qag'))
+            self.assertEqual(
+                tuple(language.code for language in retirements['qae'].replacements),
+                ('eng', 'fra'),
+            )
+
+    def test_iso639_3_rejects_invalid_membership_status_and_retirement_date(
+        self,
+    ) -> None:
+        """
+        Reject malformed supplemental data with its source line number.
+        """
+        with self.assertRaisesRegex(ValueError, 'invalid membership on line 2'):
+            iso639_3.parse_macrolanguages('M_Id\tI_Id\tI_Status\nzho\tcmn\tX\n')
+        with self.assertRaisesRegex(ValueError, 'invalid retirement on line 2'):
+            iso639_3.parse_retirements(
+                'Id\tRef_Name\tRet_Reason\tChange_To\tRet_Remedy\tEffective\n'
+                'fri\tWestern Frisian\tC\tfry\t\t2026-02-30\n'
+            )
 
     def test_iso639_3_exposes_scope_enum_members(self) -> None:
         """
