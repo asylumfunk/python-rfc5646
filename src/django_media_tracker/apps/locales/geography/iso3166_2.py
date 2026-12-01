@@ -3,8 +3,13 @@ Represent subdivisions from the synced ISO 3166-2 snapshot.
 """
 
 import json
+from collections import defaultdict
+from collections.abc import Callable
+from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import field
 from dataclasses import replace
+from functools import partial
 from graphlib import TopologicalSorter
 from pathlib import Path
 
@@ -26,6 +31,9 @@ class ISO3166Subdivision:
     _type: str
     _parent_code: str
     _subdivision_parent: 'ISO3166Subdivision | None' = None
+    _load_children: 'Callable[[], Mapping[str, ISO3166Subdivision]] | None' = field(
+        default=None, compare=False, repr=False
+    )
 
     @property
     def parent(self) -> 'ISO3166Subdivision | meta.Country | None':
@@ -33,6 +41,15 @@ class ISO3166Subdivision:
         Return the parent subdivision, or resolve the country for a top-level entry.
         """
         return self._subdivision_parent or meta.COUNTRIES.get(self._parent_code)
+
+    @property
+    def children(self) -> 'CountryCollection[ISO3166Subdivision]':
+        """
+        Look up immediate subdivisions by suffix or full code.
+        """
+        return CountryCollection(
+            self._load_children or dict, code_prefix=f'{self._parent_code}-'
+        )
 
     @property
     def code(self) -> str:
@@ -58,6 +75,7 @@ def load_subdivisions(
     records = json.loads(path.read_text(encoding='utf-8'))['3166-2']
     subdivisions: dict[str, ISO3166Subdivision] = {}
     parent_codes: dict[str, str] = {}
+    children: dict[str, dict[str, ISO3166Subdivision]] = defaultdict(dict)
     for record in records:
         code = record['code']
         parent_code, _, alpha2 = code.partition('-')
@@ -70,6 +88,7 @@ def load_subdivisions(
             _name=record['name'],
             _type=record['type'],
             _parent_code=parent_code,
+            _load_children=partial(children.__getitem__, code),
         )
         subdivisions[code] = subdivision
         if parent := record.get('parent'):
@@ -85,6 +104,9 @@ def load_subdivisions(
             subdivisions[code] = replace(
                 subdivisions[code], _subdivision_parent=subdivisions[parent]
             )
+    for code, parent in parent_codes.items():
+        child = subdivisions[code]
+        children[parent][child._alpha2] = child
     return subdivisions
 
 

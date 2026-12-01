@@ -182,11 +182,11 @@ with `iso3166_3.COUNTRIES['anhh']`. Both mappings load their saved JSON in
 `data/` on first access. Use `.values()` to iterate over the records.
 `subdivision.parent` returns the parent subdivision when the snapshot defines
 one, or resolves the country through `meta.COUNTRIES` otherwise. On a
-combined country record, `country.children`
-provides a case-insensitive mapping of all its ISO 3166-2 subdivisions by code
-suffix, such as `country.children['02']` for `AD-02`. Lookups also accept
-the full code, as in `country.children['AD-02']`. You can also index the country
-directly with either form, such as `country['02']` or `country['AD-02']`.
+combined country record, `country.children` lists its immediate subdivisions.
+Each subdivision's `children` lists its own immediate subdivisions. Both
+mappings accept suffixes and full codes case-insensitively. For example,
+`meta.COUNTRIES['AZ']['NX'].children['AZ-BAB']` looks up Babək under Naxçıvan.
+Use `iso3166_2.SUBDIVISIONS['AZ-BAB']` to look it up by full code directly.
 The loader splits the snapshot's full subdivision code into `_parent_code`
 and `_alpha2`. For `AD-02`, these are `AD` and `02`.
 

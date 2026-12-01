@@ -33,13 +33,14 @@ class ISO3166DataTests(TestCase):
         subdivisions = CountryCollection(lambda: iso3166_2.load_subdivisions(self.path))
         self.path.write_text(
             '{"3166-2":['
+            '{"code":"AZ-EX","name":"Example","type":"District","parent":"AZ-BAB"},'
             '{"code":"AZ-BAB","name":"Babək","type":"Rayon","parent":"AZ-NX"},'
             '{"code":"AZ-NX","name":"Naxçıvan","type":"Autonomous republic"}'
             ']}',
             encoding='utf-8',
         )
 
-        self.assertEqual(len(subdivisions), 2)
+        self.assertEqual(len(subdivisions), 3)
         self.assertEqual(subdivisions['az-bab'].name, 'Babək')
         self.assertEqual(subdivisions['az-bab']._type, 'Rayon')
         self.assertEqual(subdivisions['az-bab']._parent_code, 'AZ')
@@ -47,6 +48,13 @@ class ISO3166DataTests(TestCase):
         self.assertEqual(subdivisions['az-bab'].code, 'AZ-BAB')
         self.assertEqual(subdivisions['az-nx']._parent_code, 'AZ')
         self.assertIs(subdivisions['az-bab'].parent, subdivisions['az-nx'])
+        children = subdivisions['az-nx'].children
+        self.assertEqual(list(children), ['BAB'])
+        self.assertIs(children['bab'], subdivisions['az-bab'])
+        self.assertIs(children['az-bab'], subdivisions['az-bab'])
+        self.assertIsNone(children.get('EX'))
+        self.assertIs(children['BAB'].children['EX'], subdivisions['AZ-EX'])
+        self.assertFalse(subdivisions['AZ-EX'].children)
 
     def test_country_and_subdivision_relationships(self) -> None:
         """
@@ -84,17 +92,17 @@ class ISO3166DataTests(TestCase):
                 set(children),
                 {
                     'NX',
-                    'BAB',
                 },
             )
             self.assertIs(children['nx'], subdivisions['AZ-NX'])
-            self.assertIs(children.get('BAB'), subdivisions['AZ-BAB'])
+            self.assertIsNone(children.get('BAB'))
             self.assertIs(children['az-nx'], subdivisions['AZ-NX'])
-            self.assertIs(children.get('AZ-BAB'), subdivisions['AZ-BAB'])
+            self.assertIsNone(children.get('AZ-BAB'))
             self.assertIsNone(children.get('AD-02'))
             self.assertEqual(children['NX']._parent_code, 'AZ')
             self.assertIs(azerbaijan['nx'], subdivisions['AZ-NX'])
-            self.assertIs(azerbaijan['az-bab'], subdivisions['AZ-BAB'])
+            with self.assertRaises(KeyError):
+                azerbaijan['az-bab']
             with self.assertRaises(KeyError):
                 azerbaijan['AD-02']
 

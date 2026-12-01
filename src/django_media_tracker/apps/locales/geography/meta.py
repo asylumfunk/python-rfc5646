@@ -88,7 +88,7 @@ class Country:
     @property
     def children(self) -> 'CountryCollection[ISO3166Subdivision]':
         """
-        Index subdivisions by suffix and accept full codes on lookup.
+        Index immediate subdivisions by suffix and accept full codes on lookup.
         """
         return CountryCollection(
             self._load_children,
@@ -102,7 +102,7 @@ class Country:
         return {
             code.removeprefix(prefix): subdivision
             for code, subdivision in SUBDIVISIONS.items()
-            if code.startswith(prefix)
+            if code.startswith(prefix) and subdivision._subdivision_parent is None
         }
 
     def __getattr__(self, name: str) -> object:
