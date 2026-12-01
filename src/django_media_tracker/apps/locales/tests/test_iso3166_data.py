@@ -33,8 +33,8 @@ class ISO3166DataTests(TestCase):
         subdivisions = CountryCollection(lambda: iso3166_2.load_subdivisions(self.path))
         self.path.write_text(
             '{"3166-2":['
-            '{"code":"AZ-NX","name":"Naxçıvan","type":"Autonomous republic"},'
-            '{"code":"AZ-BAB","name":"Babək","type":"Rayon","parent":"AZ-NX"}'
+            '{"code":"AZ-BAB","name":"Babək","type":"Rayon","parent":"AZ-NX"},'
+            '{"code":"AZ-NX","name":"Naxçıvan","type":"Autonomous republic"}'
             ']}',
             encoding='utf-8',
         )
@@ -46,6 +46,7 @@ class ISO3166DataTests(TestCase):
         self.assertEqual(subdivisions['az-bab']._alpha2, 'BAB')
         self.assertEqual(subdivisions['az-bab'].code, 'AZ-BAB')
         self.assertEqual(subdivisions['az-nx']._parent_code, 'AZ')
+        self.assertIs(subdivisions['az-bab'].parent, subdivisions['az-nx'])
 
     def test_country_and_subdivision_relationships(self) -> None:
         """
@@ -63,16 +64,20 @@ class ISO3166DataTests(TestCase):
             ),
         )
         azerbaijan = countries['az']
+        nakhchivan = iso3166_2.ISO3166Subdivision('NX', 'Naxçıvan', 'Region', 'AZ')
         subdivisions = {
-            'AZ-NX': iso3166_2.ISO3166Subdivision('NX', 'Naxçıvan', 'Region', 'AZ'),
-            'AZ-BAB': iso3166_2.ISO3166Subdivision('BAB', 'Babək', 'Rayon', 'AZ'),
+            'AZ-NX': nakhchivan,
+            'AZ-BAB': iso3166_2.ISO3166Subdivision(
+                'BAB', 'Babək', 'Rayon', 'AZ', _subdivision_parent=nakhchivan
+            ),
             'AD-02': iso3166_2.ISO3166Subdivision('02', 'Canillo', 'Parish', 'AD'),
         }
         with (
             patch.object(meta, 'COUNTRIES', countries),
             patch.object(iso3166_2, 'SUBDIVISIONS', subdivisions),
         ):
-            self.assertIs(subdivisions['AZ-BAB'].parent, azerbaijan)
+            self.assertIs(subdivisions['AZ-BAB'].parent, nakhchivan)
+            self.assertIs(nakhchivan.parent, azerbaijan)
             self.assertIsNone(subdivisions['AD-02'].parent)
             children = azerbaijan.children
             self.assertEqual(
@@ -92,6 +97,23 @@ class ISO3166DataTests(TestCase):
             self.assertIs(azerbaijan['az-bab'], subdivisions['AZ-BAB'])
             with self.assertRaises(KeyError):
                 azerbaijan['AD-02']
+
+    def test_invalid_subdivision_hierarchy_raises(self) -> None:
+        """
+        Reject a missing parent or a cycle in a published hierarchy.
+        """
+        for parent, message in (
+            ('AZ-NX', 'Unknown ISO 3166-2 parent'),
+            ('AZ-BAB', 'cycle'),
+        ):
+            with self.subTest(parent=parent):
+                self.path.write_text(
+                    '{"3166-2":[{"code":"AZ-BAB","name":"Babək","type":"Rayon",'
+                    f'"parent":"{parent}"}}]}}',
+                    encoding='utf-8',
+                )
+                with self.assertRaisesRegex(ValueError, message):
+                    iso3166_2.load_subdivisions(self.path)
 
     def test_former_country_lookup(self) -> None:
         """

@@ -180,7 +180,8 @@ In the same package, look up subdivisions by full code with
 `iso3166_2.SUBDIVISIONS['ad-02']` and former countries by four-letter code
 with `iso3166_3.COUNTRIES['anhh']`. Both mappings load their saved JSON in
 `data/` on first access. Use `.values()` to iterate over the records.
-`subdivision.parent` resolves its country through `meta.COUNTRIES`. On that
+`subdivision.parent` returns the parent subdivision when the snapshot defines
+one, or resolves the country through `meta.COUNTRIES` otherwise. On a
 combined country record, `country.children`
 provides a case-insensitive mapping of all its ISO 3166-2 subdivisions by code
 suffix, such as `country.children['02']` for `AD-02`. Lookups also accept

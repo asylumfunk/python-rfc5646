@@ -4,6 +4,8 @@ Represent subdivisions from the synced ISO 3166-2 snapshot.
 
 import json
 from dataclasses import dataclass
+from dataclasses import replace
+from graphlib import TopologicalSorter
 from pathlib import Path
 
 from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
@@ -16,20 +18,21 @@ DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-2.json'
 @dataclass(frozen=True, slots=True)
 class ISO3166Subdivision:
     """
-    Store a subdivision's country prefix and local suffix.
+    Store a subdivision's code components and its published parent subdivision.
     """
 
     _alpha2: str
     _name: str
     _type: str
     _parent_code: str
+    _subdivision_parent: 'ISO3166Subdivision | None' = None
 
     @property
-    def parent(self) -> meta.Country | None:
+    def parent(self) -> 'ISO3166Subdivision | meta.Country | None':
         """
-        Resolve the combined country record using the subdivision code's alpha-2 prefix.
+        Return the parent subdivision, or resolve the country for a top-level entry.
         """
-        return meta.COUNTRIES.get(self._parent_code)
+        return self._subdivision_parent or meta.COUNTRIES.get(self._parent_code)
 
     @property
     def code(self) -> str:
@@ -54,6 +57,7 @@ def load_subdivisions(
     """
     records = json.loads(path.read_text(encoding='utf-8'))['3166-2']
     subdivisions: dict[str, ISO3166Subdivision] = {}
+    parent_codes: dict[str, str] = {}
     for record in records:
         code = record['code']
         parent_code, _, alpha2 = code.partition('-')
@@ -68,6 +72,19 @@ def load_subdivisions(
             _parent_code=parent_code,
         )
         subdivisions[code] = subdivision
+        if parent := record.get('parent'):
+            parent_codes[code] = parent
+
+    hierarchy: TopologicalSorter[str] = TopologicalSorter()
+    for code, parent in parent_codes.items():
+        if parent not in subdivisions:
+            raise ValueError(f'Unknown ISO 3166-2 parent {parent!r} for {code!r}.')
+        hierarchy.add(code, parent)
+    for code in hierarchy.static_order():
+        if parent := parent_codes.get(code):
+            subdivisions[code] = replace(
+                subdivisions[code], _subdivision_parent=subdivisions[parent]
+            )
     return subdivisions
 
 
