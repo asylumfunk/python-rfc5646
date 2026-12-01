@@ -48,7 +48,7 @@ namespaces = false
     'data/country_iso-3166-1.json',
     'data/country_iso-3166-2.json',
     'data/country_iso-3166-3.json',
-    'data/country_un-m-49.json',
+    'data/country_un-m-49.csv',
     'data/country_un-m-49_history.json',
     'data/language_iana-subtag-registry.txt',
     'data/language_iso-639-2.txt',

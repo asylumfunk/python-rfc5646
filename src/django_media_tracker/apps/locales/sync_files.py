@@ -15,6 +15,7 @@ from urllib.request import Request
 from urllib.request import urlopen
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.script import iso15924
@@ -253,27 +254,16 @@ def load_html_table(
 
 def load_m49_countries(fetch: Download) -> bytes:
     """
-    Preserve every column in the UN's English M49 overview table.
+    Reproduce the UN Overview's browser-generated English CSV download.
     """
-    columns = (
-        'global_code',
-        'global_name',
-        'region_code',
-        'region_name',
-        'subregion_code',
-        'subregion_name',
-        'intermediate_region_code',
-        'intermediate_region_name',
-        'country_or_area',
-        'm49_code',
-        'iso_alpha2_code',
-        'iso_alpha3_code',
-        'least_developed_countries',
-        'landlocked_developing_countries',
-        'small_island_developing_states',
-    )
-    records, _ = load_html_table(fetch(M49_URL), 'id', 'downloadTableEN', columns)
-    return encode_json('countries', records)
+    table = CodeTable('id', 'downloadTableEN')
+    table.feed(fetch(M49_URL).decode('utf-8-sig'))
+    table.close()
+    stream = StringIO(newline='')
+    csv.writer(stream, delimiter=';', lineterminator='\n').writerows(table.rows)
+    text = stream.getvalue().removesuffix('\n')
+    unm49.parse_country_rows(text, source=M49_URL)
+    return text.encode('utf-8-sig')
 
 
 class M49HistoryTables(CodeTable):
@@ -499,7 +489,7 @@ DATASETS = (
     ),
     (
         'un-m-49',
-        'country_un-m-49.json',
+        'country_un-m-49.csv',
         load_m49_countries,
     ),
     (

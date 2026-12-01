@@ -2,6 +2,7 @@
 Test country lookups from local snapshots and the combined view.
 """
 
+import csv
 import json
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -30,7 +31,7 @@ class CountryDataTests(TestCase):
         """
         root = Path(self.enterContext(TemporaryDirectory()))
         self.iso_path = root / 'iso.json'
-        self.un_path = root / 'un.json'
+        self.un_path = root / 'un.csv'
         self.iso_records = [
             {
                 'alpha2_code': 'AD',
@@ -77,7 +78,7 @@ class CountryDataTests(TestCase):
             },
         ]
         self.write_snapshot(self.iso_path, self.iso_records)
-        self.write_snapshot(self.un_path, self.un_records)
+        self.write_un_snapshot(self.un_records)
 
     def write_snapshot(
         self, path: Path, records: Sequence[Mapping[str, object]]
@@ -86,6 +87,18 @@ class CountryDataTests(TestCase):
         Save country records in the sync command's JSON format.
         """
         path.write_text(json.dumps({'countries': records}), encoding='utf-8')
+
+    def write_un_snapshot(self, records: Sequence[Mapping[str, str]]) -> None:
+        """
+        Save an English UN Overview CSV fixture.
+        """
+        with self.un_path.open('w', encoding='utf-8-sig', newline='') as snapshot:
+            writer = csv.writer(snapshot, delimiter=';')
+            writer.writerow(unm49.COUNTRY_COLUMNS)
+            writer.writerows(
+                [record.get(column, '') for column in unm49.COUNTRY_COLUMNS.values()]
+                for record in records
+            )
 
     def test_collection_loads_once_and_indexes_case_insensitively(self) -> None:
         """
@@ -153,7 +166,7 @@ class CountryDataTests(TestCase):
         Resolve alpha-3 aliases without adding entries or losing primary keys.
         """
         self.un_records[1]['iso_alpha3_code'] = 'EXA'
-        self.write_snapshot(self.un_path, self.un_records)
+        self.write_un_snapshot(self.un_records)
         iso_records = iso3166_1.load_countries(self.iso_path)
         un_records = unm49.load_countries(self.un_path)
         self.enterContext(patch.dict(iso3166_1.COUNTRIES.__dict__))
@@ -256,7 +269,7 @@ class CountryDataTests(TestCase):
 
                 self.un_records[0][flag] = 'x'
                 self.un_records[1][flag] = ''
-                self.write_snapshot(self.un_path, self.un_records)
+                self.write_un_snapshot(self.un_records)
                 countries = unm49.load_countries(self.un_path)
                 self.assertIs(getattr(countries['AD'], f'_{flag}'), True)
                 self.assertIs(getattr(countries['999'], f'_{flag}'), False)
@@ -274,7 +287,7 @@ class CountryDataTests(TestCase):
                 intermediate_region_code='999',
                 intermediate_region_name='Example intermediate region',
             )
-        self.write_snapshot(self.un_path, self.un_records)
+        self.write_un_snapshot(self.un_records)
         countries = self._patch_geography()
 
         planet = unm49.PLANETS['001']
@@ -324,7 +337,7 @@ class CountryDataTests(TestCase):
             region_name='Europe',
         )
         self.un_records.append(region_only)
-        self.write_snapshot(self.un_path, self.un_records)
+        self.write_un_snapshot(self.un_records)
         countries = self._patch_geography()
         world = unm49.PLANETS['001']
         europe = world['150']
@@ -372,7 +385,7 @@ class CountryDataTests(TestCase):
             intermediate_region_code='998',
             intermediate_region_name='Example intermediate region',
         )
-        self.write_snapshot(self.un_path, self.un_records)
+        self.write_un_snapshot(self.un_records)
         countries = self._patch_geography()
         world = unm49.PLANETS['001']
         southern_europe = world['039']
@@ -397,7 +410,7 @@ class CountryDataTests(TestCase):
             intermediate_region_code='998',
             intermediate_region_name='Example intermediate region',
         )
-        self.write_snapshot(self.un_path, self.un_records)
+        self.write_un_snapshot(self.un_records)
         self._patch_geography()
         iso_records = iso3166_1.load_countries(self.iso_path)
         self.enterContext(
@@ -487,7 +500,7 @@ class CountryDataTests(TestCase):
                     intermediate_region_name='' if is_northern else name,
                 ),
             )
-        self.write_snapshot(self.un_path, self.un_records)
+        self.write_un_snapshot(self.un_records)
         countries = self._patch_geography()
         americas = unm49.REGIONS['019']
         north_america = unm49.GROUPINGS['003']
@@ -533,7 +546,7 @@ class CountryDataTests(TestCase):
         Prevent duplicate codes from silently replacing snapshot entries.
         """
         self.write_snapshot(self.iso_path, self.iso_records * 2)
-        self.write_snapshot(self.un_path, self.un_records * 2)
+        self.write_un_snapshot(self.un_records * 2)
 
         with self.assertRaisesRegex(ValueError, 'duplicate ISO 3166-1'):
             iso3166_1.load_countries(self.iso_path)

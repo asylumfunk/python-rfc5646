@@ -2,11 +2,12 @@
 Represent countries and areas from the synced UN M49 overview.
 """
 
-import json
+import csv
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
 from functools import cached_property
+from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,7 +19,24 @@ if TYPE_CHECKING:
     from django_media_tracker.apps.locales.geography.meta import MetaCountryCollection
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
-DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_un-m-49.json'
+DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_un-m-49.csv'
+COUNTRY_COLUMNS = {
+    'Global Code': 'global_code',
+    'Global Name': 'global_name',
+    'Region Code': 'region_code',
+    'Region Name': 'region_name',
+    'Sub-region Code': 'subregion_code',
+    'Sub-region Name': 'subregion_name',
+    'Intermediate Region Code': 'intermediate_region_code',
+    'Intermediate Region Name': 'intermediate_region_name',
+    'Country or Area': 'country_or_area',
+    'M49 Code': 'm49_code',
+    'ISO-alpha2 Code': 'iso_alpha2_code',
+    'ISO-alpha3 Code': 'iso_alpha3_code',
+    'Least Developed Countries (LDC)': 'least_developed_countries',
+    'Land Locked Developing Countries (LLDC)': 'landlocked_developing_countries',
+    'Small Island Developing States (SIDS)': 'small_island_developing_states',
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,20 +122,51 @@ class UNM49Country:
         return self._country_or_area
 
 
+def parse_country_rows(
+    text: str, *, source: Path | str = 'UN M49'
+) -> list[dict[str, str]]:
+    """
+    Parse the UN Overview's semicolon-delimited English CSV export.
+    """
+    reader = csv.reader(StringIO(text, newline=''), delimiter=';', strict=True)
+    header = next(reader, [])
+    if header != list(COUNTRY_COLUMNS):
+        raise ValueError(f'{source}: invalid UN M49 CSV header.')
+    records = []
+    for row in reader:
+        if not row:
+            continue
+        if len(row) != len(COUNTRY_COLUMNS) or not row[8] or not row[9]:
+            raise ValueError(f'{source}: invalid UN M49 row on line {reader.line_num}.')
+        records.append(dict(zip(COUNTRY_COLUMNS.values(), row, strict=True)))
+    if not records:
+        raise ValueError(f'{source}: no UN M49 country records.')
+    return records
+
+
+def read_country_rows(path: Path) -> list[dict[str, str]]:
+    """
+    Read the local English Overview CSV, preserving leading zeros.
+    """
+    return parse_country_rows(path.read_text(encoding='utf-8-sig'), source=path)
+
+
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
     """
-    Read the synced UN JSON, using M49 codes for entries without alpha-2 codes.
+    Read the synced UN CSV, using M49 codes for entries without alpha-2 codes.
     """
-    records = json.loads(path.read_text(encoding='utf-8'))['countries']
     countries: dict[str, UNM49Country] = {}
-    for record in records:
+    for record in read_country_rows(path):
+        fields: dict[str, str | bool] = {
+            f'_{key}': value for key, value in record.items()
+        }
         for flag in (
             'least_developed_countries',
             'landlocked_developing_countries',
             'small_island_developing_states',
         ):
-            record[flag] = bool(record.get(flag))
-        country = UNM49Country(**{f'_{key}': value for key, value in record.items()})
+            fields[f'_{flag}'] = bool(record[flag])
+        country = UNM49Country(**fields)
         code = country._iso_alpha2_code or country.code
         if not code or code in countries:
             raise ValueError(f'Missing or duplicate UN M49 country key: {code!r}')

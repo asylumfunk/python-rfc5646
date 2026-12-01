@@ -9,6 +9,7 @@ from typing import TypeVar
 from django.db import models
 from django.db import transaction
 
+from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
@@ -76,7 +77,7 @@ def upsert(
     return model.objects.in_bulk(keys, field_name=key)
 
 
-def m49_names(rows: list[dict[str, str | None]]) -> dict[str, str]:
+def m49_names(rows: list[dict[str, str]]) -> dict[str, str]:
     """
     Index country and geographic area names by their numeric M49 codes.
     """
@@ -378,7 +379,7 @@ def sync_database(paths: dict[str, Path]) -> None:
     numeric_countries = {
         country.numeric_code: country for country in countries.values()
     }
-    region_names = m49_names(read_rows(paths['un-m-49'], 'countries'))
+    region_names = m49_names(unm49.read_country_rows(paths['un-m-49']))
     regions = upsert(
         RegionSubtag,
         [

@@ -14,6 +14,7 @@ from django.core.management.base import CommandError
 from django.test import SimpleTestCase
 
 from django_media_tracker.apps.locales import sync_files
+from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.management.commands.locale_sync_files import (
     DATASETS,
 )
@@ -32,6 +33,7 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.output = self.root / 'data'
         self.enterContext(patch.object(sync_files, 'REFERENCE_DIRECTORY', self.output))
         world = '<td>001</td><td>World</td>' + '<td></td>' * 6
+        m49_header = ''.join(f'<td>{column}</td>' for column in unm49.COUNTRY_COLUMNS)
         self.registry = (
             b'File-Date: 2026-11-18\n%%\nType: language\nSubtag: zh\n'
             b'Scope: macrolanguage\nAdded: 2005-10-16\n'
@@ -97,7 +99,7 @@ class LocaleSyncFilesTests(SimpleTestCase):
                 'Nom complet,Remarques\nAU,AUS,036,Australie,australie,,\n'
             ).encode(),
             sync_files.M49_URL: (
-                '<table id="downloadTableEN"><tr><td>Header</td></tr><tr>'
+                f'<table id="downloadTableEN"><tr>{m49_header}</tr><tr>'
                 f'{world}<td>Australia</td><td>036</td><td>AU</td><td>AUS</td>'
                 '<td></td><td></td><td></td></tr></table>'
             ).encode(),
@@ -158,9 +160,14 @@ class LocaleSyncFilesTests(SimpleTestCase):
             (self.output / 'country_iso-3166-3.json').read_bytes(),
             self.former_countries,
         )
-        m49 = self.read_json('country_un-m-49.json')['countries'][0]
-        self.assertEqual(m49['m49_code'], '036')
-        self.assertEqual(len(m49), 15)
+        m49_path = self.output / 'country_un-m-49.csv'
+        self.assertEqual(
+            m49_path.read_bytes(),
+            (
+                ';'.join(unm49.COUNTRY_COLUMNS)
+                + '\n001;World;;;;;;;Australia;036;AU;AUS;;;'
+            ).encode('utf-8-sig'),
+        )
         history = self.read_json('country_un-m-49_history.json')
         changes = history['history']
         self.assertEqual(
@@ -227,14 +234,14 @@ class LocaleSyncFilesTests(SimpleTestCase):
                 'locale_sync_files', un_m_49_history_path=destination, stdout=StringIO()
             )
         self.assertEqual(destination.read_bytes(), b'previous data')
-        self.assertTrue((self.output / 'country_un-m-49.json').is_file())
+        self.assertTrue((self.output / 'country_un-m-49.csv').is_file())
 
     def test_failed_download_preserves_file_and_other_datasets_still_save(self) -> None:
         """
         Leave existing files untouched on failure and report the failed dataset.
         """
         self.output.mkdir()
-        destination = self.output / 'country_un-m-49.json'
+        destination = self.output / 'country_un-m-49.csv'
         destination.write_bytes(b'previous data')
 
         def fetch(url: str) -> bytes:

@@ -14,6 +14,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase
 
 from django_media_tracker.apps.locales import sync_files
+from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
 from django_media_tracker.apps.locales.models import IANARegistryImport
@@ -92,23 +93,10 @@ class LocaleSyncDatabaseTests(TestCase):
                 },
             ],
         )
-        self.write_rows(
-            'country_un-m-49.json',
-            'countries',
-            [
-                {
-                    'm49_code': '840',
-                    'country_or_area': 'United States of America',
-                    'global_code': '001',
-                    'global_name': 'World from M49',
-                    'region_code': '',
-                    'region_name': '',
-                    'subregion_code': '',
-                    'subregion_name': '',
-                    'intermediate_region_code': '',
-                    'intermediate_region_name': '',
-                },
-            ],
+        (self.data / 'country_un-m-49.csv').write_text(
+            ';'.join(unm49.COUNTRY_COLUMNS)
+            + '\n001;World from M49;;;;;;;United States of America;840;US;USA;;;',
+            encoding='utf-8-sig',
         )
         (self.data / 'language_iso-639-3.tab').write_text(
             'Id\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\tRef_Name\tComment\n'
