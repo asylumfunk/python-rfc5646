@@ -326,6 +326,34 @@ class LocaleSyncDatabaseTests(TestCase):
 
         self.assertEqual(extlang.scope, LanguageScope.INDIVIDUAL)
 
+    def test_variant_prefixes_are_imported_in_order_and_refreshed(self) -> None:
+        """
+        Store every recommended prefix and clear the list when omitted.
+        """
+        registry = self.iana.read_text(encoding='utf-8')
+        self.iana.write_text(
+            registry.replace(
+                'Description: Boontling\nAdded: 2006-09-18',
+                'Description: Boontling\nPrefix: en-Latn\nPrefix: en\n'
+                'Added: 2006-09-18',
+            ),
+            encoding='utf-8',
+        )
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        variant = VariantSubtag.objects.get(code='boont')
+        self.assertEqual(
+            variant.prefixes,
+            [
+                'en-Latn',
+                'en',
+            ],
+        )
+
+        self.iana.write_text(registry, encoding='utf-8')
+        call_command('locale_sync_db', iana_path=self.iana, stdout=StringIO())
+        variant.refresh_from_db()
+        self.assertEqual(variant.prefixes, [])
+
     def test_extlang_relationships_are_refreshed_from_its_own_record(self) -> None:
         """
         Store and clear extlang metadata independently of the primary language.

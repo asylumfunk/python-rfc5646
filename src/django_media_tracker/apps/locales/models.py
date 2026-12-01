@@ -318,6 +318,11 @@ class VariantSubtag(RegisteredSubtag):
     Represent an IANA variant subtag.
     """
 
+    prefixes = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Recommended IANA tag prefixes in registry order.',
+    )
     code = models.CharField(
         max_length=8,
         unique=True,

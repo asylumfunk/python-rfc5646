@@ -388,6 +388,7 @@ def sync_database(paths: dict[str, Path]) -> None:
             VariantSubtag(
                 code=code,
                 name=registry_value(record, 'Description'),
+                prefixes=record.get('Prefix', []),
                 added_on=registry_date(record, 'Added'),
                 deprecated_on=registry_date(record, 'Deprecated'),
             )
@@ -395,6 +396,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         ],
         'code',
         'name',
+        'prefixes',
         'added_on',
         'deprecated_on',
     )
