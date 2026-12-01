@@ -19,8 +19,8 @@ class LanguageGroupType(StrEnum):
     Identify the group classifications used by ISO 639-2.
     """
 
-    LANGUAGE_GROUP = 'language group'
-    REMAINDER_GROUP = 'remainder group'
+    LANGUAGE_GROUP = 'L'
+    REMAINDER_GROUP = 'R'
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +66,11 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]
     Read groups by alpha-3 code and keep the first line of each footnote.
     """
     snapshot = json.loads(path.read_text(encoding='utf-8'))
+    group_types = {
+        '': None,
+        'language group': LanguageGroupType.LANGUAGE_GROUP,
+        'remainder group': LanguageGroupType.REMAINDER_GROUP,
+    }
     footnotes = {
         note_id.rsplit('-', 1)[-1].lower(): next(iter(text.splitlines()), '')
         for note_id, text in snapshot.get('notes', {}).items()
@@ -74,9 +79,9 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]
         {
             '_alpha3': record['alpha3'],
             'name': record['name_en'],
-            '_iso639_2_group_type': LanguageGroupType(label)
-            if (label := record['iso_639_2'].partition('\n')[0].strip())
-            else None,
+            '_iso639_2_group_type': group_types[
+                record['iso_639_2'].partition('\n')[0].strip()
+            ],
             '_hierarchy': record['hierarchy'],
             'notes': footnotes[letter.lower()]
             if (letter := record['notes'].strip())

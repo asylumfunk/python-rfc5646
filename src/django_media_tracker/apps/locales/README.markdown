@@ -67,8 +67,8 @@ for ISO 639-3 and ISO 639-5. ISO 639-5 groups expose their immediate
 The `notes` field contains the first line of the matching published footnote when
 the group references a footnote.
 ISO 639-5 records classify shared ISO 639-2 group codes using the
-`iso639_5.LanguageGroupType` enum, with values `LANGUAGE_GROUP` and
-`REMAINDER_GROUP`.
+`iso639_5.LanguageGroupType` enum. `LANGUAGE_GROUP` has value `L` and
+`REMAINDER_GROUP` has value `R`.
 An ISO 639-2 record's `group_type` returns the classification published for
 its code in ISO 639-5, or `None` when no classification is available.
 Use `.values()` to iterate over records, including language groups and

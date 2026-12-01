@@ -65,6 +65,8 @@ class LanguageDataTests(TestCase):
             iso639_5.LanguageGroupType.LANGUAGE_GROUP,
         )
         self.assertIsNone(iso639_5.LANGUAGES['aav']._iso639_2_group_type)
+        self.assertEqual(iso639_5.LanguageGroupType.LANGUAGE_GROUP.value, 'L')
+        self.assertEqual(iso639_5.LanguageGroupType.REMAINDER_GROUP.value, 'R')
         self.assertFalse(hasattr(germanic, 'name_fr'))
         self.assertIn(iso639_5.LANGUAGES['aav'], iso639_5.LANGUAGES.values())
 
