@@ -117,6 +117,7 @@ accept case-insensitive alpha-3 codes, such as `meta.COUNTRIES['and']`.
 Iterate over records with `meta.COUNTRIES.values()`. The combined collection
 and geographic `countries` mappings also accept three-digit
 ISO numeric codes, such as `meta.COUNTRIES['020']` for Andorra.
+Use `unm49.COUNTRIES['020']` to look up the UN record directly by M49 code.
 A UN area without an alpha-2 code uses its
 three-digit M49 code as its key. The combined mapping retains entries
 from either source and prefers the ISO short name for its `name` property.

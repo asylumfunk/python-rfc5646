@@ -208,17 +208,10 @@ class RegionSubtag(_Subtag):
         """
         from django_media_tracker.apps.locales.geography import unm49
 
-        if len(self.subtag) == 2 and self.subtag.isalpha():
+        if (len(self.subtag) == 2 and self.subtag.isalpha()) or (
+            len(self.subtag) == 3 and self.subtag.isascii() and self.subtag.isdecimal()
+        ):
             return unm49.COUNTRIES.get(self.subtag)
-        if len(self.subtag) == 3 and self.subtag.isascii() and self.subtag.isdecimal():
-            return next(
-                (
-                    country
-                    for country in unm49.COUNTRIES.values()
-                    if country.code == self.subtag
-                ),
-                None,
-            )
         return None
 
     @property

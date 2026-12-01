@@ -6,6 +6,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -124,7 +125,25 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
     return countries
 
 
-COUNTRIES = CountryCollection(
+class UNM49CountryCollection(CountryCollection[UNM49Country]):
+    """
+    Index UN countries and areas by M49 codes and their ISO aliases.
+    """
+
+    @cached_property
+    def _countries_by_m49_code(self) -> dict[str, UNM49Country]:
+        return {country.code: country for country in self._countries.values()}
+
+    def __getitem__(self, code: str) -> UNM49Country:
+        """
+        Resolve three-digit M49 codes or fall back to ISO code lookup.
+        """
+        if len(code) == 3 and code.isascii() and code.isdecimal():
+            return self._countries_by_m49_code[code]
+        return super().__getitem__(code)
+
+
+COUNTRIES = UNM49CountryCollection(
     load_countries, alpha3_code=lambda country: country._iso_alpha3_code
 )
 

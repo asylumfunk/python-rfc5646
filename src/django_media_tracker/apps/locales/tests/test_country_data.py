@@ -102,6 +102,28 @@ class CountryDataTests(TestCase):
         self.assertIsNone(countries.get('XX'))
         load.assert_called_once_with()
 
+    def test_un_country_collection_accepts_m49_codes(self) -> None:
+        """
+        Resolve padded M49 codes for countries and areas without adding keys.
+        """
+        countries = unm49.UNM49CountryCollection(
+            lambda: unm49.load_countries(self.un_path),
+            alpha3_code=lambda country: country._iso_alpha3_code,
+        )
+
+        self.assertIs(countries['020'], countries['AD'])
+        self.assertIs(countries['020'], countries['and'])
+        self.assertEqual(countries['999'].name, 'Example area')
+        self.assertIsNone(countries.get('20'))
+        self.assertIsNone(countries.get('000'))
+        self.assertEqual(
+            list(countries),
+            [
+                'AD',
+                '999',
+            ],
+        )
+
     def test_meta_collection_accepts_numeric_codes(self) -> None:
         """
         Resolve padded numeric codes to the same records as alpha-2 codes.
@@ -483,7 +505,9 @@ class CountryDataTests(TestCase):
         self.assertNotIn('076', north_america.countries)
 
     def _patch_geography(self) -> meta.MetaCountryCollection:
-        un_countries = unm49.load_countries(self.un_path)
+        un_countries = unm49.UNM49CountryCollection(
+            lambda: unm49.load_countries(self.un_path)
+        )
         countries = meta.MetaCountryCollection(
             lambda: meta.combine_countries(
                 iso3166_1.load_countries(self.iso_path),
