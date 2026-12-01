@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,6 +24,12 @@ _USER_ASSIGNED_ALPHA2_RANGES = (
     'QM-QZ',
     'XA-XZ',
     'ZZ',
+)
+_USER_ASSIGNED_ALPHA3_RANGES = (
+    'AAA-AAZ',
+    'QMA-QZZ',
+    'XAA-XZZ',
+    'ZZA-ZZZ',
 )
 
 
@@ -58,14 +65,14 @@ class ISO3166Country:
         """
         from django_media_tracker.apps.locales.subtag import iana
 
-        return iana.REGIONS.get(self.code)
+        return iana.REGIONS.get(self._alpha2_code) if self._alpha2_code else None
 
     @property
     def code(self) -> str:
         """
-        Return the ISO 3166-1 alpha-2 code.
+        Return the alpha-2 code or the sole code of a user-assigned entry.
         """
-        return self._alpha2_code
+        return self._alpha2_code or self._alpha3_code or self._numeric_code
 
     @property
     def name(self) -> str:
@@ -86,7 +93,7 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
             if date_text := entry.get('date'):
                 entry['date'] = date.fromisoformat(date_text)
         country = ISO3166Country(**{f'_{key}': value for key, value in record.items()})
-        code = country.code
+        code = country._alpha2_code
         if not code or code in countries:
             raise ValueError(f'Missing or duplicate ISO 3166-1 alpha-2 code: {code!r}')
         countries[code] = country
@@ -94,17 +101,27 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
 
 
 def _load_user_assigned_codes() -> dict[str, ISO3166Country]:
+    alpha2 = (
+        code
+        for bounds in _USER_ASSIGNED_ALPHA2_RANGES
+        for code in expand_alpha_range(bounds, width=2)
+    )
+    alpha3 = (
+        code
+        for bounds in _USER_ASSIGNED_ALPHA3_RANGES
+        for code in expand_alpha_range(bounds, width=3)
+    )
+    numeric = (str(number) for number in range(900, 1000))
     return {
         code: ISO3166Country(
-            _alpha2_code=code,
-            _alpha3_code='',
-            _numeric_code='',
+            _alpha2_code=code if len(code) == 2 else '',
+            _alpha3_code=code if len(code) == 3 and code.isalpha() else '',
+            _numeric_code=code if code.isdecimal() else '',
             _short_name='USER-ASSIGNED',
             _short_name_lower_case='User-assigned',
             _status='User-assigned',
         )
-        for bounds in _USER_ASSIGNED_ALPHA2_RANGES
-        for code in expand_alpha_range(bounds, width=2)
+        for code in chain(alpha2, alpha3, numeric)
     }
 
 
@@ -113,7 +130,7 @@ USER_ASSIGNED = CountryCollection(_load_user_assigned_codes)
 
 class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
     """
-    Resolve current countries, user-assigned alpha-2 codes, and historical aliases.
+    Resolve current countries, user-assigned codes, and historical aliases.
     """
 
     @cached_property

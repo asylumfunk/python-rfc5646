@@ -243,7 +243,7 @@ class CountryDataTests(TestCase):
             collection.__dict__['_countries'] = records
             collection.__dict__.pop('_countries_by_alpha3_code', None)
             self.assertIs(collection['aNd'], records['AD'])
-            self.assertIsNone(collection.get('ZZZ'))
+            self.assertIsNone(collection.get('ABC'))
             self.assertEqual(list(collection), list(records))
 
         countries = self._patch_geography()

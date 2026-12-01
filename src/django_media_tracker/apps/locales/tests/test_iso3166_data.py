@@ -223,7 +223,9 @@ class ISO3166DataTests(TestCase):
             *('X' + letter for letter in ascii_uppercase),
             'ZZ',
         }
-        self.assertEqual(set(iso3166_1.USER_ASSIGNED), expected)
+        self.assertEqual(
+            {code for code in iso3166_1.USER_ASSIGNED if len(code) == 2}, expected
+        )
         for code in expected:
             with self.subTest(code=code):
                 entry = countries[code.lower()]
@@ -236,6 +238,39 @@ class ISO3166DataTests(TestCase):
         self.assertEqual(list(countries), ['AD'])
         self.assertIsNone(countries.get('QM-QZ'))
         self.assertIsNone(countries.get('XA..XZ'))
+
+    def test_user_assigned_alpha3_and_numeric_lookup(self) -> None:
+        """
+        Resolve each reserved code independently of the other code formats.
+        """
+        countries = iso3166_1.ISO3166CountryCollection(dict)
+        alpha2_prefixes = tuple(
+            code for code in iso3166_1.USER_ASSIGNED if len(code) == 2
+        )
+        alpha3 = {
+            prefix + suffix for prefix in alpha2_prefixes for suffix in ascii_uppercase
+        }
+        numeric = {str(number) for number in range(900, 1000)}
+        self.assertEqual(
+            {code for code in iso3166_1.USER_ASSIGNED if len(code) == 3},
+            alpha3 | numeric,
+        )
+        for code in alpha3 | numeric:
+            with self.subTest(code=code):
+                placeholder = countries[code.lower()]
+                self.assertIs(placeholder, iso3166_1.USER_ASSIGNED[code])
+                self.assertEqual(placeholder.code, code)
+                self.assertEqual(placeholder._alpha2_code, '')
+                self.assertEqual(
+                    placeholder._alpha3_code, code if code.isalpha() else ''
+                )
+                self.assertEqual(
+                    placeholder._numeric_code, code if code.isdecimal() else ''
+                )
+                self.assertIsNone(placeholder.iana_region)
+        for code in ('900-999', 'QMA-QZZ', '899', '1000', 'QAA', 'ZZ0'):
+            self.assertIsNone(countries.get(code))
+        self.assertEqual(list(countries), [])
 
     def test_duplicate_keys_raise(self) -> None:
         """
