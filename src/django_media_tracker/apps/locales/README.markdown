@@ -37,6 +37,16 @@ The separate
 footnotes in the UN's Changes section. Use `--un-m-49-history-path` to
 override its destination. [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes)
 
+Use `unm49.HISTORY['200']` for Czechoslovakia's change records and its
+immediate successors. `records` preserves each matching row and its referenced
+footnotes. `successor_codes` lists the known three-digit codes, and `successors`
+links to current countries or geographic entries, or to another history entry
+when the successor code is itself historical. For example, `532` links to `530`
+and Aruba (`533`). Successor codes are sorted numerically. The loader derives
+links from the snapshot's change notes and footnotes, with annotated additions
+for relationships documented only in prose or the 1999 print edition.
+A code with no documented successor has an empty tuple.
+
 The IANA registry is saved as published. The CLDR script metadata is saved as
 `data/scripts_unicode-cldr-metadata.csv`. Use `--unicode-cldr-metadata-path`
 to override that destination.

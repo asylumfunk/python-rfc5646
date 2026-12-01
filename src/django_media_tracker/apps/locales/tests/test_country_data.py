@@ -161,6 +161,71 @@ class CountryDataTests(TestCase):
             ],
         )
 
+    def test_un_history_indexes_every_change_and_resolves_successors(self) -> None:
+        """
+        Preserve grouped rows and link splits, merges, and historical successors.
+        """
+        history = unm49.HISTORY
+        self.assertIsNone(history.get('20'))
+        self.assertIsNone(history.get('000'))
+        self.assertIsNone(unm49.COUNTRIES.get('200'))
+        self.assertEqual(history['200'].records[0].country_or_area, 'Czechoslovakia')
+        self.assertEqual(
+            history['200'].successors,
+            (
+                unm49.COUNTRIES['203'],
+                unm49.COUNTRIES['703'],
+            ),
+        )
+        self.assertEqual(history['278'].successors, (unm49.COUNTRIES['276'],))
+        self.assertIs(history['532'].records[0], history['530'].records[0])
+        self.assertIn('Aruba', history['532'].records[0].footnotes[0])
+        self.assertIs(history['532'].successors[0], history['530'])
+        self.assertEqual(
+            history['532'].successors[0].successor_codes, ('531', '534', '535')
+        )
+        self.assertIs(history['062'].successors[0], unm49.SUBREGIONS['034'])
+        self.assertIs(history['062'].successors[1], unm49.SUBREGIONS['143'])
+        self.assertEqual(len(history['807'].records), 2)
+        self.assertEqual(history['274'].successors, ())
+        self.assertEqual(len(history['810'].successors), 15)
+        for entry in history.values():
+            with self.subTest(code=entry.code):
+                self.assertEqual(
+                    tuple(successor.code for successor in entry.successors),
+                    entry.successor_codes,
+                )
+
+    def test_un_history_derives_successor_codes_from_snapshot_notes(self) -> None:
+        """
+        Discover new links from the source and deduplicate repeated references.
+        """
+        path = self.un_path.with_suffix('.json')
+        path.write_text(
+            '{"history":['
+            '{"change_type":"code_change","m49_codes":["902"],'
+            '"country_or_area":"New area","date_of_change":"2026",'
+            '"note":"Formerly part of Former area (numerical code 900)."},'
+            '{"change_type":"code_reintroduced","m49_codes":["903"],'
+            '"country_or_area":"Reintroduced area","date_of_change":null,'
+            '"note":"See footnote 1/"},'
+            '{"change_type":"code_no_longer_in_use","m49_codes":["900"],'
+            '"country_or_area":"Former area","date_of_change":null,'
+            '"note":"As of 2026, refer to New area (code 902)."}],'
+            '"notes":{"ftn1":"Reintroduced area (numerical code 903) formed '
+            'from Former area (numerical code 900)."}}',
+            encoding='utf-8',
+        )
+        history = unm49.load_history(path)
+        self.assertEqual(
+            history['900'].successor_codes,
+            (
+                '902',
+                '903',
+            ),
+        )
+        self.assertEqual(history['902'].successor_codes, ())
+
     def test_country_collections_accept_alpha3_aliases(self) -> None:
         """
         Resolve alpha-3 aliases without adding entries or losing primary keys.

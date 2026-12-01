@@ -1,8 +1,10 @@
 """
-Represent countries and areas from the synced UN M49 overview.
+Represent countries, areas, and historical changes from UN M49 snapshots.
 """
 
 import csv
+import json
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_un-m-49.csv'
+HISTORY_PATH = REFERENCE_DIRECTORY / 'country_un-m-49_history.json'
 COUNTRY_COLUMNS = {
     'Global Code': 'global_code',
     'Global Name': 'global_name',
@@ -426,3 +429,153 @@ GROUPINGS = CountryCollection(
         ),
     },
 )
+
+
+# These successors are described in prose without a matching code-change row.
+# https://unstats.un.org/unsd/methodology/m49/#changes (footnotes 4 and 8)
+# https://unstats.un.org/unsd/publication/SeriesM/Series_M49_Rev4%281999%29_en.pdf#page=49
+_SUPPLEMENTAL_SUCCESSORS = {
+    '532': (  # Netherlands Antilles including Aruba
+        '530',  # Netherlands Antilles after Aruba separated
+    ),
+    '810': (  # USSR
+        '112',  # Belarus
+        '804',  # Ukraine
+    ),
+    '890': (  # Socialist Federal Republic of Yugoslavia
+        '891',  # Yugoslavia, later Serbia and Montenegro
+    ),
+}
+
+_FORMER_CODE = re.compile(
+    r'^(?:Formerly part of|Formerly included in|Part of) .+?'
+    r'\((?:previous )?numerical code ([0-9]{3})\)'
+)
+_M49_CODE_REFERENCE = re.compile(r'\b(?:numerical )?code ([0-9]{3})\b')
+
+
+@dataclass(frozen=True, slots=True)
+class UNM49Change:
+    """
+    Preserve one row from the UN M49 Changes tables.
+    """
+
+    change_type: str
+    m49_codes: tuple[str, ...]
+    country_or_area: str
+    date_of_change: str | None
+    note: str
+    footnotes: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class UNM49HistoricalCode:
+    """
+    Group historical records and immediate successor codes for an M49 code.
+    """
+
+    code: str
+    records: tuple[UNM49Change, ...]
+    successor_codes: tuple[str, ...]
+
+    @property
+    def successors(
+        self,
+    ) -> 'tuple[UNM49Country | _GeographicNode | UNM49HistoricalCode, ...]':
+        """
+        Resolve available successor codes to current entries or historical codes.
+        """
+        collections = (
+            COUNTRIES,
+            PLANETS,
+            REGIONS,
+            SUBREGIONS,
+            INTERMEDIATE_REGIONS,
+            GROUPINGS,
+            HISTORY,
+        )
+        entries = []
+        for code in self.successor_codes:
+            for collection in collections:
+                if (entry := collection.get(code)) is not None:
+                    entries.append(entry)
+                    break
+        return tuple(entries)
+
+
+def _history_successors(records: list[UNM49Change]) -> dict[str, set[str]]:
+    """
+    Derive links from successor rows, retirement notes, and referenced footnotes.
+    """
+    retired_types = ('code_no_longer_in_use', 'code_removed')
+    former_codes = {
+        code
+        for record in records
+        if record.change_type in retired_types
+        for code in record.m49_codes
+    }
+    successors: dict[str, set[str]] = defaultdict(set)
+    for record in records:
+        if record.change_type in retired_types:
+            # These clauses name successor codes directly on the former entry.
+            if match := re.search(r'\b(?:refer to|Merged with) (.+)', record.note):
+                codes = _M49_CODE_REFERENCE.findall(match[1])
+                for former in record.m49_codes:
+                    successors[former].update(codes)
+        elif record.change_type in ('code_change', 'code_reintroduced'):
+            if match := _FORMER_CODE.match(record.note):
+                former = match[1]
+                if former in former_codes:
+                    successors[former].update(record.m49_codes)
+            elif re.fullmatch(r'See footnote [0-9]+/\.?', record.note):
+                # Merge and reintroduction notes can list both sides of a change.
+                for footnote in record.footnotes:
+                    codes = _M49_CODE_REFERENCE.findall(footnote)
+                    if any(code in codes for code in record.m49_codes):
+                        for former in codes:
+                            if former in former_codes:
+                                successors[former].update(record.m49_codes)
+    return successors
+
+
+def load_history(path: Path = HISTORY_PATH) -> dict[str, UNM49HistoricalCode]:
+    """
+    Index the local Changes snapshot by each three-digit code in each row.
+    """
+    snapshot = json.loads(path.read_text(encoding='utf-8'))
+    footnotes = snapshot.get('notes', {})
+    changes: dict[str, list[UNM49Change]] = defaultdict(list)
+    records = []
+    for row in snapshot['history']:
+        record = UNM49Change(
+            change_type=row['change_type'],
+            m49_codes=tuple(row['m49_codes']),
+            country_or_area=row['country_or_area'],
+            date_of_change=row['date_of_change'],
+            note=row['note'],
+            footnotes=tuple(
+                footnotes[key]
+                for number in re.findall(r'\b([0-9]+)/', row['note'])
+                if (key := f'ftn{number}') in footnotes
+            ),
+        )
+        records.append(record)
+        for code in record.m49_codes:
+            changes[code].append(record)
+
+    successors = _history_successors(records)
+    for code, additional_codes in _SUPPLEMENTAL_SUCCESSORS.items():
+        if code in changes:
+            successors[code].update(additional_codes)
+
+    return {
+        code: UNM49HistoricalCode(
+            code,
+            tuple(changes_for_code),
+            tuple(sorted(successors[code])),
+        )
+        for code, changes_for_code in changes.items()
+    }
+
+
+HISTORY = CountryCollection(load_history)
