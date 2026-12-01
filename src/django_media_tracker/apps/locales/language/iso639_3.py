@@ -18,10 +18,10 @@ COLUMN_FIELDS = {
     'part2b': '_alpha3b',
     'part2t': '_alpha3t',
     'part1': '_alpha2',
-    'scope': 'scope',
-    'language_type': 'type',
+    'scope': '_scope',
+    'language_type': '_type',
     'ref_name': 'name',
-    'comment': 'comment',
+    'comment': '_comment',
 }
 
 
@@ -58,10 +58,10 @@ class ISO6393Language:
     _alpha3b: str | None
     _alpha3t: str | None
     _alpha2: str | None
-    scope: LanguageScope
-    type: LanguageType
+    _scope: LanguageScope
+    _type: LanguageType
     name: str
-    comment: str | None
+    _comment: str | None
 
     @property
     def code(self) -> str:
@@ -97,13 +97,13 @@ def parse_languages(
             )
         fields = {key: value or None for key, value in row.items()}
         try:
-            fields['scope'] = LanguageScope(row['scope'])
+            fields['_scope'] = LanguageScope(row['_scope'])
         except ValueError as error:
             raise ValueError(
                 f'{source}: invalid ISO 639-3 scope on line {reader.line_num}.'
             ) from error
         try:
-            fields['type'] = LanguageType(row['type'])
+            fields['_type'] = LanguageType(row['_type'])
         except ValueError as error:
             raise ValueError(
                 f'{source}: invalid ISO 639-3 language type on line {reader.line_num}.'

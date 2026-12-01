@@ -110,9 +110,9 @@ def sync_primary_languages(
             names[language.code] = language.name
             if language._alpha2:
                 names[language._alpha2] = language.name
-        language_types[language.code] = language.type.value
+        language_types[language.code] = language._type.value
         if language._alpha2:
-            language_types[language._alpha2] = language.type.value
+            language_types[language._alpha2] = language._type.value
 
     for row in read_rows(paths['iso-639-5'], 'languages'):
         names[row['alpha3']] = row['name_en']

@@ -33,7 +33,7 @@ class ISO6395LanguageGroup:
     name: str
     _iso639_2_group_type: LanguageGroupType | None
     _hierarchy: str
-    notes: str
+    _notes: str
 
     @property
     def code(self) -> str:
@@ -83,7 +83,7 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]
                 record['iso_639_2'].partition('\n')[0].strip()
             ],
             '_hierarchy': record['hierarchy'],
-            'notes': footnotes[letter.lower()]
+            '_notes': footnotes[letter.lower()]
             if (letter := record['notes'].strip())
             else '',
         }

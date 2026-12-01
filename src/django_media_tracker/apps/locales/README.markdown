@@ -54,17 +54,18 @@ name from the ISO 639-2 snapshot for `name`.
 Use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 `iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']` for a lookup.
 The ISO 639-2 and ISO 639-3 collections accept available alternate codes.
-ISO 639-3 records expose `scope` as a string-compatible `LanguageScope`
+ISO 639-3 records expose `_scope` as a string-compatible `LanguageScope`
 enum with values `I` (individual), `M` (macrolanguage), and `S` (special).
-Their `type` uses the string-compatible `LanguageType` enum with values
+Their `_type` uses the string-compatible `LanguageType` enum with values
 `L` (living), `E` (extinct), `H` (historical), `C` (constructed), and
 `S` (special). The loader also accepts the legacy `A` (ancient) code.
+The `_comment` field holds any comment supplied in the ISO 639-3 snapshot.
 The `code` property returns the alpha-2 code for ISO 639-1, the
 terminological alpha-3 code for ISO 639-2, and the alpha-3 identifier
 for ISO 639-3 and ISO 639-5. ISO 639-5 groups expose their immediate
 `parent` and a tuple of direct `children`. A top-level group has
 `parent=None`, and a group without children returns an empty tuple.
-The `notes` field contains the first line of the matching published footnote when
+The `_notes` field contains the first line of the matching published footnote when
 the group references a footnote.
 ISO 639-5 records classify shared ISO 639-2 group codes using the
 `iso639_5.LanguageGroupType` enum. `LANGUAGE_GROUP` has value `L` and

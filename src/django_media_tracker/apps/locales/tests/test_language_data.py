@@ -112,8 +112,8 @@ class LanguageDataTests(TestCase):
         path.write_text(json.dumps(snapshot), encoding='utf-8')
 
         groups = iso639_5.load_languages(path)
-        self.assertEqual(groups['ccn'].notes, 'See note d.')
-        self.assertEqual(groups['cau'].notes, '')
+        self.assertEqual(groups['ccn']._notes, 'See note d.')
+        self.assertEqual(groups['cau']._notes, '')
 
     def test_iso639_5_resolves_immediate_parents_and_children(self) -> None:
         """
@@ -170,10 +170,10 @@ class LanguageDataTests(TestCase):
         Convert published scope codes to string-compatible enum members.
         """
         languages = iso639_3.LANGUAGES
-        self.assertIs(languages['eng'].scope, iso639_3.LanguageScope.INDIVIDUAL)
-        self.assertIs(languages['hbs'].scope, iso639_3.LanguageScope.MACROLANGUAGE)
-        self.assertIs(languages['und'].scope, iso639_3.LanguageScope.SPECIAL)
-        self.assertEqual(languages['eng'].scope, 'I')
+        self.assertIs(languages['eng']._scope, iso639_3.LanguageScope.INDIVIDUAL)
+        self.assertIs(languages['hbs']._scope, iso639_3.LanguageScope.MACROLANGUAGE)
+        self.assertIs(languages['und']._scope, iso639_3.LanguageScope.SPECIAL)
+        self.assertEqual(languages['eng']._scope, 'I')
 
     def test_iso639_3_rejects_unknown_scope_codes(self) -> None:
         """
@@ -200,10 +200,13 @@ class LanguageDataTests(TestCase):
             ('S', iso639_3.LanguageType.SPECIAL),
         ):
             with self.subTest(code=code):
-                snapshot = header + f'eng\teng\teng\ten\tI\t{code}\tEnglish\t\n'
+                snapshot = (
+                    header + f'eng\teng\teng\ten\tI\t{code}\tEnglish\tExample comment\n'
+                )
                 language = iso639_3.parse_languages(snapshot)['eng']
-                self.assertIs(language.type, expected)
-                self.assertEqual(language.type, code)
+                self.assertIs(language._type, expected)
+                self.assertEqual(language._type, code)
+                self.assertEqual(language._comment, 'Example comment')
                 self.assertFalse(hasattr(language, 'language_type'))
         with self.assertRaisesRegex(
             ValueError, 'invalid ISO 639-3 language type on line 2'
