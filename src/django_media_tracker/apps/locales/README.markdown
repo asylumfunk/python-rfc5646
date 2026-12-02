@@ -12,7 +12,7 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes fourteen bundled snapshots in
+It refreshes fifteen bundled snapshots in
 `src/django_media_tracker/apps/locales/data/`. Wheels and source distributions
 include those snapshots. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.csv`. The command skips
@@ -25,6 +25,10 @@ available attributes. Debian's `iso-codes` project supplies the ISO 3166-2
 subdivision list and ISO 3166-3 former country list. The command saves them
 as `data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
+The ISO 3166-1 reservations snapshot is stored as
+`data/country_iso-3166-1_reserved.json`. Use `--iso-3166-1-reserved-path`
+to override its destination. See the [geography README](geography/README.markdown)
+for lookup examples.
 `locale_sync_files` saves the ISO 639-2 text as published in
 `data/language_iso-639-2.txt`.
 The ISO 639-3 language, macrolanguage membership, and retirement tables are

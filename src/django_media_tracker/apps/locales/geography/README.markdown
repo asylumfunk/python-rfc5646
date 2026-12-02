@@ -11,6 +11,17 @@ without an assigned country name. Iterate over the placeholders with
 `iso3166_1.USER_ASSIGNED` or over the published country and area
 assignments with `iso3166_1.COUNTRIES`.
 
+`iso3166_1.RESERVED_CODES` covers exceptional, transitional, and indeterminate
+reservations in the bundled ISO Online Browsing Platform mirror. It accepts
+alpha-2 codes and any associated alpha-3 or numeric codes present in the source.
+For example, `RESERVED_CODES['AC']` and `RESERVED_CODES['ASC']` return the same
+reservation. Use `RESERVED_CODES.lookup_all('891')` for a numeric code shared by
+multiple records. It returns the reservations for `CS` and `YU`. A direct
+lookup requires exactly one match. Country resolution stays in `COUNTRIES`,
+where `UK` still resolves to `GB`. The sync corrects the mirror's Ascension
+Island row to `AC` / `ASC` using ISO's published decoding table.
+[ISO reservation categories](https://www.iso.org/glossary-for-iso-3166.html) · [ISO decoding table](https://gtldresult.icann.org/applicationstatus/applicationdetails%3Adownloadattachment/99237?t%3Aac=1481#page=1)
+
 ## Discrepancies
 
 ### UN M49

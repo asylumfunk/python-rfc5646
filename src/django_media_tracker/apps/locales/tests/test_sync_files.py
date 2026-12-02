@@ -92,7 +92,9 @@ class LocaleSyncFilesTests(SimpleTestCase):
             sync_files.ISO_FORMER_COUNTRIES_URL: self.former_countries,
             sync_files.ISO_COUNTRY_DETAILS_URL: (
                 b'{"countries":[{"alpha2_code":"AU","alpha3_code":"AUS",'
-                b'"numeric_code":36,"status":"Officially assigned","subdivisions":[]}]}'
+                b'"numeric_code":36,"status":"Officially assigned","subdivisions":[]},'
+                b'{"alpha2_code":"GF","alpha3_code":"ASC",'
+                b'"short_name":"Ascension Island","status":"Exceptionally reserved"}]}'
             ),
             f'{sync_files.ISO_COUNTRY_NAMES_URL}-EN.csv': b'Alpha-2,Alpha-3\nAU,AUS\n',
             f'{sync_files.ISO_COUNTRY_NAMES_URL}-FR.csv': (
@@ -166,6 +168,13 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.assertEqual(country['numeric_code'], '036')
         self.assertEqual(country['short_name_fr'], 'Australie')
         self.assertEqual(country['subdivisions'], [])
+        reservations = self.read_json('country_iso-3166-1_reserved.json')[
+            'reserved_codes'
+        ]
+        self.assertEqual(len(reservations), 1)
+        self.assertEqual(reservations[0]['alpha2_code'], 'AC')
+        self.assertEqual(reservations[0]['alpha3_code'], 'ASC')
+        self.assertEqual(reservations[0]['name'], 'Ascension Island')
         self.assertEqual(
             (self.output / 'country_iso-3166-2.json').read_bytes(),
             self.subdivisions,

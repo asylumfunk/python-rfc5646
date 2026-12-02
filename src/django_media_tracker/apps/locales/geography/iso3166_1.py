@@ -3,8 +3,12 @@ Represent countries and territories from the synced ISO 3166-1 snapshot.
 """
 
 import json
+import re
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from functools import cached_property
 from itertools import chain
 from pathlib import Path
@@ -19,6 +23,7 @@ if TYPE_CHECKING:
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.json'
+RESERVED_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_reserved.json'
 _USER_ASSIGNED_ALPHA2_RANGES = (
     'AA',
     'QM-QZ',
@@ -80,6 +85,104 @@ class ISO3166Country:
         Return the record's display name.
         """
         return self._short_name_lower_case
+
+
+class ReservationStatus(StrEnum):
+    """
+    Identify the three ISO 3166-1 reservation categories.
+    """
+
+    EXCEPTIONAL = 'Exceptionally reserved'
+    TRANSITIONAL = 'Transitionally reserved'
+    INDETERMINATE = 'Indeterminately reserved'
+
+
+@dataclass(frozen=True, slots=True)
+class ISO3166ReservedCode:
+    """
+    Store a reservation and any other codes associated with its source record.
+    """
+
+    code: str
+    status: ReservationStatus
+    name: str | None = None
+    alpha3_code: str | None = None
+    numeric_code: str | None = None
+
+
+def index_reserved_codes(
+    rows: Iterable[dict[str, str | None]], *, source: Path | str
+) -> dict[str, ISO3166ReservedCode]:
+    """
+    Validate and index reserved records by their alpha-2 codes.
+    """
+    reservations = {}
+    for row in rows:
+        code = row['alpha2_code']
+        alpha3 = row.get('alpha3_code')
+        numeric = row.get('numeric_code')
+        if not code or not re.fullmatch(r'[A-Z]{2}', code):
+            raise ValueError(f'{source}: invalid reserved alpha-2 code {code!r}.')
+        if code in reservations:
+            raise ValueError(f'{source}: duplicate reserved alpha-2 code {code!r}.')
+        if alpha3 is not None and not re.fullmatch(r'[A-Z]{3}', alpha3):
+            raise ValueError(f'{source}: invalid reserved alpha-3 code {alpha3!r}.')
+        if numeric is not None and not re.fullmatch(r'[0-9]{3}', numeric):
+            raise ValueError(f'{source}: invalid associated numeric code {numeric!r}.')
+        reservations[code] = ISO3166ReservedCode(
+            code=code,
+            status=ReservationStatus(row['status']),
+            name=row.get('name'),
+            alpha3_code=alpha3,
+            numeric_code=numeric,
+        )
+    if not reservations:
+        raise ValueError(f'{source}: no ISO 3166-1 reserved codes.')
+    return reservations
+
+
+def load_reserved_codes(path: Path = RESERVED_PATH) -> dict[str, ISO3166ReservedCode]:
+    """
+    Read reserved ISO 3166-1 elements from the local snapshot.
+    """
+    rows = json.loads(path.read_text(encoding='utf-8'))['reserved_codes']
+    return index_reserved_codes(rows, source=path)
+
+
+class ISO3166ReservedCodeCollection(CountryCollection[ISO3166ReservedCode]):
+    """
+    Look up reserved elements and preserve shared historical numeric codes.
+    """
+
+    @cached_property
+    def _by_related_code(self) -> dict[str, tuple[ISO3166ReservedCode, ...]]:
+        entries: dict[str, list[ISO3166ReservedCode]] = defaultdict(list)
+        for record in self._countries.values():
+            for code in (record.alpha3_code, record.numeric_code):
+                if code is not None:
+                    entries[code].append(record)
+        return {code: tuple(records) for code, records in entries.items()}
+
+    def lookup_all(self, code: str) -> tuple[ISO3166ReservedCode, ...]:
+        """
+        Return all records matching an alpha-2, alpha-3, or numeric code.
+        """
+        key = code.upper()
+        if (record := self._countries.get(key)) is not None:
+            return (record,)
+        return self._by_related_code.get(key, ())
+
+    def __getitem__(self, code: str) -> ISO3166ReservedCode:
+        """
+        Return the unique match for a reserved or associated code.
+        """
+        matches = self.lookup_all(code)
+        if len(matches) != 1:
+            raise KeyError(code)
+        return matches[0]
+
+
+RESERVED_CODES = ISO3166ReservedCodeCollection(load_reserved_codes)
 
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:

@@ -272,6 +272,36 @@ class ISO3166DataTests(TestCase):
             self.assertIsNone(countries.get(code))
         self.assertEqual(list(countries), [])
 
+    def test_reserved_codes_distinguish_status_and_shared_numeric_codes(self) -> None:
+        """
+        Resolve reservations independently of published countries and aliases.
+        """
+        reservations = iso3166_1.RESERVED_CODES
+        self.assertIs(reservations['asc'], reservations['AC'])
+        self.assertIs(
+            reservations['AC'].status, iso3166_1.ReservationStatus.EXCEPTIONAL
+        )
+        self.assertIs(
+            reservations['bur'].status, iso3166_1.ReservationStatus.TRANSITIONAL
+        )
+        self.assertIs(
+            reservations['AP'].status, iso3166_1.ReservationStatus.INDETERMINATE
+        )
+        self.assertIs(reservations['680'], reservations['crq'])
+        self.assertEqual(
+            reservations.lookup_all('891'),
+            (
+                reservations['CS'],
+                reservations['YU'],
+            ),
+        )
+        with self.assertRaises(KeyError):
+            reservations['891']
+        self.assertEqual(reservations.lookup_all('GF'), ())
+        self.assertEqual(reservations.lookup_all('ZZ'), ())
+        self.assertEqual(iso3166_1.COUNTRIES['UK'].code, 'GB')
+        self.assertEqual(iso3166_1.COUNTRIES['104'].code, 'MM')
+
     def test_duplicate_keys_raise(self) -> None:
         """
         Reject repeated codes instead of silently replacing records.

@@ -15,6 +15,7 @@ from urllib.request import Request
 from urllib.request import urlopen
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography import iso3166_1
 from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
@@ -158,6 +159,37 @@ def load_iso_countries(fetch: Download) -> bytes:
         )
         countries.append(row)
     return encode_json('countries', countries)
+
+
+def load_iso_reserved_codes(fetch: Download) -> bytes:
+    """
+    Extract reservation records from the same OBP mirror as the country snapshot.
+    """
+    snapshot = json.loads(fetch(ISO_COUNTRY_DETAILS_URL))['countries']
+    reserved_statuses = {status.value for status in iso3166_1.ReservationStatus}
+    records = []
+    for row in snapshot:
+        if row['status'] not in reserved_statuses:
+            continue
+        code = row['alpha2_code']
+        alpha3 = row.get('alpha3_code')
+        # The mirror mislabels Ascension Island as GF. ISO lists AC / ASC.
+        if code == 'GF' and alpha3 == 'ASC':
+            code = 'AC'
+        numeric = row.get('numeric_code')
+        records.append(
+            {
+                'alpha2_code': code,
+                'alpha3_code': alpha3,
+                'numeric_code': str(numeric).zfill(3) if numeric is not None else None,
+                'name': row.get('short_name_lower_case') or row.get('short_name'),
+                'status': row['status'],
+            },
+        )
+    iso3166_1.index_reserved_codes(records, source=ISO_COUNTRY_DETAILS_URL)
+    return encode_json(
+        'reserved_codes', sorted(records, key=lambda row: row['alpha2_code'])
+    )
 
 
 def load_iso_country_json(
@@ -506,6 +538,11 @@ DATASETS = (
         'iso-3166-1',
         'country_iso-3166-1.json',
         load_iso_countries,
+    ),
+    (
+        'iso-3166-1-reserved',
+        iso3166_1.RESERVED_PATH.name,
+        load_iso_reserved_codes,
     ),
     (
         'iso-3166-2',
