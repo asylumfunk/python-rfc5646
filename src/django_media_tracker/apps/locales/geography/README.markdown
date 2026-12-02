@@ -182,6 +182,25 @@ including multiple successors for splits.
 | `872` | `WKUM` Wake Island | Wake Island | `WKUM` → `UM` | `581` |
 | `891` | `CSXX` Serbia and Montenegro<br>`YUCS` Yugoslavia, (Socialist) Federal Republic of | Serbia and Montenegro | `CSXX` has no single successor<br>`YUCS` → `CS` | `499`, `688` |
 
+### ISO 3166
+
+- **ISO 3166-1.** The 248 shared current entries agree on their codes.
+  ISO lists Taiwan separately as `TW` / `TWN` / `158`. The UN permits `158`
+  for statistical use, and its Overview treats Taiwan as part of China
+  (`156`). ISO also distinguishes reserved and user-assigned alphabetic
+  codes. Both standards allow `900`–`999` for local use. See
+  [current country and area coverage](#current-country-and-area-coverage),
+  [English display names](#english-display-names), and
+  [other code assignments](#geographic-scope-and-other-code-assignments).
+- **ISO 3166-2.** ISO codes administrative subdivisions within a country.
+  M49 codes statistical regions and groupings that can span countries.
+  [Geographic scope](#geographic-scope-and-other-code-assignments)
+- **ISO 3166-3.** ISO uses alpha-4 codes for former country names. The same
+  three-digit code can appear on an ISO former record and remain current
+  in M49, as with `104` for Burma and Myanmar. M49 can also list several
+  numeric successors where the ISO former record encodes no single
+  successor. [Historical code comparison](#historical-code-coverage)
+
 ## Unsupported
 
 ### UN M49
@@ -191,3 +210,12 @@ online Changes tables, which document changes since 1982, with a few
 supplemental successor links. Older codes found only in archived print
 editions are unsupported. There are no current plans to add lookup support
 for those codes. [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes)
+
+### ISO 3166
+
+| Area | Unsupported behavior |
+| --- | --- |
+| ISO 3166-1 assignments and reservations | There is no lookup for which assignments or reservations were in effect on a given date. `RESERVED_CODES` exposes the bundled records and their categories without evaluating conditions on how a reservation may be used. |
+| ISO 3166-2 subdivisions | The Python collection exposes the bundled subdivision hierarchy. There is no historical subdivision lookup by code or date. |
+| ISO 3166-3 former country names | Former records are available by alpha-4 code. The ISO lookup does not enumerate successor sets for splits with multiple successors. |
+| Django storage | Reserved ISO 3166-1 elements, ISO 3166-2 subdivisions, and ISO 3166-3 former country records have no dedicated Django models. |
