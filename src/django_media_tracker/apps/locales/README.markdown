@@ -22,7 +22,7 @@ the other datasets before reporting errors.
 
 ## Data sources
 
-This table covers the 14 files refreshed by `locale_sync_files` and the
+This table covers the 16 files refreshed by `locale_sync_files` and the
 bundled Unicode license file. Dates are shown in UTC. An asterisk (`*`)
 marks a local-file-mtime fallback because no remote modified date was
 available. Since the sync command preserves timestamps for unchanged files
@@ -32,7 +32,9 @@ necessarily the last date the command checked it.
 <!-- locale-data-sources:start -->
 | Data source | Bundled file | Format | Encoding | Snapshot | Remote Date | Last Synced |
 | --- | --- | --- | --- | --- | --- | --- |
-| [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [English country names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv) | [country_iso-3166-1.json](data/country_iso-3166-1.json) | JSON | UTF-8 | Combined assigned and reserved records from three sources | 2026-11-30* | 2026-11-30 |
+| [Country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json) | [country_iso-3166-1_details.json](data/country_iso-3166-1_details.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-12-03 |
+| [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json) | [country_iso-3166-1_assignments.json](data/country_iso-3166-1_assignments.json) | JSON | UTF-8 | Derived subset of assignments missing from country details | 2026-11-30* | 2026-12-03 |
+| [English country names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json) | [country_iso-3166-1_english.csv](data/country_iso-3166-1_english.csv) | CSV | UTF-8 | Derived subset of fallback English fields | 2026-11-30* | 2026-12-03 |
 | [ISO 3166-2 subdivisions](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-2.json) | [country_iso-3166-2.json](data/country_iso-3166-2.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
 | [ISO 3166-3 former countries](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-3.json) | [country_iso-3166-3.json](data/country_iso-3166-3.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
 | [UN M49 overview](https://unstats.un.org/unsd/methodology/m49/overview/) | [country_un-m-49.csv](data/country_un-m-49.csv) | Semicolon-delimited CSV | UTF-8 with BOM | Derived from the page's HTML table | 2026-12-01* | 2026-12-01 |
@@ -58,13 +60,13 @@ multiple sources, Remote Date is the earliest available source date.
 `†` The Unicode data license is bundled but is not refreshed by
 `locale_sync_files`.
 
-The ISO 3166-1 snapshot contains assigned and reserved records. The
-`iso3166_1.COUNTRIES` and `iso3166_1.RESERVED_CODES` collections build separate
-views from the shared snapshot at load time. The ISO assignment list validates
-assigned codes; the English names feed supplies fallback details when the
-country-details source omits an assigned entry. Debian's `iso-codes` project supplies the ISO 3166-2
-subdivision list and ISO 3166-3 former country list. The command saves them
-as `data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
+The ISO 3166-1 country-details snapshot preserves assigned and reserved source
+records. The ISO assignment and English snapshots contain only fallback data
+for assigned countries missing from that source. `iso3166_1.COUNTRIES` combines
+these snapshots at load time, while `iso3166_1.RESERVED_CODES` reads the details
+snapshot. Debian's `iso-codes` project supplies the ISO 3166-2 subdivision list
+and ISO 3166-3 former country list. The command saves them as
+`data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
 See the [geography README](geography/README.markdown) for lookup examples.
 `locale_sync_files` saves the ISO 639-2 text as published in

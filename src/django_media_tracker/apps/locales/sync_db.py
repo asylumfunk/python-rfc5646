@@ -9,6 +9,7 @@ from typing import TypeVar
 from django.db import models
 from django.db import transaction
 
+from django_media_tracker.apps.locales.geography import iso3166_1
 from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.models import Country
@@ -338,13 +339,17 @@ def sync_database(paths: dict[str, Path]) -> None:
         Country,
         [
             Country(
-                alpha2=row['alpha2_code'],
-                alpha3=row['alpha3_code'],
-                numeric_code=row['numeric_code'],
-                name=row['short_name_lower_case'] or row['short_name'],
-                name_full=row['full_name'] or '',
+                alpha2=country._alpha2_code,
+                alpha3=country._alpha3_code,
+                numeric_code=country._numeric_code,
+                name=country._short_name_lower_case or country._short_name,
+                name_full=country._full_name or '',
             )
-            for row in read_rows(paths['iso-3166-1'], 'countries')
+            for country in iso3166_1.load_countries(
+                paths['iso-3166-1-details'],
+                paths['iso-3166-1-assignments'],
+                paths['iso-3166-1-english'],
+            ).values()
         ],
         'alpha2',
         'alpha3',

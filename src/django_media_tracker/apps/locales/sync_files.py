@@ -174,62 +174,82 @@ def encode_json(
     return f'{data}\n'.encode()
 
 
-def load_iso_countries(fetch: Download) -> bytes:
+def load_iso_country_details(fetch: Download) -> bytes:
     """
-    Combine ISO assignments with the complete country-details source.
+    Preserve the full country-details and reservations source as published.
+    """
+    return load_iso_country_json(
+        fetch,
+        url=ISO_COUNTRY_DETAILS_URL,
+        key='countries',
+        record_type='country details',
+    )
+
+
+def _iso_country_fallbacks(
+    fetch: Download,
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """
+    Extract records missing from country details and their English-only data.
     """
     assignments = json.loads(fetch(ISO_COUNTRY_ASSIGNMENTS_URL))['3166-1']
-    assignments_by_code = {row['alpha_2']: row for row in assignments}
-    snapshot = json.loads(fetch(ISO_COUNTRY_DETAILS_URL))['countries']
-    if not isinstance(snapshot, list) or not snapshot:
-        raise ValueError('No assigned country details found in the OBP snapshot.')
-    english = load_country_names(fetch, 'EN')
-    records: list[dict[str, object]] = []
-    assigned_codes: set[str] = set()
-    for source_row in snapshot:
-        row = source_row.copy()
-        code = row.get('alpha2_code')
-        alpha3 = row.get('alpha3_code')
+    details = json.loads(fetch(ISO_COUNTRY_DETAILS_URL))['countries']
+    assigned_codes = set()
+    for record in details:
+        code = record.get('alpha2_code')
+        alpha3 = record.get('alpha3_code')
         # The mirror mislabels Ascension Island as GF. ISO lists AC / ASC.
         if code == 'GF' and alpha3 == 'ASC':
-            row['alpha2_code'] = 'AC'
             code = 'AC'
-        assignment = assignments_by_code.get(code)
-        if row.get('status') == 'Officially assigned':
-            if assignment is None:
-                raise ValueError(f'Country details contain unassigned code {code!r}.')
-            expected = (assignment['alpha_3'], assignment['numeric'])
-            actual = (
-                alpha3,
-                str(row.get('numeric_code')).zfill(3),
-            )
-            if actual != expected:
-                raise ValueError(f'Country sources disagree on the codes for {code}.')
+        if record.get('status') == 'Officially assigned':
             assigned_codes.add(code)
-        records.append(row)
 
-    for code, assignment in assignments_by_code.items():
-        if code in assigned_codes:
-            continue
-        fallback = english[code]
-        fallback_codes = (fallback['Alpha-3'], fallback['Numeric'])
-        expected_codes = (assignment['alpha_3'], assignment['numeric'])
-        if fallback_codes != expected_codes:
-            raise ValueError(f'Country sources disagree on the codes for {code}.')
-        records.append(
-            {
-                'alpha2_code': code,
-                'alpha3_code': assignment['alpha_3'],
-                'numeric_code': assignment['numeric'],
-                'short_name': assignment['name'].upper(),
-                'short_name_lower_case': assignment['name'],
-                'independent': 'Yes' if fallback['Independent'] == 'true' else 'No',
-                'remarks': fallback['Remarks'] or None,
-                'status': 'Officially assigned',
-            },
-        )
-    records.sort(key=lambda row: row['alpha2_code'])
-    return encode_json('countries', records)
+    missing = [
+        assignment
+        for assignment in assignments
+        if assignment['alpha_2'] not in assigned_codes
+    ]
+    english = load_country_names(fetch, 'EN')
+    assignment_records = [
+        {
+            'alpha_2': row['alpha_2'],
+            'alpha_3': row['alpha_3'],
+            'numeric': row['numeric'],
+            'name': row['name'],
+        }
+        for row in missing
+    ]
+    english_records = [
+        {
+            'Alpha-2': row['alpha_2'],
+            'Independent': english[row['alpha_2']]['Independent'],
+            'Remarks': english[row['alpha_2']]['Remarks'],
+        }
+        for row in missing
+    ]
+    return assignment_records, english_records
+
+
+def load_iso_country_unique_assignments(fetch: Download) -> bytes:
+    """
+    Store ISO assignment records absent from the country-details source.
+    """
+    assignments, _ = _iso_country_fallbacks(fetch)
+    data = json.dumps({'3166-1': assignments}, ensure_ascii=False, indent=2)
+    return f'{data}\n'.encode()
+
+
+def load_iso_country_unique_english(fetch: Download) -> bytes:
+    """
+    Store English fields needed only for countries absent from details.
+    """
+    _, records = _iso_country_fallbacks(fetch)
+    output = StringIO(newline='')
+    columns = ('Alpha-2', 'Independent', 'Remarks')
+    writer = csv.DictWriter(output, fieldnames=columns, lineterminator='\n')
+    writer.writeheader()
+    writer.writerows(records)
+    return output.getvalue().encode('utf-8')
 
 
 def load_country_names(fetch: Download, language: str) -> dict[str, dict[str, str]]:
@@ -575,16 +595,35 @@ def load_iana_registry(fetch: Download) -> bytes:
 
 DATASETS = (
     Dataset(
-        'iso-3166-1',
-        'country_iso-3166-1.json',
-        load_iso_countries,
+        'iso-3166-1-details',
+        'country_iso-3166-1_details.json',
+        load_iso_country_details,
+        (('country details and reservations', ISO_COUNTRY_DETAILS_URL),),
+        'JSON, UTF-8',
+        'Copy',
+    ),
+    Dataset(
+        'iso-3166-1-assignments',
+        'country_iso-3166-1_assignments.json',
+        load_iso_country_unique_assignments,
         (
             ('ISO 3166-1 assignments', ISO_COUNTRY_ASSIGNMENTS_URL),
             ('country details and reservations', ISO_COUNTRY_DETAILS_URL),
-            ('English country names', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
         ),
         'JSON, UTF-8',
-        'Combined assigned and reserved records from three sources',
+        'Derived subset containing assignments missing from country details',
+    ),
+    Dataset(
+        'iso-3166-1-english',
+        'country_iso-3166-1_english.csv',
+        load_iso_country_unique_english,
+        (
+            ('English country names', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
+            ('country details and reservations', ISO_COUNTRY_DETAILS_URL),
+            ('ISO 3166-1 assignments', ISO_COUNTRY_ASSIGNMENTS_URL),
+        ),
+        'CSV, UTF-8',
+        'Derived subset containing fallback English fields',
     ),
     Dataset(
         'iso-3166-2',

@@ -2,6 +2,7 @@
 Represent countries and territories from the synced ISO 3166-1 snapshot.
 """
 
+import csv
 import json
 import re
 from collections import defaultdict
@@ -22,7 +23,10 @@ from django_media_tracker.apps.locales.geography import iso3166_3
 if TYPE_CHECKING:
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
-DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.json'
+DETAILS_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_details.json'
+ASSIGNMENTS_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_assignments.json'
+ENGLISH_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_english.csv'
+DEFAULT_PATH = DETAILS_PATH
 _USER_ASSIGNED_ALPHA2_RANGES = (
     'AA',
     'QM-QZ',
@@ -201,11 +205,53 @@ class ISO3166ReservedCodeCollection(CountryCollection[ISO3166ReservedCode]):
 RESERVED_CODES = ISO3166ReservedCodeCollection(load_reserved_codes)
 
 
-def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
+def load_countries(
+    path: Path = DEFAULT_PATH,
+    assignments_path: Path | None = None,
+    english_path: Path | None = None,
+) -> dict[str, ISO3166Country]:
     """
-    Build an assigned-country view from the shared ISO 3166-1 snapshot.
+    Build assigned countries from the details and fallback snapshots.
     """
     records = json.loads(path.read_text(encoding='utf-8'))['countries']
+    if path == DEFAULT_PATH:
+        assignments_path = assignments_path or ASSIGNMENTS_PATH
+        english_path = english_path or ENGLISH_PATH
+    if (assignments_path is None) != (english_path is None):
+        raise ValueError('Both ISO assignment and English fallback paths are required.')
+    if assignments_path is not None and english_path is not None:
+        assignments = json.loads(assignments_path.read_text(encoding='utf-8'))[
+            '3166-1'
+        ]
+        with english_path.open(encoding='utf-8', newline='') as source:
+            english = {
+                row['Alpha-2']: row
+                for row in csv.DictReader(source)
+            }
+        present_codes = {
+            record.get('alpha2_code')
+            for record in records
+            if record.get('status') == 'Officially assigned'
+        }
+        for assignment in assignments:
+            code = assignment['alpha_2']
+            if code in present_codes:
+                continue
+            fallback = english[code]
+            records.append(
+                {
+                    'alpha2_code': code,
+                    'alpha3_code': assignment['alpha_3'],
+                    'numeric_code': assignment['numeric'],
+                    'short_name': assignment['name'].upper(),
+                    'short_name_lower_case': assignment['name'],
+                    'independent': (
+                        'Yes' if fallback['Independent'] == 'true' else 'No'
+                    ),
+                    'remarks': fallback['Remarks'] or None,
+                    'status': 'Officially assigned',
+                },
+            )
     countries: dict[str, ISO3166Country] = {}
     for record in records:
         if record.get('status') not in (None, 'Officially assigned'):

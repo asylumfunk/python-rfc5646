@@ -45,7 +45,9 @@ namespaces = false
 
 [tool.setuptools.package-data]
 'django_media_tracker.apps.locales' = [
-    'data/country_iso-3166-1.json',
+    'data/country_iso-3166-1_assignments.json',
+    'data/country_iso-3166-1_details.json',
+    'data/country_iso-3166-1_english.csv',
     'data/country_iso-3166-2.json',
     'data/country_iso-3166-3.json',
     'data/country_un-m-49.csv',
