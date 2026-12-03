@@ -24,8 +24,7 @@ if TYPE_CHECKING:
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
 DETAILS_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_details.json'
-ASSIGNMENTS_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_assignments.json'
-ENGLISH_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_english.csv'
+FALLBACK_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_fallback.csv'
 DEFAULT_PATH = DETAILS_PATH
 _USER_ASSIGNED_ALPHA2_RANGES = (
     'AA',
@@ -207,47 +206,45 @@ RESERVED_CODES = ISO3166ReservedCodeCollection(load_reserved_codes)
 
 def load_countries(
     path: Path = DEFAULT_PATH,
-    assignments_path: Path | None = None,
-    english_path: Path | None = None,
+    fallback_path: Path | None = None,
 ) -> dict[str, ISO3166Country]:
     """
     Build assigned countries from the details and fallback snapshots.
     """
     records = json.loads(path.read_text(encoding='utf-8'))['countries']
     if path == DEFAULT_PATH:
-        assignments_path = assignments_path or ASSIGNMENTS_PATH
-        english_path = english_path or ENGLISH_PATH
-    if (assignments_path is None) != (english_path is None):
-        raise ValueError('Both ISO assignment and English fallback paths are required.')
-    if assignments_path is not None and english_path is not None:
-        assignments = json.loads(assignments_path.read_text(encoding='utf-8'))[
-            '3166-1'
-        ]
-        with english_path.open(encoding='utf-8', newline='') as source:
-            english = {
-                row['Alpha-2']: row
-                for row in csv.DictReader(source)
-            }
+        fallback_path = fallback_path or FALLBACK_PATH
+    if fallback_path is not None:
+        with fallback_path.open(encoding='utf-8', newline='') as source:
+            fallbacks = list(csv.DictReader(source))
         present_codes = {
             record.get('alpha2_code')
             for record in records
             if record.get('status') == 'Officially assigned'
         }
-        for assignment in assignments:
-            code = assignment['alpha_2']
+        for fallback in fallbacks:
+            code = fallback['Alpha-2']
             if code in present_codes:
                 continue
-            fallback = english[code]
+            independent = fallback['Independent']
+            if independent == 'true':
+                independent = 'Yes'
+            elif independent == 'false':
+                independent = 'No'
+            elif independent == '':
+                independent = None
+            else:
+                raise ValueError(
+                    f'Invalid English ISO 3166-1 Independent value: {independent!r}'
+                )
             records.append(
                 {
                     'alpha2_code': code,
-                    'alpha3_code': assignment['alpha_3'],
-                    'numeric_code': assignment['numeric'],
-                    'short_name': assignment['name'].upper(),
-                    'short_name_lower_case': assignment['name'],
-                    'independent': (
-                        'Yes' if fallback['Independent'] == 'true' else 'No'
-                    ),
+                    'alpha3_code': fallback['Alpha-3'],
+                    'numeric_code': fallback['Numeric'],
+                    'short_name': fallback['Name'].upper(),
+                    'short_name_lower_case': fallback['Name'],
+                    'independent': independent,
                     'remarks': fallback['Remarks'] or None,
                     'status': 'Officially assigned',
                 },

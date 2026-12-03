@@ -188,9 +188,9 @@ def load_iso_country_details(fetch: Download) -> bytes:
 
 def _iso_country_fallbacks(
     fetch: Download,
-) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+) -> list[dict[str, object]]:
     """
-    Extract records missing from country details and their English-only data.
+    Extract complete fallback records absent from country details.
     """
     assignments = json.loads(fetch(ISO_COUNTRY_ASSIGNMENTS_URL))['3166-1']
     details = json.loads(fetch(ISO_COUNTRY_DETAILS_URL))['countries']
@@ -210,42 +210,26 @@ def _iso_country_fallbacks(
         if assignment['alpha_2'] not in assigned_codes
     ]
     english = load_country_names(fetch, 'EN')
-    assignment_records = [
-        {
-            'alpha_2': row['alpha_2'],
-            'alpha_3': row['alpha_3'],
-            'numeric': row['numeric'],
-            'name': row['name'],
-        }
-        for row in missing
-    ]
-    english_records = [
+    return [
         {
             'Alpha-2': row['alpha_2'],
+            'Alpha-3': row['alpha_3'],
+            'Numeric': row['numeric'],
+            'Name': row['name'],
             'Independent': english[row['alpha_2']]['Independent'],
             'Remarks': english[row['alpha_2']]['Remarks'],
         }
         for row in missing
     ]
-    return assignment_records, english_records
 
 
-def load_iso_country_unique_assignments(fetch: Download) -> bytes:
+def load_iso_country_fallback(fetch: Download) -> bytes:
     """
-    Store ISO assignment records absent from the country-details source.
+    Store complete fallback records absent from the country-details source.
     """
-    assignments, _ = _iso_country_fallbacks(fetch)
-    data = json.dumps({'3166-1': assignments}, ensure_ascii=False, indent=2)
-    return f'{data}\n'.encode()
-
-
-def load_iso_country_unique_english(fetch: Download) -> bytes:
-    """
-    Store English fields needed only for countries absent from details.
-    """
-    _, records = _iso_country_fallbacks(fetch)
+    records = _iso_country_fallbacks(fetch)
     output = StringIO(newline='')
-    columns = ('Alpha-2', 'Independent', 'Remarks')
+    columns = ('Alpha-2', 'Alpha-3', 'Numeric', 'Name', 'Independent', 'Remarks')
     writer = csv.DictWriter(output, fieldnames=columns, lineterminator='\n')
     writer.writeheader()
     writer.writerows(records)
@@ -603,27 +587,16 @@ DATASETS = (
         'Copy',
     ),
     Dataset(
-        'iso-3166-1-assignments',
-        'country_iso-3166-1_assignments.json',
-        load_iso_country_unique_assignments,
+        'iso-3166-1-fallback',
+        'country_iso-3166-1_fallback.csv',
+        load_iso_country_fallback,
         (
             ('ISO 3166-1 assignments', ISO_COUNTRY_ASSIGNMENTS_URL),
             ('country details and reservations', ISO_COUNTRY_DETAILS_URL),
-        ),
-        'JSON, UTF-8',
-        'Derived subset containing assignments missing from country details',
-    ),
-    Dataset(
-        'iso-3166-1-english',
-        'country_iso-3166-1_english.csv',
-        load_iso_country_unique_english,
-        (
             ('English country names', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
-            ('country details and reservations', ISO_COUNTRY_DETAILS_URL),
-            ('ISO 3166-1 assignments', ISO_COUNTRY_ASSIGNMENTS_URL),
         ),
         'CSV, UTF-8',
-        'Derived subset containing fallback English fields',
+        'Derived assigned-country fallback records',
     ),
     Dataset(
         'iso-3166-2',

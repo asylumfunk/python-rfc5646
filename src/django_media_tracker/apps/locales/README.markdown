@@ -22,7 +22,7 @@ the other datasets before reporting errors.
 
 ## Data sources
 
-This table covers the 16 files refreshed by `locale_sync_files` and the
+This table covers the 15 files refreshed by `locale_sync_files` and the
 bundled Unicode license file. Dates are shown in UTC. An asterisk (`*`)
 marks a local-file-mtime fallback because no remote modified date was
 available. Since the sync command preserves timestamps for unchanged files
@@ -33,8 +33,7 @@ necessarily the last date the command checked it.
 | Data source | Bundled file | Format | Encoding | Snapshot | Remote Date | Last Synced |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json) | [country_iso-3166-1_details.json](data/country_iso-3166-1_details.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-12-03 |
-| [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json) | [country_iso-3166-1_assignments.json](data/country_iso-3166-1_assignments.json) | JSON | UTF-8 | Derived subset of assignments missing from country details | 2026-11-30* | 2026-12-03 |
-| [English country names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json) | [country_iso-3166-1_english.csv](data/country_iso-3166-1_english.csv) | CSV | UTF-8 | Derived subset of fallback English fields | 2026-11-30* | 2026-12-03 |
+| [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [English country names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv) | [country_iso-3166-1_fallback.csv](data/country_iso-3166-1_fallback.csv) | CSV | UTF-8 | Derived assigned-country fallback records | 2026-11-30* | 2026-12-03 |
 | [ISO 3166-2 subdivisions](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-2.json) | [country_iso-3166-2.json](data/country_iso-3166-2.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
 | [ISO 3166-3 former countries](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-3.json) | [country_iso-3166-3.json](data/country_iso-3166-3.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
 | [UN M49 overview](https://unstats.un.org/unsd/methodology/m49/overview/) | [country_un-m-49.csv](data/country_un-m-49.csv) | Semicolon-delimited CSV | UTF-8 with BOM | Derived from the page's HTML table | 2026-12-01* | 2026-12-01 |
@@ -61,11 +60,11 @@ multiple sources, Remote Date is the earliest available source date.
 `locale_sync_files`.
 
 The ISO 3166-1 country-details snapshot preserves assigned and reserved source
-records. The ISO assignment and English snapshots contain only fallback data
-for assigned countries missing from that source. `iso3166_1.COUNTRIES` combines
-these snapshots at load time, while `iso3166_1.RESERVED_CODES` reads the details
-snapshot. Debian's `iso-codes` project supplies the ISO 3166-2 subdivision list
-and ISO 3166-3 former country list. The command saves them as
+records. A derived fallback CSV combines the assignment and English fields
+needed for assigned countries missing from that source. `iso3166_1.COUNTRIES`
+combines these snapshots at load time, while `iso3166_1.RESERVED_CODES` reads
+the details snapshot. Debian's `iso-codes` project supplies the ISO 3166-2
+subdivision list and ISO 3166-3 former country list. The command saves them as
 `data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
 See the [geography README](geography/README.markdown) for lookup examples.

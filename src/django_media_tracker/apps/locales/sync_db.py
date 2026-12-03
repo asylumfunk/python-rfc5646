@@ -347,8 +347,7 @@ def sync_database(paths: dict[str, Path]) -> None:
             )
             for country in iso3166_1.load_countries(
                 paths['iso-3166-1-details'],
-                paths['iso-3166-1-assignments'],
-                paths['iso-3166-1-english'],
+                paths['iso-3166-1-fallback'],
             ).values()
         ],
         'alpha2',
