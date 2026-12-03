@@ -57,19 +57,20 @@ necessarily the last date the command checked it.
 1. <a id="derived-snapshot-note-1"></a>[country_iso-3166-1_fallback.csv](data/country_iso-3166-1_fallback.csv):
    Keeps only assigned countries missing from Country details. Combines their
    ISO codes and English name with the English table's `Independent` and
-   `Remarks` values. Omits all other assignment and English-table rows and
-   fields.
+   `Remarks` values.
+   - Omits all other assignment and English-table rows and fields.
 2. <a id="derived-snapshot-note-2"></a>[country_un-m-49.csv](data/country_un-m-49.csv): Extracts the overview's
-   country table into semicolon-delimited CSV. Omits the surrounding HTML,
-   page text, and presentation markup.
+   country table into semicolon-delimited CSV.
+   - Omits the surrounding HTML, page text, and presentation markup.
 3. <a id="derived-snapshot-note-3"></a>[country_un-m-49_history.json](data/country_un-m-49_history.json): Extracts
    the five historical tables, maps their headings to change types, splits
-   comma-separated codes into lists, and preserves footnotes. Omits page
-   markup and content outside those tables and their notes.
+   comma-separated codes into lists, and preserves footnotes.
+   - Omits page markup and content outside those tables and their notes.
 4. <a id="derived-snapshot-note-4"></a>[language_iso-639-5.csv](data/language_iso-639-5.csv): Converts the group
    table to CSV and repeats each referenced footnote's first line in its group
-   row. Omits `name_fr`, the French second line of `iso_639_2`, and the second
-   (French) line of each footnote.
+   row.
+   - Omits `name_fr`, the French second line of `iso_639_2`, and the second
+     (French) line of each footnote.
 
 `*` The source returned no usable remote modification date, so this is the
 bundled file's local modification date. For derived datasets assembled from
