@@ -76,6 +76,7 @@ class Dataset:
     format: str
     snapshot: str
     embedded_date_pattern: str | None = None
+    note_number: int | None = None
 
 
 @dataclass(frozen=True)
@@ -613,7 +614,8 @@ DATASETS = (
             ('English country names', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
         ),
         'CSV, UTF-8',
-        'Derived assigned-country fallback records',
+        'Derived',
+        note_number=1,
     ),
     Dataset(
         'iso-3166-2',
@@ -647,7 +649,8 @@ DATASETS = (
         load_m49_countries,
         (('UN M49 overview', M49_URL),),
         'Semicolon-delimited CSV, UTF-8 with BOM',
-        "Derived from the page's HTML table",
+        'Derived',
+        note_number=2,
     ),
     Dataset(
         'un-m-49-history',
@@ -655,7 +658,8 @@ DATASETS = (
         load_m49_history,
         (('UN M49 changes', M49_HISTORY_URL),),
         'JSON, UTF-8',
-        'Derived from HTML tables and footnotes',
+        'Derived',
+        note_number=3,
     ),
     Dataset(
         'iso-639-2',
@@ -695,7 +699,8 @@ DATASETS = (
         load_iso_639_5,
         (('ISO 639-5 list', ISO_639_5_URL),),
         'CSV, UTF-8',
-        'Derived from HTML tables and footnotes, with full footnotes per group',
+        'Derived',
+        note_number=4,
     ),
     Dataset(
         'iso-15924',

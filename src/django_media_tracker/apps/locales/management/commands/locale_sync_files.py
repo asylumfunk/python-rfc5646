@@ -118,10 +118,16 @@ class Command(BaseCommand):
             sources = ', '.join(
                 f'[{html.escape(label)}]({url})' for label, url in dataset.sources
             )
+            snapshot = dataset.snapshot
+            if dataset.note_number is not None:
+                snapshot = (
+                    'Derived<sup><a href="#derived-snapshot-note-'
+                    f'{dataset.note_number}">{dataset.note_number}</a></sup>'
+                )
             rows.append(
                 f'| {sources} | '
                 f'[{dataset.filename}](data/{dataset.filename}) | '
-                f'{file_format} | {encoding} | {dataset.snapshot} | '
+                f'{file_format} | {encoding} | {snapshot} | '
                 f'{modified} | {local_time} |'
             )
 
