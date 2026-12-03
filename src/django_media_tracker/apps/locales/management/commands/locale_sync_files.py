@@ -137,7 +137,8 @@ class Command(BaseCommand):
             rows.append(
                 '| [Unicode data license](https://www.unicode.org/license.txt) | '
                 '[unicode-license.txt](data/unicode-license.txt) | '
-                f'Plain text | UTF-8 | Copy† | 2026-01-05 | {local_time} |'
+                'Plain text | UTF-8 | Copy<a href="#unicode-license-note">†</a> | '
+                f'2026-01-05 | {local_time} |'
             )
 
         updated = f'{readme[:start]}\n\n' + '\n'.join(rows) + f'\n\n{readme[end:]}'
@@ -171,7 +172,7 @@ class Command(BaseCommand):
             return min(dates)
         if path.exists():
             timestamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
-            return f'{timestamp:%Y-%m-%d}*'
+            return f'{timestamp:%Y-%m-%d}<a href="#remote-date-note">*</a>'
         return ''
 
     @staticmethod
