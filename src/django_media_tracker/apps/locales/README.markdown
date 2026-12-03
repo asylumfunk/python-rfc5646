@@ -213,8 +213,9 @@ Geography records expose read-only `name` and `code` properties. The ISO
 3166-1 code is alpha-2, the ISO 3166-2 code is the full subdivision code,
 the ISO 3166-3 code is alpha-4, and the UN M49 code is numeric. A combined
 record's `code` is its collection key.
-Dates in ISO 3166-1 `_change_history` entries are exposed as Python
-`datetime.date` objects.
+ISO 3166-1 `_independent` values are exposed as booleans: `Yes` becomes `True`,
+`No` becomes `False`, and an empty source value becomes `None`. Dates in
+`_change_history` entries are exposed as Python `datetime.date` objects.
 
 The UN M49 flags for least developed countries, landlocked developing
 countries, and small island developing states are booleans. A non-empty

@@ -50,7 +50,7 @@ class ISO3166Country:
     _short_name_lower_case: str
     _full_name: str | None = None
     _remarks: str | None = None
-    _independent: str | None = None
+    _independent: bool | None = None
     _territory_name: str | None = None
     _status: str | None = None
     _subdivision_categories: list[dict[str, object]] | None = None
@@ -221,6 +221,15 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
         normalized['short_name_lower_case'] = (
             normalized.get('short_name_lower_case') or normalized['short_name'].title()
         )
+        independent = normalized.get('independent')
+        if independent == 'Yes':
+            normalized['independent'] = True
+        elif independent == 'No':
+            normalized['independent'] = False
+        elif independent in ('', None):
+            normalized['independent'] = None
+        else:
+            raise ValueError(f'Invalid ISO 3166-1 Independent value: {independent!r}')
         country = ISO3166Country(
             **{
                 f'_{key}': value

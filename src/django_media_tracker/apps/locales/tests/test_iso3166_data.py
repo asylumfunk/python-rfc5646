@@ -311,7 +311,15 @@ class ISO3166DataTests(TestCase):
             '{"alpha2_code":"US","alpha3_code":"USA","numeric_code":840,'
             '"short_name":"UNITED STATES",'
             '"short_name_lower_case":"United States",'
-            '"status":"Officially assigned"},'
+            '"independent":"Yes","status":"Officially assigned"},'
+            '{"alpha2_code":"GB","alpha3_code":"GBR","numeric_code":826,'
+            '"short_name":"UNITED KINGDOM",'
+            '"short_name_lower_case":"United Kingdom",'
+            '"independent":"No","status":"Officially assigned"},'
+            '{"alpha2_code":"AQ","alpha3_code":"ATA","numeric_code":10,'
+            '"short_name":"ANTARCTICA",'
+            '"short_name_lower_case":"Antarctica",'
+            '"independent":"","status":"Officially assigned"},'
             '{"alpha2_code":"GF","alpha3_code":"ASC",'
             '"short_name":"Ascension Island",'
             '"status":"Exceptionally reserved"},'
@@ -326,8 +334,11 @@ class ISO3166DataTests(TestCase):
             lambda: iso3166_1.load_reserved_codes(self.path)
         )
 
-        self.assertEqual(list(countries), ['US'])
+        self.assertEqual(set(countries), {'AQ', 'GB', 'US'})
         self.assertEqual(countries['US']._numeric_code, '840')
+        self.assertIs(countries['US']._independent, True)
+        self.assertIs(countries['GB']._independent, False)
+        self.assertIsNone(countries['AQ']._independent)
         self.assertEqual(set(reservations), {'AC', 'AN'})
         self.assertIs(
             reservations['AC'].status,
