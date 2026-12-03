@@ -291,6 +291,7 @@ with a single current replacement. For example, `BU`, `BUR`, and `BUMM`
 resolve to Myanmar, and `UK` resolves to `GB`. Current codes take precedence
 over historical reuse. For a split with no single replacement, use an exact
 alpha-4 code in `iso3166_3.COUNTRIES` to retrieve the former record.
+[ISO 3166-3 splits with no single successor](geography/README.markdown#iso-3166-3-splits-with-no-single-successor)
 [ISO 3166 glossary](https://www.iso.org/ru/glossary-for-iso-3166.html)
 
 The `locales` models store ISO 3166-1 countries and BCP 47 tags.
@@ -342,24 +343,3 @@ preferred value can still be represented with its original code.
 | **UN M49** | Countries and areas are reachable through their geographic hierarchy. All 30 coded geographic nodes in the local snapshot and the North America grouping (`003`) link to IANA. | The hierarchy covers the UN Overview table, with North America provided as a cross-branch grouping. [UN M49 methodology](https://unstats.un.org/unsd/methodology/m49/) |
 | **IANA region subtags** | The local registry exposes 343 individual region entries, including all 42 private-use codes. Django imports those private-use codes as region subtags and preserves `Preferred-Value`, descriptions, and comments. | — |
 | **BCP 47** | `Language.from_string()` handles structured, grandfathered, and private-use-only tags. Pass `canonicalize=True` to apply IANA preferred values. | Extension validation covers syntax and duplicate singletons. Extension-specific rules are outside its scope. [RFC 5646 syntax](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.1) |
-
-## ISO 3166-3 Splits With No Single Successor
-
-The local ISO 3166-3 snapshot contains eight former countries or
-territories with no single successor. Look up the historical record by
-its alpha-4 code in `iso3166_3.COUNTRIES`.
-
-| Alpha-4 | Former alpha-2 | Former alpha-3 | Former country or territory |
-| --- | --- | --- | --- |
-| `ANHH` | `AN` | `ANT` | Netherlands Antilles |
-| `CSHH` | `CS` | `CSK` | Czechoslovakia |
-| `CSXX` | `CS` | `SCG` | Serbia and Montenegro |
-| `FQHH` | `FQ` | `ATF` | French Southern and Antarctic Territories |
-| `GEHH` | `GE` | `GEL` | Gilbert and Ellice Islands |
-| `NTHH` | `NT` | `NTZ` | Neutral Zone |
-| `PCHH` | `PC` | `PCI` | Pacific Islands Trust Territory |
-| `SUHH` | `SU` | `SUN` | Soviet Union |
-
-Yugoslavia (`YUCS`) names `CS` as its immediate successor. That code
-also has no single current successor, so `YUCS` remains unresolved
-in current-country lookups.

@@ -201,6 +201,27 @@ including multiple successors for splits.
   numeric successors where the ISO former record encodes no single
   successor. [Historical code comparison](#historical-code-coverage)
 
+#### ISO 3166-3 Splits With No Single Successor
+
+The local ISO 3166-3 snapshot contains eight former countries or
+territories with no single successor. Look up the historical record by
+its alpha-4 code in `iso3166_3.COUNTRIES`.
+
+| Alpha-4 | Former alpha-2 | Former alpha-3 | Former country or territory |
+| --- | --- | --- | --- |
+| `ANHH` | `AN` | `ANT` | Netherlands Antilles |
+| `CSHH` | `CS` | `CSK` | Czechoslovakia |
+| `CSXX` | `CS` | `SCG` | Serbia and Montenegro |
+| `FQHH` | `FQ` | `ATF` | French Southern and Antarctic Territories |
+| `GEHH` | `GE` | `GEL` | Gilbert and Ellice Islands |
+| `NTHH` | `NT` | `NTZ` | Neutral Zone |
+| `PCHH` | `PC` | `PCI` | Pacific Islands Trust Territory |
+| `SUHH` | `SU` | `SUN` | Soviet Union |
+
+Yugoslavia (`YUCS`) names `CS` as its immediate successor. That code
+also has no single current successor, so `YUCS` remains unresolved
+in current-country lookups.
+
 ## Unsupported
 
 ### UN M49
