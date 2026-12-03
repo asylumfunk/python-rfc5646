@@ -2,6 +2,7 @@
 Test locale reference sync without network access.
 """
 
+import csv
 import json
 from io import StringIO
 from os import utime
@@ -140,7 +141,7 @@ class LocaleSyncFilesTests(SimpleTestCase):
             sync_files.ISO_639_5_URL: (
                 b'<table class="Dynamic639-5OutputTables"><tr><th>Header</th></tr>'
                 b'<tr><td>gem</td><td>Germanic languages</td><td>germaniques</td>'
-                b'<td></td><td>ine : gem</td><td>Note</td></tr>'
+                b'<td></td><td>ine : gem</td><td>a</td></tr>'
                 b'<tr><td colspan="6"><ol><li id="note-a">Note text</li></ol></td></tr>'
                 b'</table>'
             ),
@@ -162,7 +163,7 @@ class LocaleSyncFilesTests(SimpleTestCase):
 
     def test_saves_all_datasets_and_honors_path_override(self) -> None:
         """
-        Save every dataset and retain numeric, bilingual, and nested attributes.
+        Save every dataset and retain the source and derived country fields.
         """
         iana_path = self.root / 'custom' / 'registry.txt'
         with patch.object(
@@ -178,14 +179,20 @@ class LocaleSyncFilesTests(SimpleTestCase):
         )
         for dataset in DATASETS[:-1]:
             self.assertTrue((self.output / dataset.filename).is_file())
-        country_records = self.read_json('country_iso-3166-1.json')['countries']
+        country_records = self.read_json('country_iso-3166-1_details.json')['countries']
         country = next(row for row in country_records if row['alpha2_code'] == 'AU')
         self.assertEqual(str(country['numeric_code']).zfill(3), '036')
         self.assertEqual(country['short_name_lower_case'], 'Australia')
         self.assertNotIn('short_name_fr', country)
+        self.assertEqual(
+            (self.output / 'country_iso-3166-1_fallback.csv').read_text(
+                encoding='utf-8'
+            ),
+            'Alpha-2,Alpha-3,Numeric,Name,Independent,Remarks\n',
+        )
         self.assertFalse((self.output / 'country_iso-3166-1_reserved.json').exists())
         reservations = iso3166_1.load_reserved_codes(
-            self.output / 'country_iso-3166-1.json'
+            self.output / 'country_iso-3166-1_details.json'
         )
         self.assertEqual(len(reservations), 1)
         self.assertEqual(reservations['AC'].alpha3_code, 'ASC')
@@ -249,15 +256,13 @@ class LocaleSyncFilesTests(SimpleTestCase):
             (self.output / 'language_iso-639-3-retirements.tab').read_bytes(),
             self.sources[sync_files.ISO_639_3_RETIREMENTS_URL],
         )
-        self.assertEqual(
-            self.read_json('language_iso-639-5.json')['languages'][0]['notes'], 'Note'
-        )
-        self.assertEqual(
-            self.read_json('language_iso-639-5.json')['notes'],
-            {
-                'note-a': 'Note text',
-            },
-        )
+        with (self.output / 'language_iso-639-5.csv').open(
+            encoding='utf-8', newline=''
+        ) as source:
+            iso639_5_record = next(csv.DictReader(source))
+        self.assertEqual(iso639_5_record['notes'], 'a')
+        self.assertEqual(iso639_5_record['footnote'], 'Note text')
+        self.assertNotIn('name_fr', iso639_5_record)
         self.assertEqual(
             (self.output / 'scripts_iso-15924.txt').read_bytes(),
             self.sources[sync_files.ISO_15924_URL],
@@ -266,7 +271,11 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.assertEqual(fetch.call_count, len(self.sources))
         generated_readme = self.readme_path.read_text(encoding='utf-8')
         self.assertIn(
-            '[country_iso-3166-1.json](data/country_iso-3166-1.json)',
+            '[country_iso-3166-1_details.json](data/country_iso-3166-1_details.json)',
+            generated_readme,
+        )
+        self.assertIn(
+            'Derived<sup><a href="#derived-snapshot-note-4">4</a></sup>',
             generated_readme,
         )
         self.assertIn(

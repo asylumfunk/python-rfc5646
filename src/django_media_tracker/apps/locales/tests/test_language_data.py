@@ -2,7 +2,7 @@
 Test bundled ISO 639 language and language-group lookups.
 """
 
-import json
+import csv
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -91,26 +91,43 @@ class LanguageDataTests(TestCase):
         """
         Read the first line of the matching footnote and retain empty notes.
         """
-        path = Path(self.enterContext(TemporaryDirectory())) / 'groups.json'
+        path = Path(self.enterContext(TemporaryDirectory())) / 'groups.csv'
         note = 'See note d.\r\nVoir la note d.'
-        group = {
-            'alpha3': 'ccn',
-            'name_en': 'North Caucasian languages',
-            'iso_639_2': '',
-            'hierarchy': 'cau : ccn',
-            'notes': 'g',
-        }
-        snapshot = {
-            'languages': [
-                group,
-                dict(group, alpha3='cau', hierarchy='cau', notes=''),
-            ],
-            'notes': {
-                'iso639-5-Note-d': 'A different note.',
-                'iso639-5-Note-g': note,
-            },
-        }
-        path.write_text(json.dumps(snapshot), encoding='utf-8')
+        with path.open('w', encoding='utf-8', newline='') as snapshot:
+            columns = (
+                'alpha3',
+                'name_en',
+                'iso_639_2',
+                'hierarchy',
+                'notes',
+                'footnote',
+            )
+            writer = csv.DictWriter(
+                snapshot,
+                fieldnames=columns,
+                lineterminator='\n',
+            )
+            writer.writeheader()
+            writer.writerows(
+                [
+                    {
+                        'alpha3': 'ccn',
+                        'name_en': 'North Caucasian languages',
+                        'iso_639_2': '',
+                        'hierarchy': 'cau : ccn',
+                        'notes': 'g',
+                        'footnote': note,
+                    },
+                    {
+                        'alpha3': 'cau',
+                        'name_en': 'Caucasian languages',
+                        'iso_639_2': '',
+                        'hierarchy': 'cau',
+                        'notes': '',
+                        'footnote': '',
+                    },
+                ],
+            )
 
         groups = iso639_5.load_languages(path)
         self.assertEqual(groups['ccn']._notes, 'See note d.')

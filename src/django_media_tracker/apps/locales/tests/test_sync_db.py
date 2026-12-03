@@ -80,7 +80,7 @@ class LocaleSyncDatabaseTests(TestCase):
             encoding='utf-8',
         )
         self.write_rows(
-            'country_iso-3166-1.json',
+            'country_iso-3166-1_details.json',
             'countries',
             [
                 {
@@ -93,6 +93,10 @@ class LocaleSyncDatabaseTests(TestCase):
                 },
             ],
         )
+        (self.data / 'country_iso-3166-1_fallback.csv').write_text(
+            'Alpha-2,Alpha-3,Numeric,Name,Independent,Remarks\n',
+            encoding='utf-8',
+        )
         (self.data / 'country_un-m-49.csv').write_text(
             ';'.join(unm49.COUNTRY_COLUMNS)
             + '\n001;World from M49;;;;;;;United States of America;840;US;USA;;;',
@@ -103,15 +107,10 @@ class LocaleSyncDatabaseTests(TestCase):
             'eng\teng\teng\ten\tI\tL\tEnglish from Set 3\t\n',
             encoding='utf-8',
         )
-        self.write_rows(
-            'language_iso-639-5.json',
-            'languages',
-            [
-                {
-                    'alpha3': 'cel',
-                    'name_en': 'Celtic languages',
-                },
-            ],
+        (self.data / 'language_iso-639-5.csv').write_text(
+            'alpha3,name_en,iso_639_2,hierarchy,notes,footnote\n'
+            'cel,Celtic languages,,cel,,\n',
+            encoding='utf-8',
         )
         (self.data / 'scripts_iso-15924.txt').write_text(
             'Latn;215;Latin from ISO 15924;latin;Latin;1.1;2004-05-01\n',

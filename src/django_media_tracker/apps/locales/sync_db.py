@@ -12,6 +12,7 @@ from django.db import transaction
 from django_media_tracker.apps.locales.geography import iso3166_1
 from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.language import iso639_3
+from django_media_tracker.apps.locales.language import iso639_5
 from django_media_tracker.apps.locales.models import Country
 from django_media_tracker.apps.locales.models import ExtendedLanguageSubtag
 from django_media_tracker.apps.locales.models import IANARegistryImport
@@ -117,8 +118,8 @@ def sync_primary_languages(
         if language._alpha2:
             language_types[language._alpha2] = language._type.value
 
-    for row in read_rows(paths['iso-639-5'], 'languages'):
-        names[row['alpha3']] = row['name_en']
+    for code, group in iso639_5.load_languages(paths['iso-639-5']).items():
+        names[code] = group.name
 
     languages = upsert(
         PrimaryLanguageSubtag,
