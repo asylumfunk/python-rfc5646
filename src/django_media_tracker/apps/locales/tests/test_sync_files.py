@@ -209,9 +209,28 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.assertEqual(
             m49_path.read_bytes(),
             (
-                ';'.join(unm49.COUNTRY_COLUMNS)
-                + '\n001;World;;;;;;;Australia;036;AU;AUS;;;'
-            ).encode('utf-8-sig'),
+                ','.join(unm49.COUNTRY_COLUMNS)
+                + '\n'
+                + ','.join(
+                    [
+                        '001',
+                        'World',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        'Australia',
+                        '036',
+                        'AU',
+                        'AUS',
+                        '',
+                        '',
+                        '',
+                    ]
+                )
+            ).encode('utf-8'),
         )
         history = self.read_json('country_un-m-49_history.json')
         changes = history['history']

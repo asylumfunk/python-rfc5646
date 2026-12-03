@@ -129,9 +129,9 @@ def parse_country_rows(
     text: str, *, source: Path | str = 'UN M49'
 ) -> list[dict[str, str]]:
     """
-    Parse the UN Overview's semicolon-delimited English CSV export.
+    Parse the English UN Overview snapshot, keeping codes as text.
     """
-    reader = csv.reader(StringIO(text, newline=''), delimiter=';', strict=True)
+    reader = csv.reader(StringIO(text, newline=''), strict=True)
     header = next(reader, [])
     if header != list(COUNTRY_COLUMNS):
         raise ValueError(f'{source}: invalid UN M49 CSV header.')
@@ -151,7 +151,7 @@ def read_country_rows(path: Path) -> list[dict[str, str]]:
     """
     Read the local English Overview CSV, preserving leading zeros.
     """
-    return parse_country_rows(path.read_text(encoding='utf-8-sig'), source=path)
+    return parse_country_rows(path.read_text(encoding='utf-8'), source=path)
 
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:

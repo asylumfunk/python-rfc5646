@@ -91,8 +91,8 @@ class CountryDataTests(TestCase):
         """
         Save an English UN Overview CSV fixture.
         """
-        with self.un_path.open('w', encoding='utf-8-sig', newline='') as snapshot:
-            writer = csv.writer(snapshot, delimiter=';')
+        with self.un_path.open('w', encoding='utf-8', newline='') as snapshot:
+            writer = csv.writer(snapshot)
             writer.writerow(unm49.COUNTRY_COLUMNS)
             writer.writerows(
                 [record.get(column, '') for column in unm49.COUNTRY_COLUMNS.values()]

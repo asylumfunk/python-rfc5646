@@ -340,16 +340,17 @@ def load_html_table(
 
 def load_m49_countries(fetch: Download) -> bytes:
     """
-    Reproduce the UN Overview's browser-generated English CSV download.
+    Convert the UN Overview's English export table to UTF-8 CSV.
     """
+    # The UN page generates its CSV in the browser from this HTML table.
     table = CodeTable('id', 'downloadTableEN')
     table.feed(fetch(M49_URL).decode('utf-8-sig'))
     table.close()
     stream = StringIO(newline='')
-    csv.writer(stream, delimiter=';', lineterminator='\n').writerows(table.rows)
+    csv.writer(stream, lineterminator='\n').writerows(table.rows)
     text = stream.getvalue().removesuffix('\n')
     unm49.parse_country_rows(text, source=M49_URL)
-    return text.encode('utf-8-sig')
+    return text.encode('utf-8')
 
 
 class M49HistoryTables(CodeTable):
@@ -648,7 +649,7 @@ DATASETS = (
         'country_un-m-49.csv',
         load_m49_countries,
         (('UN M49 overview', M49_URL),),
-        'Semicolon-delimited CSV, UTF-8 with BOM',
+        'CSV, UTF-8',
         'Derived',
         note_number=2,
     ),

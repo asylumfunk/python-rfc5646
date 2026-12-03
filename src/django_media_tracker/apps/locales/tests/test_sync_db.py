@@ -98,9 +98,9 @@ class LocaleSyncDatabaseTests(TestCase):
             encoding='utf-8',
         )
         (self.data / 'country_un-m-49.csv').write_text(
-            ';'.join(unm49.COUNTRY_COLUMNS)
-            + '\n001;World from M49;;;;;;;United States of America;840;US;USA;;;',
-            encoding='utf-8-sig',
+            ','.join(unm49.COUNTRY_COLUMNS)
+            + '\n001,World from M49,,,,,,,United States of America,840,US,USA,,,',
+            encoding='utf-8',
         )
         (self.data / 'language_iso-639-3.tab').write_text(
             'Id\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\tRef_Name\tComment\n'
