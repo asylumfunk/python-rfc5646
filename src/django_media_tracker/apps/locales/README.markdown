@@ -12,7 +12,7 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes fifteen bundled snapshots in
+It refreshes fourteen bundled snapshots in
 `src/django_media_tracker/apps/locales/data/`. Wheels and source distributions
 include those snapshots. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.csv`. The command skips
@@ -22,7 +22,7 @@ the other datasets before reporting errors.
 
 ## Data sources
 
-This table covers the 17 files refreshed by `locale_sync_files` and the
+This table covers the 14 files refreshed by `locale_sync_files` and the
 bundled Unicode license file. Dates are shown in UTC. An asterisk (`*`)
 marks a local-file-mtime fallback because no remote modified date was
 available. Since the sync command preserves timestamps for unchanged files
@@ -32,8 +32,7 @@ necessarily the last date the command checked it.
 <!-- locale-data-sources:start -->
 | Data source | Bundled file | Format | Encoding | Snapshot | Remote Date | Last Synced |
 | --- | --- | --- | --- | --- | --- | --- |
-| [ISO 3166-1 country sources](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json): [details](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [English names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv), [French names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-FR.csv) | [country_iso-3166-1.json](data/country_iso-3166-1.json) | JSON | UTF-8 | Derived from four sources | 2026-11-30* | 2026-11-30 |
-| [ISO 3166-1 reservation source](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json) | [country_iso-3166-1_reserved.json](data/country_iso-3166-1_reserved.json) | JSON | UTF-8 | Derived | 2026-12-01* | 2026-12-01 |
+| [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [English country names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv) | [country_iso-3166-1.json](data/country_iso-3166-1.json) | JSON | UTF-8 | Combined assigned and reserved records from three sources | 2026-11-30* | 2026-11-30 |
 | [ISO 3166-2 subdivisions](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-2.json) | [country_iso-3166-2.json](data/country_iso-3166-2.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
 | [ISO 3166-3 former countries](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-3.json) | [country_iso-3166-3.json](data/country_iso-3166-3.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
 | [UN M49 overview](https://unstats.un.org/unsd/methodology/m49/overview/) | [country_un-m-49.csv](data/country_un-m-49.csv) | Semicolon-delimited CSV | UTF-8 with BOM | Derived from the page's HTML table | 2026-12-01* | 2026-12-01 |
@@ -59,15 +58,15 @@ multiple sources, Remote Date is the earliest available source date.
 `†` The Unicode data license is bundled but is not refreshed by
 `locale_sync_files`.
 
-The ISO country JSON combines public country datasets and preserves their
-available attributes. Debian's `iso-codes` project supplies the ISO 3166-2
+The ISO 3166-1 snapshot contains assigned and reserved records. The
+`iso3166_1.COUNTRIES` and `iso3166_1.RESERVED_CODES` collections build separate
+views from the shared snapshot at load time. The ISO assignment list validates
+assigned codes; the English names feed supplies fallback details when the
+country-details source omits an assigned entry. Debian's `iso-codes` project supplies the ISO 3166-2
 subdivision list and ISO 3166-3 former country list. The command saves them
 as `data/country_iso-3166-2.json` and `data/country_iso-3166-3.json`.
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
-The ISO 3166-1 reservations snapshot is stored as
-`data/country_iso-3166-1_reserved.json`. Use `--iso-3166-1-reserved-path`
-to override its destination. See the [geography README](geography/README.markdown)
-for lookup examples.
+See the [geography README](geography/README.markdown) for lookup examples.
 `locale_sync_files` saves the ISO 639-2 text as published in
 `data/language_iso-639-2.txt`.
 The ISO 639-3 language, macrolanguage membership, and retirement tables are

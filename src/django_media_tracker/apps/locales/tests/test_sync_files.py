@@ -15,6 +15,7 @@ from django.core.management.base import CommandError
 from django.test import SimpleTestCase
 
 from django_media_tracker.apps.locales import sync_files
+from django_media_tracker.apps.locales.geography import iso3166_1
 from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.management.commands import locale_sync_files
 
@@ -102,15 +103,15 @@ class LocaleSyncFilesTests(SimpleTestCase):
             sync_files.ISO_FORMER_COUNTRIES_URL: self.former_countries,
             sync_files.ISO_COUNTRY_DETAILS_URL: (
                 b'{"countries":[{"alpha2_code":"AU","alpha3_code":"AUS",'
-                b'"numeric_code":36,"status":"Officially assigned","subdivisions":[]},'
+                b'"numeric_code":36,"short_name":"AUSTRALIA",'
+                b'"short_name_lower_case":"Australia",'
+                b'"status":"Officially assigned","subdivisions":[]},'
                 b'{"alpha2_code":"GF","alpha3_code":"ASC",'
                 b'"short_name":"Ascension Island","status":"Exceptionally reserved"}]}'
             ),
-            f'{sync_files.ISO_COUNTRY_NAMES_URL}-EN.csv': b'Alpha-2,Alpha-3\nAU,AUS\n',
-            f'{sync_files.ISO_COUNTRY_NAMES_URL}-FR.csv': (
-                'Alpha-2,Alpha-3,Code numérique,Nom court,Nom court minuscule,'
-                'Nom complet,Remarques\nAU,AUS,036,Australie,australie,,\n'
-            ).encode(),
+            f'{sync_files.ISO_COUNTRY_NAMES_URL}-EN.csv': (
+                b'Alpha-2,Alpha-3,Numeric,Independent,Remarks\nAU,AUS,036,false,\n'
+            ),
             sync_files.M49_URL: (
                 f'<table id="downloadTableEN"><tr>{m49_header}</tr><tr>'
                 f'{world}<td>Australia</td><td>036</td><td>AU</td><td>AUS</td>'
@@ -177,17 +178,18 @@ class LocaleSyncFilesTests(SimpleTestCase):
         )
         for dataset in DATASETS[:-1]:
             self.assertTrue((self.output / dataset.filename).is_file())
-        country = self.read_json('country_iso-3166-1.json')['countries'][0]
-        self.assertEqual(country['numeric_code'], '036')
-        self.assertEqual(country['short_name_fr'], 'Australie')
-        self.assertEqual(country['subdivisions'], [])
-        reservations = self.read_json('country_iso-3166-1_reserved.json')[
-            'reserved_codes'
-        ]
+        country_records = self.read_json('country_iso-3166-1.json')['countries']
+        country = next(row for row in country_records if row['alpha2_code'] == 'AU')
+        self.assertEqual(str(country['numeric_code']).zfill(3), '036')
+        self.assertEqual(country['short_name_lower_case'], 'Australia')
+        self.assertNotIn('short_name_fr', country)
+        self.assertFalse((self.output / 'country_iso-3166-1_reserved.json').exists())
+        reservations = iso3166_1.load_reserved_codes(
+            self.output / 'country_iso-3166-1.json'
+        )
         self.assertEqual(len(reservations), 1)
-        self.assertEqual(reservations[0]['alpha2_code'], 'AC')
-        self.assertEqual(reservations[0]['alpha3_code'], 'ASC')
-        self.assertEqual(reservations[0]['name'], 'Ascension Island')
+        self.assertEqual(reservations['AC'].alpha3_code, 'ASC')
+        self.assertEqual(reservations['AC'].name, 'Ascension Island')
         self.assertEqual(
             (self.output / 'country_iso-3166-2.json').read_bytes(),
             self.subdivisions,

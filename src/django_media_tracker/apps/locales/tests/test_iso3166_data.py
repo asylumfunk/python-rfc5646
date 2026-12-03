@@ -302,6 +302,39 @@ class ISO3166DataTests(TestCase):
         self.assertEqual(iso3166_1.COUNTRIES['UK'].code, 'GB')
         self.assertEqual(iso3166_1.COUNTRIES['104'].code, 'MM')
 
+    def test_assigned_and_reserved_views_share_one_snapshot(self) -> None:
+        """
+        Select assigned and reserved entries from the same local file.
+        """
+        self.path.write_text(
+            '{"countries":['
+            '{"alpha2_code":"US","alpha3_code":"USA","numeric_code":840,'
+            '"short_name":"UNITED STATES",'
+            '"short_name_lower_case":"United States",'
+            '"status":"Officially assigned"},'
+            '{"alpha2_code":"GF","alpha3_code":"ASC",'
+            '"short_name":"Ascension Island",'
+            '"status":"Exceptionally reserved"},'
+            '{"alpha2_code":"AN","alpha3_code":"ANT","numeric_code":530,'
+            '"short_name":"Netherlands Antilles",'
+            '"status":"Transitionally reserved"}]}',
+            encoding='utf-8',
+        )
+
+        countries = iso3166_1.load_countries(self.path)
+        reservations = iso3166_1.ISO3166ReservedCodeCollection(
+            lambda: iso3166_1.load_reserved_codes(self.path)
+        )
+
+        self.assertEqual(list(countries), ['US'])
+        self.assertEqual(countries['US']._numeric_code, '840')
+        self.assertEqual(set(reservations), {'AC', 'AN'})
+        self.assertIs(
+            reservations['AC'].status,
+            iso3166_1.ReservationStatus.EXCEPTIONAL,
+        )
+        self.assertEqual(reservations['530'].code, 'AN')
+
     def test_duplicate_keys_raise(self) -> None:
         """
         Reject repeated codes instead of silently replacing records.

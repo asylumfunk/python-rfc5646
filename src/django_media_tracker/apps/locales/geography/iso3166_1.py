@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.json'
-RESERVED_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_reserved.json'
 _USER_ASSIGNED_ALPHA2_RANGES = (
     'AA',
     'QM-QZ',
@@ -58,10 +57,6 @@ class ISO3166Country:
     _subdivisions: list[dict[str, object]] | None = None
     _additional_information: list[dict[str, object]] | None = None
     _change_history: list[dict[str, object]] | None = None
-    _short_name_fr: str | None = None
-    _short_name_lower_case_fr: str | None = None
-    _full_name_fr: str | None = None
-    _remarks_fr: str | None = None
 
     @property
     def iana_region(self) -> 'RegionSubtag | None':
@@ -141,11 +136,32 @@ def index_reserved_codes(
     return reservations
 
 
-def load_reserved_codes(path: Path = RESERVED_PATH) -> dict[str, ISO3166ReservedCode]:
+def load_reserved_codes(path: Path = DEFAULT_PATH) -> dict[str, ISO3166ReservedCode]:
     """
-    Read reserved ISO 3166-1 elements from the local snapshot.
+    Build a reserved-code view from the shared ISO 3166-1 snapshot.
     """
-    rows = json.loads(path.read_text(encoding='utf-8'))['reserved_codes']
+    records = json.loads(path.read_text(encoding='utf-8'))['countries']
+    reserved_statuses = {status.value for status in ReservationStatus}
+    rows = []
+    for record in records:
+        if record.get('status') not in reserved_statuses:
+            continue
+        alpha2 = record.get('alpha2_code')
+        alpha3 = record.get('alpha3_code')
+        if alpha2 == 'GF' and alpha3 == 'ASC':
+            alpha2 = 'AC'
+        numeric = record.get('numeric_code')
+        rows.append(
+            {
+                'alpha2_code': alpha2,
+                'alpha3_code': alpha3,
+                'numeric_code': str(numeric).zfill(3) if numeric is not None else None,
+                'name': record.get('short_name_lower_case')
+                or record.get('short_name')
+                or record.get('name'),
+                'status': record['status'],
+            },
+        )
     return index_reserved_codes(rows, source=path)
 
 
@@ -187,15 +203,31 @@ RESERVED_CODES = ISO3166ReservedCodeCollection(load_reserved_codes)
 
 def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166Country]:
     """
-    Read the synced ISO JSON and index assignments by alpha-2 code.
+    Build an assigned-country view from the shared ISO 3166-1 snapshot.
     """
     records = json.loads(path.read_text(encoding='utf-8'))['countries']
     countries: dict[str, ISO3166Country] = {}
     for record in records:
+        if record.get('status') not in (None, 'Officially assigned'):
+            continue
         for entry in record.get('change_history') or []:
             if date_text := entry.get('date'):
                 entry['date'] = date.fromisoformat(date_text)
-        country = ISO3166Country(**{f'_{key}': value for key, value in record.items()})
+        normalized = record.copy()
+        numeric = normalized.get('numeric_code')
+        if numeric is not None:
+            normalized['numeric_code'] = str(numeric).zfill(3)
+        normalized['short_name'] = normalized.get('short_name') or ''
+        normalized['short_name_lower_case'] = (
+            normalized.get('short_name_lower_case') or normalized['short_name'].title()
+        )
+        country = ISO3166Country(
+            **{
+                f'_{key}': value
+                for key, value in normalized.items()
+                if f'_{key}' in ISO3166Country.__dataclass_fields__
+            }
+        )
         code = country._alpha2_code
         if not code or code in countries:
             raise ValueError(f'Missing or duplicate ISO 3166-1 alpha-2 code: {code!r}')

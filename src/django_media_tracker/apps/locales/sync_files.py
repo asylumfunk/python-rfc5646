@@ -19,7 +19,6 @@ from urllib.request import Request
 from urllib.request import urlopen
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.geography import iso3166_1
 from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
@@ -177,99 +176,68 @@ def encode_json(
 
 def load_iso_countries(fetch: Download) -> bytes:
     """
-    Combine the active country assignments with public OBP and bilingual data.
+    Combine ISO assignments with the complete country-details source.
     """
     assignments = json.loads(fetch(ISO_COUNTRY_ASSIGNMENTS_URL))['3166-1']
+    assignments_by_code = {row['alpha_2']: row for row in assignments}
     snapshot = json.loads(fetch(ISO_COUNTRY_DETAILS_URL))['countries']
-    details = {
-        row['alpha2_code']: row
-        for row in snapshot
-        if row['status'] == 'Officially assigned'
-    }
-    # The public OBP snapshot currently omits the assigned French Guiana entry.
-    english = load_country_names(fetch, 'EN')
-    french = load_country_names(fetch, 'FR')
-    columns = {key for row in details.values() for key in row}
-    if not columns:
+    if not isinstance(snapshot, list) or not snapshot:
         raise ValueError('No assigned country details found in the OBP snapshot.')
-    countries = []
-    for entry in sorted(assignments, key=lambda row: row['alpha_2']):
-        code = entry['alpha_2']
-        alpha3 = entry['alpha_3']
-        numeric = entry['numeric']
-        expected_codes = (
-            alpha3,
-            numeric,
-        )
-        if code in details:
-            row = details[code].copy()
-            details_codes = (
-                row['alpha3_code'],
-                str(row['numeric_code']).zfill(3),
-            )
-        else:
-            fallback = english[code]
-            details_codes = (
-                fallback['Alpha-3'],
-                fallback['Numeric'],
-            )
-            row = dict.fromkeys(sorted(columns))
-            row.update(
-                alpha2_code=code,
-                alpha3_code=alpha3,
-                short_name=entry['name'].upper(),
-                short_name_lower_case=entry['name'],
-                independent='Yes' if fallback['Independent'] == 'true' else 'No',
-                remarks=fallback['Remarks'] or None,
-                status='Officially assigned',
-            )
-        translated = french[code]
-        french_codes = (
-            translated['Alpha-3'],
-            translated['Code numérique'],
-        )
-        if details_codes != expected_codes or french_codes != expected_codes:
-            raise ValueError(f'Country sources disagree on the codes for {code}.')
-        row.update(
-            numeric_code=numeric,
-            short_name_fr=translated['Nom court'],
-            short_name_lower_case_fr=translated['Nom court minuscule'],
-            full_name_fr=translated['Nom complet'] or None,
-            remarks_fr=translated['Remarques'] or None,
-        )
-        countries.append(row)
-    return encode_json('countries', countries)
-
-
-def load_iso_reserved_codes(fetch: Download) -> bytes:
-    """
-    Extract reservation records from the same OBP mirror as the country snapshot.
-    """
-    snapshot = json.loads(fetch(ISO_COUNTRY_DETAILS_URL))['countries']
-    reserved_statuses = {status.value for status in iso3166_1.ReservationStatus}
-    records = []
-    for row in snapshot:
-        if row['status'] not in reserved_statuses:
-            continue
-        code = row['alpha2_code']
+    english = load_country_names(fetch, 'EN')
+    records: list[dict[str, object]] = []
+    assigned_codes: set[str] = set()
+    for source_row in snapshot:
+        row = source_row.copy()
+        code = row.get('alpha2_code')
         alpha3 = row.get('alpha3_code')
         # The mirror mislabels Ascension Island as GF. ISO lists AC / ASC.
         if code == 'GF' and alpha3 == 'ASC':
+            row['alpha2_code'] = 'AC'
             code = 'AC'
-        numeric = row.get('numeric_code')
+        assignment = assignments_by_code.get(code)
+        if row.get('status') == 'Officially assigned':
+            if assignment is None:
+                raise ValueError(f'Country details contain unassigned code {code!r}.')
+            expected = (assignment['alpha_3'], assignment['numeric'])
+            actual = (
+                alpha3,
+                str(row.get('numeric_code')).zfill(3),
+            )
+            if actual != expected:
+                raise ValueError(f'Country sources disagree on the codes for {code}.')
+            assigned_codes.add(code)
+        records.append(row)
+
+    for code, assignment in assignments_by_code.items():
+        if code in assigned_codes:
+            continue
+        fallback = english[code]
+        fallback_codes = (fallback['Alpha-3'], fallback['Numeric'])
+        expected_codes = (assignment['alpha_3'], assignment['numeric'])
+        if fallback_codes != expected_codes:
+            raise ValueError(f'Country sources disagree on the codes for {code}.')
         records.append(
             {
                 'alpha2_code': code,
-                'alpha3_code': alpha3,
-                'numeric_code': str(numeric).zfill(3) if numeric is not None else None,
-                'name': row.get('short_name_lower_case') or row.get('short_name'),
-                'status': row['status'],
+                'alpha3_code': assignment['alpha_3'],
+                'numeric_code': assignment['numeric'],
+                'short_name': assignment['name'].upper(),
+                'short_name_lower_case': assignment['name'],
+                'independent': 'Yes' if fallback['Independent'] == 'true' else 'No',
+                'remarks': fallback['Remarks'] or None,
+                'status': 'Officially assigned',
             },
         )
-    iso3166_1.index_reserved_codes(records, source=ISO_COUNTRY_DETAILS_URL)
-    return encode_json(
-        'reserved_codes', sorted(records, key=lambda row: row['alpha2_code'])
-    )
+    records.sort(key=lambda row: row['alpha2_code'])
+    return encode_json('countries', records)
+
+
+def load_country_names(fetch: Download, language: str) -> dict[str, dict[str, str]]:
+    """
+    Index the published English country table by alpha-2 code.
+    """
+    data = fetch(f'{ISO_COUNTRY_NAMES_URL}-{language}.csv').decode('utf-8-sig')
+    return {row['Alpha-2']: row for row in csv.DictReader(StringIO(data))}
 
 
 def load_iso_country_json(
@@ -283,14 +251,6 @@ def load_iso_country_json(
     if not isinstance(records, list) or not records:
         raise ValueError(f'No ISO {key} {record_type} records found.')
     return contents
-
-
-def load_country_names(fetch: Download, language: str) -> dict[str, dict[str, str]]:
-    """
-    Index the published bilingual country tables by alpha-2 code.
-    """
-    data = fetch(f'{ISO_COUNTRY_NAMES_URL}-{language}.csv').decode('utf-8-sig')
-    return {row['Alpha-2']: row for row in csv.DictReader(StringIO(data))}
 
 
 class CodeTable(HTMLParser):
@@ -620,20 +580,11 @@ DATASETS = (
         load_iso_countries,
         (
             ('ISO 3166-1 assignments', ISO_COUNTRY_ASSIGNMENTS_URL),
-            ('country details', ISO_COUNTRY_DETAILS_URL),
+            ('country details and reservations', ISO_COUNTRY_DETAILS_URL),
             ('English country names', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
-            ('French country names', f'{ISO_COUNTRY_NAMES_URL}-FR.csv'),
         ),
         'JSON, UTF-8',
-        'Derived from four sources',
-    ),
-    Dataset(
-        'iso-3166-1-reserved',
-        iso3166_1.RESERVED_PATH.name,
-        load_iso_reserved_codes,
-        (('country details', ISO_COUNTRY_DETAILS_URL),),
-        'JSON, UTF-8',
-        'Derived',
+        'Combined assigned and reserved records from three sources',
     ),
     Dataset(
         'iso-3166-2',

@@ -39,7 +39,6 @@ class CountryDataTests(TestCase):
                 'numeric_code': '020',
                 'short_name': 'ANDORRA',
                 'short_name_lower_case': 'Andorra',
-                'short_name_fr': 'ANDORRE',
             },
             {
                 'alpha2_code': 'TW',
@@ -109,7 +108,7 @@ class CountryDataTests(TestCase):
         load.assert_not_called()
 
         self.assertEqual(countries['ad']._numeric_code, '020')
-        self.assertEqual(countries['AD']._short_name_fr, 'ANDORRE')
+        self.assertEqual(countries['AD']._short_name_lower_case, 'Andorra')
         self.assertEqual(list(countries), ['AD', 'TW'])
         self.assertEqual(len(countries.values()), 2)
         self.assertIsNone(countries.get('XX'))
