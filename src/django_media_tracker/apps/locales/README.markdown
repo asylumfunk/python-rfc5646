@@ -20,6 +20,45 @@ files whose contents are byte-for-byte identical. A download or
 parsing failure preserves the affected file, and the command still attempts
 the other datasets before reporting errors.
 
+## Data sources
+
+This table covers the 17 files refreshed by `locale_sync_files` and the
+bundled Unicode license file. Dates are shown in UTC. An asterisk (`*`)
+marks a local-file-mtime fallback because no remote modified date was
+available. Since the sync command preserves timestamps for unchanged files
+and does not log no-op syncs, Last Synced is the snapshot write date, not
+necessarily the last date the command checked it.
+
+<!-- locale-data-sources:start -->
+| Data source | Bundled file | Format | Encoding | Snapshot | Remote Date | Last Synced |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ISO 3166-1 country sources](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json): [details](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [English names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv), [French names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-FR.csv) | [country_iso-3166-1.json](data/country_iso-3166-1.json) | JSON | UTF-8 | Derived from four sources | 2026-11-30* | 2026-11-30 |
+| [ISO 3166-1 reservation source](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json) | [country_iso-3166-1_reserved.json](data/country_iso-3166-1_reserved.json) | JSON | UTF-8 | Derived | 2026-12-01* | 2026-12-01 |
+| [ISO 3166-2 subdivisions](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-2.json) | [country_iso-3166-2.json](data/country_iso-3166-2.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
+| [ISO 3166-3 former countries](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-3.json) | [country_iso-3166-3.json](data/country_iso-3166-3.json) | JSON | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
+| [UN M49 overview](https://unstats.un.org/unsd/methodology/m49/overview/) | [country_un-m-49.csv](data/country_un-m-49.csv) | Semicolon-delimited CSV | UTF-8 with BOM | Derived from the page's HTML table | 2026-12-01* | 2026-12-01 |
+| [UN M49 changes](https://unstats.un.org/unsd/methodology/m49/#changes) | [country_un-m-49_history.json](data/country_un-m-49_history.json) | JSON | UTF-8 | Derived from HTML tables and footnotes | 2026-12-01* | 2026-12-01 |
+| [ISO 639-2 list](https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt) | [language_iso-639-2.txt](data/language_iso-639-2.txt) | Pipe-delimited text | UTF-8 | Copy | 2025-09-29 | 2026-11-30 |
+| [ISO 639-3 language table](https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab) | [language_iso-639-3.tab](data/language_iso-639-3.tab) | Tab-delimited text | UTF-8 | Copy | 2026-10-15 | 2026-11-30 |
+| [ISO 639-3 macrolanguage table](https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3-macrolanguages.tab) | [language_iso-639-3-macrolanguages.tab](data/language_iso-639-3-macrolanguages.tab) | Tab-delimited text | UTF-8 | Copy | 2026-10-15 | 2026-12-01 |
+| [ISO 639-3 retirement table](https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3_Retirements.tab) | [language_iso-639-3-retirements.tab](data/language_iso-639-3-retirements.tab) | Tab-delimited text | UTF-8 | Copy | 2026-10-15 | 2026-12-01 |
+| [ISO 639-5 list](https://www.loc.gov/standards/iso639-5/id.php) | [language_iso-639-5.json](data/language_iso-639-5.json) | JSON | UTF-8 | Derived from HTML tables and footnotes | 2026-12-03 | 2026-11-30 |
+| [ISO 15924 code list](https://www.unicode.org/iso15924/iso15924.txt) | [scripts_iso-15924.txt](data/scripts_iso-15924.txt) | Semicolon-delimited text | UTF-8 | Copy | 2025-04-25 | 2026-11-30 |
+| [Unicode Script property aliases](https://www.unicode.org/Public/UCD/latest/ucd/PropertyValueAliases.txt) | [scripts_iso-15924_aliases.txt](data/scripts_iso-15924_aliases.txt) | Semicolon-delimited text | UTF-8 | Copy | 2026-06-24 | 2026-12-03 |
+| [ISO 15924 change notice](https://www.unicode.org/iso15924/codechanges.html) | [scripts_iso-15924_changes.html](data/scripts_iso-15924_changes.html) | HTML | UTF-8 | Copy | 2025-04-25 | 2026-12-03 |
+| [CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv) | [scripts_unicode-cldr-metadata.csv](data/scripts_unicode-cldr-metadata.csv) | CSV | UTF-8 | Copy | 2026-11-30* | 2026-11-30 |
+| [CLDR language containment](https://raw.githubusercontent.com/unicode-org/cldr/main/common/supplemental/languageGroup.xml) | [language_unicode-cldr-groups.xml](data/language_unicode-cldr-groups.xml) | XML | UTF-8 | Copy | 2026-12-01* | 2026-12-01 |
+| [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry) | [language_iana-subtag-registry.txt](data/language_iana-subtag-registry.txt) | IANA registry text | UTF-8 | Copy | 2026-11-18 | 2026-11-30 |
+| [Unicode data license](https://www.unicode.org/license.txt) | [unicode-license.txt](data/unicode-license.txt) | Plain text | UTF-8 | Copy† | 2026-01-05 | 2026-12-01 |
+<!-- locale-data-sources:end -->
+
+`*` The source returned no usable remote modification date, so this is the
+bundled file's local modification date. For derived datasets assembled from
+multiple sources, Remote Date is the earliest available source date.
+
+`†` The Unicode data license is bundled but is not refreshed by
+`locale_sync_files`.
+
 The ISO country JSON combines public country datasets and preserves their
 available attributes. Debian's `iso-codes` project supplies the ISO 3166-2
 subdivision list and ISO 3166-3 former country list. The command saves them

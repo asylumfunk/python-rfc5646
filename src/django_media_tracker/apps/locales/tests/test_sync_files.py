@@ -16,9 +16,9 @@ from django.test import SimpleTestCase
 
 from django_media_tracker.apps.locales import sync_files
 from django_media_tracker.apps.locales.geography import unm49
-from django_media_tracker.apps.locales.management.commands.locale_sync_files import (
-    DATASETS,
-)
+from django_media_tracker.apps.locales.management.commands import locale_sync_files
+
+DATASETS = sync_files.DATASETS
 
 
 class LocaleSyncFilesTests(SimpleTestCase):
@@ -33,6 +33,16 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.output = self.root / 'data'
         self.enterContext(patch.object(sync_files, 'REFERENCE_DIRECTORY', self.output))
+        self.readme_path = self.root / 'README.markdown'
+        self.readme_path.write_text(
+            '## Data sources\n\n'
+            f'{locale_sync_files.README_TABLE_START}\n'
+            f'{locale_sync_files.README_TABLE_END}\n',
+            encoding='utf-8',
+        )
+        self.enterContext(
+            patch.object(locale_sync_files, 'README_PATH', self.readme_path)
+        )
         world = '<td>001</td><td>World</td>' + '<td></td>' * 6
         m49_header = ''.join(f'<td>{column}</td>' for column in unm49.COUNTRY_COLUMNS)
         self.registry = (
@@ -146,13 +156,16 @@ class LocaleSyncFilesTests(SimpleTestCase):
             sync_files.IANA_URL: self.registry,
         }
 
+    def _download(self, url: str) -> sync_files.DownloadedSource:
+        return sync_files.DownloadedSource(self.sources[url], '2026-12-01')
+
     def test_saves_all_datasets_and_honors_path_override(self) -> None:
         """
         Save every dataset and retain numeric, bilingual, and nested attributes.
         """
         iana_path = self.root / 'custom' / 'registry.txt'
         with patch.object(
-            sync_files, 'download', side_effect=self.sources.__getitem__
+            sync_files, 'download_with_metadata', side_effect=self._download
         ) as fetch:
             call_command('locale_sync_files', iana_path=iana_path, stdout=StringIO())
 
@@ -162,8 +175,8 @@ class LocaleSyncFilesTests(SimpleTestCase):
             (self.output / 'scripts_unicode-cldr-metadata.csv').read_bytes(),
             self.script_metadata,
         )
-        for _, filename, _ in DATASETS[:-1]:
-            self.assertTrue((self.output / filename).is_file())
+        for dataset in DATASETS[:-1]:
+            self.assertTrue((self.output / dataset.filename).is_file())
         country = self.read_json('country_iso-3166-1.json')['countries'][0]
         self.assertEqual(country['numeric_code'], '036')
         self.assertEqual(country['short_name_fr'], 'Australie')
@@ -249,6 +262,19 @@ class LocaleSyncFilesTests(SimpleTestCase):
         )
         self.assertFalse((self.output / 'scripts_iso-15924.json').exists())
         self.assertEqual(fetch.call_count, len(self.sources))
+        generated_readme = self.readme_path.read_text(encoding='utf-8')
+        self.assertIn(
+            '[country_iso-3166-1.json](data/country_iso-3166-1.json)',
+            generated_readme,
+        )
+        self.assertIn(
+            '| Format | Encoding | Snapshot | Remote Date | Last Synced |',
+            generated_readme,
+        )
+        self.assertIn('2026-11-18', generated_readme)
+        self.assertNotIn(' UTC', generated_readme)
+        self.assertNotIn('HTTP', generated_readme)
+        self.assertNotIn('2026-01-05', generated_readme)
         self.assertEqual(
             (self.output / 'language_unicode-cldr-groups.xml').read_bytes(),
             self.sources[sync_files.CLDR_LANGUAGE_GROUPS_URL],
@@ -258,7 +284,9 @@ class LocaleSyncFilesTests(SimpleTestCase):
         """
         Keep the modification time of identical files during a mixed refresh.
         """
-        with patch.object(sync_files, 'download', side_effect=self.sources.__getitem__):
+        with patch.object(
+            sync_files, 'download_with_metadata', side_effect=self._download
+        ):
             call_command('locale_sync_files', stdout=StringIO())
             unchanged = self.output / 'country_un-m-49.csv'
             utime(unchanged, (1, 1))
@@ -276,6 +304,33 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.assertIn('Unchanged un-m-49 at ', output.getvalue())
         self.assertIn('Saved iana to ', output.getvalue())
 
+    def test_readme_table_tracks_added_and_removed_dataset_definitions(self) -> None:
+        """
+        Reconcile the README table with the current dataset registry.
+        """
+        readme_before = self.readme_path.read_text(encoding='utf-8')
+        readme_before = readme_before.replace(
+            f'{locale_sync_files.README_TABLE_END}',
+            '| obsolete source<br>`obsolete.json` | JSON | Copy | 2020-01-01 | '
+            '2020-01-01 |\n'
+            f'{locale_sync_files.README_TABLE_END}',
+        )
+        self.readme_path.write_text(readme_before, encoding='utf-8')
+        reduced_datasets = DATASETS[:-1]
+        with (
+            patch.object(sync_files, 'DATASETS', reduced_datasets),
+            patch.object(locale_sync_files, 'DATASETS', reduced_datasets),
+            patch.object(
+                sync_files, 'download_with_metadata', side_effect=self._download
+            ),
+        ):
+            call_command('locale_sync_files', stdout=StringIO())
+
+        generated_readme = self.readme_path.read_text(encoding='utf-8')
+        self.assertNotIn('obsolete.json', generated_readme)
+        self.assertNotIn('language_iana-subtag-registry.txt', generated_readme)
+        self.assertIn('## Data sources', generated_readme)
+
     def test_invalid_m49_history_preserves_the_overridden_destination(self) -> None:
         """
         Report a missing change table without overwriting the existing snapshot.
@@ -284,7 +339,9 @@ class LocaleSyncFilesTests(SimpleTestCase):
         destination.write_bytes(b'previous data')
         self.sources[sync_files.M49_HISTORY_URL] = b'<div id="changes"></div>'
         with (
-            patch.object(sync_files, 'download', side_effect=self.sources.__getitem__),
+            patch.object(
+                sync_files, 'download_with_metadata', side_effect=self._download
+            ),
             self.assertRaisesMessage(CommandError, 'un-m-49-history'),
         ):
             call_command(
@@ -301,13 +358,13 @@ class LocaleSyncFilesTests(SimpleTestCase):
         destination = self.output / 'country_un-m-49.csv'
         destination.write_bytes(b'previous data')
 
-        def fetch(url: str) -> bytes:
+        def fetch(url: str) -> sync_files.DownloadedSource:
             if url == sync_files.M49_URL:
                 raise URLError('offline')
-            return self.sources[url]
+            return self._download(url)
 
         with (
-            patch.object(sync_files, 'download', side_effect=fetch),
+            patch.object(sync_files, 'download_with_metadata', side_effect=fetch),
             self.assertRaisesMessage(CommandError, 'un-m-49'),
         ):
             call_command('locale_sync_files', stdout=StringIO())
@@ -322,14 +379,18 @@ class LocaleSyncFilesTests(SimpleTestCase):
         Honor the subdivision path override and preserve it on invalid data.
         """
         destination = self.root / 'subdivisions.json'
-        with patch.object(sync_files, 'download', side_effect=self.sources.__getitem__):
+        with patch.object(
+            sync_files, 'download_with_metadata', side_effect=self._download
+        ):
             call_command('locale_sync_files', iso_3166_2=destination, stdout=StringIO())
         self.assertEqual(destination.read_bytes(), self.subdivisions)
         self.assertFalse((self.output / 'country_iso-3166-2.json').exists())
 
         self.sources[sync_files.ISO_SUBDIVISIONS_URL] = b'{"3166-2": []}'
         with (
-            patch.object(sync_files, 'download', side_effect=self.sources.__getitem__),
+            patch.object(
+                sync_files, 'download_with_metadata', side_effect=self._download
+            ),
             self.assertRaisesMessage(CommandError, 'No ISO 3166-2 subdivision records'),
         ):
             call_command('locale_sync_files', iso_3166_2=destination, stdout=StringIO())
@@ -340,14 +401,18 @@ class LocaleSyncFilesTests(SimpleTestCase):
         Honor the former country path override and preserve it on invalid data.
         """
         destination = self.root / 'former-countries.json'
-        with patch.object(sync_files, 'download', side_effect=self.sources.__getitem__):
+        with patch.object(
+            sync_files, 'download_with_metadata', side_effect=self._download
+        ):
             call_command('locale_sync_files', iso_3166_3=destination, stdout=StringIO())
         self.assertEqual(destination.read_bytes(), self.former_countries)
         self.assertFalse((self.output / 'country_iso-3166-3.json').exists())
 
         self.sources[sync_files.ISO_FORMER_COUNTRIES_URL] = b'{"3166-3": []}'
         with (
-            patch.object(sync_files, 'download', side_effect=self.sources.__getitem__),
+            patch.object(
+                sync_files, 'download_with_metadata', side_effect=self._download
+            ),
             self.assertRaisesMessage(
                 CommandError, 'No ISO 3166-3 former country records'
             ),
@@ -365,7 +430,9 @@ class LocaleSyncFilesTests(SimpleTestCase):
         self.sources[sync_files.CLDR_SCRIPT_METADATA_URL] = b'<html>Error</html>'
 
         with (
-            patch.object(sync_files, 'download', side_effect=self.sources.__getitem__),
+            patch.object(
+                sync_files, 'download_with_metadata', side_effect=self._download
+            ),
             self.assertRaisesMessage(CommandError, 'Invalid Unicode CLDR'),
         ):
             call_command('locale_sync_files', stdout=StringIO())

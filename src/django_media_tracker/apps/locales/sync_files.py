@@ -7,10 +7,14 @@ import json
 import re
 from argparse import ArgumentParser
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from functools import partial
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
+from threading import RLock
 from urllib.request import Request
 from urllib.request import urlopen
 
@@ -60,9 +64,73 @@ IANA_URL = (
 Download = Callable[[str], bytes]
 
 
+@dataclass(frozen=True)
+class Dataset:
+    """
+    Describe a synchronized snapshot and its source metadata.
+    """
+
+    name: str
+    filename: str
+    load: Callable[[Download], bytes]
+    sources: tuple[tuple[str, str], ...]
+    format: str
+    snapshot: str
+    embedded_date_pattern: str | None = None
+
+
+@dataclass(frozen=True)
+class DownloadedSource:
+    """
+    Keep response bytes together with the publisher's modification date.
+    """
+
+    contents: bytes
+    last_modified: str | None
+
+
+class DownloadCache:
+    """
+    Fetch each source once and retain its HTTP modification date.
+    """
+
+    def __init__(self) -> None:
+        """
+        Initialize the per-command response cache.
+        """
+        self._contents: dict[str, bytes] = {}
+        self.last_modified: dict[str, str | None] = {}
+        self._lock = RLock()
+
+    def __call__(self, url: str) -> bytes:
+        """
+        Return cached bytes, downloading the source when needed.
+        """
+        with self._lock:
+            if url not in self._contents:
+                response = download_with_metadata(url)
+                self._contents[url] = response.contents
+                self.last_modified[url] = response.last_modified
+            return self._contents[url]
+
+    @property
+    def contents(self) -> dict[str, bytes]:
+        """
+        Return downloaded source bytes indexed by URL.
+        """
+        return self._contents
+
+
 def download(url: str) -> bytes:
     """
     Fetch the current published contents with a bounded network timeout.
+    """
+    return download_with_metadata(url).contents
+
+
+def download_with_metadata(url: str) -> DownloadedSource:
+    """
+    Fetch source bytes and retain an HTTP Last-Modified header if present.
     """
     request = Request(
         url,
@@ -72,7 +140,19 @@ def download(url: str) -> bytes:
         },
     )
     with urlopen(request, timeout=30) as response:
-        return response.read()
+        header = response.headers.get('Last-Modified')
+        modified = None
+        if header:
+            try:
+                parsed = parsedate_to_datetime(header)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                modified = parsed.astimezone(timezone.utc).strftime(
+                    '%Y-%m-%d %H:%M UTC'
+                )
+            except (TypeError, ValueError, OverflowError):
+                modified = None
+        return DownloadedSource(response.read(), modified)
 
 
 def encode_json(
@@ -534,17 +614,28 @@ def load_iana_registry(fetch: Download) -> bytes:
 
 
 DATASETS = (
-    (
+    Dataset(
         'iso-3166-1',
         'country_iso-3166-1.json',
         load_iso_countries,
+        (
+            ('ISO 3166-1 assignments', ISO_COUNTRY_ASSIGNMENTS_URL),
+            ('country details', ISO_COUNTRY_DETAILS_URL),
+            ('English country names', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
+            ('French country names', f'{ISO_COUNTRY_NAMES_URL}-FR.csv'),
+        ),
+        'JSON, UTF-8',
+        'Derived from four sources',
     ),
-    (
+    Dataset(
         'iso-3166-1-reserved',
         iso3166_1.RESERVED_PATH.name,
         load_iso_reserved_codes,
+        (('country details', ISO_COUNTRY_DETAILS_URL),),
+        'JSON, UTF-8',
+        'Derived',
     ),
-    (
+    Dataset(
         'iso-3166-2',
         'country_iso-3166-2.json',
         partial(
@@ -553,8 +644,11 @@ DATASETS = (
             key='3166-2',
             record_type='subdivision',
         ),
+        (('ISO 3166-2 subdivisions', ISO_SUBDIVISIONS_URL),),
+        'JSON, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'iso-3166-3',
         'country_iso-3166-3.json',
         partial(
@@ -563,61 +657,98 @@ DATASETS = (
             key='3166-3',
             record_type='former country',
         ),
+        (('ISO 3166-3 former countries', ISO_FORMER_COUNTRIES_URL),),
+        'JSON, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'un-m-49',
         'country_un-m-49.csv',
         load_m49_countries,
+        (('UN M49 overview', M49_URL),),
+        'Semicolon-delimited CSV, UTF-8 with BOM',
+        "Derived from the page's HTML table",
     ),
-    (
+    Dataset(
         'un-m-49-history',
         'country_un-m-49_history.json',
         load_m49_history,
+        (('UN M49 changes', M49_HISTORY_URL),),
+        'JSON, UTF-8',
+        'Derived from HTML tables and footnotes',
     ),
-    (
+    Dataset(
         'iso-639-2',
         'language_iso-639-2.txt',
         load_iso_639_2,
+        (('ISO 639-2 list', ISO_639_2_URL),),
+        'Pipe-delimited text, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'iso-639-3',
         'language_iso-639-3.tab',
         load_iso_639_3,
+        (('ISO 639-3 language table', ISO_639_3_URL),),
+        'Tab-delimited text, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'iso-639-3-macrolanguages',
         iso639_3.MACROLANGUAGES_PATH.name,
         load_iso_639_3_macrolanguages,
+        (('ISO 639-3 macrolanguage table', ISO_639_3_MACROLANGUAGES_URL),),
+        'Tab-delimited text, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'iso-639-3-retirements',
         iso639_3.RETIREMENTS_PATH.name,
         load_iso_639_3_retirements,
+        (('ISO 639-3 retirement table', ISO_639_3_RETIREMENTS_URL),),
+        'Tab-delimited text, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'iso-639-5',
         'language_iso-639-5.json',
         load_iso_639_5,
+        (('ISO 639-5 list', ISO_639_5_URL),),
+        'JSON, UTF-8',
+        'Derived from HTML tables and footnotes',
     ),
-    (
+    Dataset(
         'iso-15924',
         'scripts_iso-15924.txt',
         load_iso_scripts,
+        (('ISO 15924 code list', ISO_15924_URL),),
+        'Semicolon-delimited text, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'unicode-cldr-metadata',
         'scripts_unicode-cldr-metadata.csv',
         load_cldr_script_metadata,
+        (('CLDR Script Metadata', CLDR_SCRIPT_METADATA_URL),),
+        'CSV, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'unicode-cldr-language-groups',
         iso639_5.CLDR_GROUPS_PATH.name,
         load_cldr_language_groups,
+        (('CLDR language containment', CLDR_LANGUAGE_GROUPS_URL),),
+        'XML, UTF-8',
+        'Copy',
     ),
-    (
+    Dataset(
         'iana',
         'language_iana-subtag-registry.txt',
         load_iana_registry,
+        (('IANA Language Subtag Registry', IANA_URL),),
+        'IANA registry text, UTF-8',
+        'Copy',
+        r'(?m)^File-Date: (\d{4}-\d{2}-\d{2})$',
     ),
 )
 
@@ -626,12 +757,12 @@ def add_path_arguments(parser: ArgumentParser, label: str) -> None:
     """
     Use the same options and defaults for both locale sync commands.
     """
-    for name, filename, _ in DATASETS:
+    for dataset in DATASETS:
         parser.add_argument(
-            f'--{name}-path',
-            dest=name.replace('-', '_'),
+            f'--{dataset.name}-path',
+            dest=dataset.name.replace('-', '_'),
             type=Path,
-            default=REFERENCE_DIRECTORY / filename,
+            default=REFERENCE_DIRECTORY / dataset.filename,
             help=f'{label} path (default: %(default)s).',
         )
 
@@ -640,4 +771,7 @@ def dataset_paths(options: dict[str, str | Path]) -> dict[str, Path]:
     """
     Resolve each dataset name to its supplied command argument.
     """
-    return {name: Path(options[name.replace('-', '_')]) for name, _, _ in DATASETS}
+    return {
+        dataset.name: Path(options[dataset.name.replace('-', '_')])
+        for dataset in DATASETS
+    }
