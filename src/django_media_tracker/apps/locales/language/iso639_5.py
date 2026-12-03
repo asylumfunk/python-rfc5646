@@ -2,7 +2,7 @@
 Represent language groups and families in the bundled ISO 639-5 snapshot.
 """
 
-import json
+import csv
 import re
 from dataclasses import dataclass
 from enum import StrEnum
@@ -14,7 +14,7 @@ from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.language.common import LanguageCollection
 from django_media_tracker.apps.locales.language.common import index_language_records
 
-DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-5.json'
+DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-5.csv'
 CLDR_GROUPS_PATH = REFERENCE_DIRECTORY / 'language_unicode-cldr-groups.xml'
 
 # CLDR omits these two ISO groups. The Library of Congress lists the Bihari
@@ -124,15 +124,12 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]
     """
     Read groups by alpha-3 code and keep the first line of each footnote.
     """
-    snapshot = json.loads(path.read_text(encoding='utf-8'))
+    with path.open(encoding='utf-8', newline='') as source:
+        records = list(csv.DictReader(source))
     group_types = {
         '': None,
         'language group': LanguageGroupType.LANGUAGE_GROUP,
         'remainder group': LanguageGroupType.REMAINDER_GROUP,
-    }
-    footnotes = {
-        note_id.rsplit('-', 1)[-1].lower(): next(iter(text.splitlines()), '')
-        for note_id, text in snapshot.get('notes', {}).items()
     }
     rows = (
         {
@@ -142,11 +139,9 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]
                 record['iso_639_2'].partition('\n')[0].strip()
             ],
             '_hierarchy': record['hierarchy'],
-            '_notes': footnotes[letter.lower()]
-            if (letter := record['notes'].strip())
-            else '',
+            '_notes': next(iter(record['footnote'].splitlines()), ''),
         }
-        for record in snapshot['languages']
+        for record in records
     )
     return index_language_records(rows, ISO6395LanguageGroup, '_alpha3', path)
 

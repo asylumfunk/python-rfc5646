@@ -514,7 +514,7 @@ def load_iso_639_3_retirements(fetch: Download) -> bytes:
 
 def load_iso_639_5(fetch: Download) -> bytes:
     """
-    Preserve bilingual names, hierarchy, and notes from the Set 5 table.
+    Preserve group records and full footnotes in a tabular snapshot.
     """
     columns = (
         'alpha3',
@@ -527,7 +527,24 @@ def load_iso_639_5(fetch: Download) -> bytes:
     records, notes = load_html_table(
         fetch(ISO_639_5_URL), 'class', 'Dynamic639-5OutputTables', columns
     )
-    return encode_json('languages', records, notes=notes)
+    footnotes = {
+        note_id.rsplit('-', 1)[-1].lower(): next(iter(text.splitlines()), '')
+        for note_id, text in notes.items()
+    }
+    output = StringIO(newline='')
+    fieldnames = tuple(column for column in columns if column != 'name_fr') + (
+        'footnote',
+    )
+    writer = csv.DictWriter(output, fieldnames=fieldnames, lineterminator='\n')
+    writer.writeheader()
+    for record in records:
+        row = record.copy()
+        row.pop('name_fr')
+        row['iso_639_2'] = next(iter(str(record['iso_639_2']).splitlines()), '')
+        note_ref = str(record['notes']).strip().lower()
+        row['footnote'] = footnotes[note_ref] if note_ref else ''
+        writer.writerow(row)
+    return output.getvalue().encode('utf-8')
 
 
 def load_iso_scripts(fetch: Download) -> bytes:
@@ -674,11 +691,11 @@ DATASETS = (
     ),
     Dataset(
         'iso-639-5',
-        'language_iso-639-5.json',
+        'language_iso-639-5.csv',
         load_iso_639_5,
         (('ISO 639-5 list', ISO_639_5_URL),),
-        'JSON, UTF-8',
-        'Derived from HTML tables and footnotes',
+        'CSV, UTF-8',
+        'Derived from HTML tables and footnotes, with full footnotes per group',
     ),
     Dataset(
         'iso-15924',
