@@ -20,6 +20,7 @@ from urllib.request import urlopen
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.geography import unm49
+from django_media_tracker.apps.locales.language import common as language_common
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.language import iso639_5
@@ -506,7 +507,7 @@ def load_iso_639_2_changes(fetch: Download) -> bytes:
     output = StringIO(newline='')
     csv.writer(output, lineterminator='\n').writerows(table.rows)
     text = output.getvalue()
-    iso639_2.parse_changes(text, source=ISO_639_2_CHANGES_URL)
+    language_common.parse_iso6392_changes(text, source=ISO_639_2_CHANGES_URL)
     return text.encode('utf-8')
 
 
@@ -699,7 +700,7 @@ DATASETS = (
     ),
     Dataset(
         'iso-639-2-changes',
-        iso639_2.CHANGES_PATH.name,
+        language_common.ISO6392_CHANGES_PATH.name,
         load_iso_639_2_changes,
         (('ISO 639-2 code changes', ISO_639_2_CHANGES_URL),),
         'CSV, UTF-8',

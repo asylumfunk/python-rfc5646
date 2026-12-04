@@ -10,6 +10,7 @@ from unittest import TestCase
 from unittest.mock import Mock
 from unittest.mock import patch
 
+from django_media_tracker.apps.locales.language import common as language_common
 from django_media_tracker.apps.locales.language import iso639_1
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
@@ -49,7 +50,7 @@ class LanguageDataTests(TestCase):
         self.assertIn(change, iso639_2.HISTORY['jav'])
         self.assertEqual(change.effective, date(2001, 8, 13))
         self.assertEqual(change.category, 'Dep')
-        self.assertIs(change.category, iso639_2.ChangeCategory.DEPRECATED)
+        self.assertIs(change.category, language_common.ISO6392ChangeCategory.DEPRECATED)
         self.assertEqual(iso639_2.HISTORY['JAW'][0].category, 'CC')
         name_change = iso639_2.HISTORY['lui'][0]
         self.assertEqual(name_change.name, 'Luiseño')
@@ -72,17 +73,17 @@ class LanguageDataTests(TestCase):
         )
         path.write_text(text, encoding='utf-8')
         for alpha2, code in ((True, 'en'), (False, 'eng')):
-            changes = iso639_2.index_changes(alpha2=alpha2, path=path)
+            changes = language_common.index_iso6392_changes(alpha2=alpha2, path=path)
             self.assertEqual(
                 tuple(row.effective for row in changes[code]),
                 (date(2000, 1, 1), date(2020, 1, 1)),
             )
-        changes = iso639_2.index_changes(alpha2=False, path=path)
+        changes = language_common.index_iso6392_changes(alpha2=False, path=path)
         self.assertEqual(len(changes['afa']), 1)
         self.assertEqual(changes['afa'][0].effective, date(2009, 3, 3))
         path.write_text(text + 'en,eng,English,anglais,,NC,Undated\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'missing change date'):
-            iso639_2.index_changes(alpha2=True, path=path)
+            language_common.index_iso6392_changes(alpha2=True, path=path)
 
     def test_iso639_1_resolves_retired_codes(self) -> None:
         """

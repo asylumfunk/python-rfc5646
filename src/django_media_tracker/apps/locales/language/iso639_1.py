@@ -8,12 +8,13 @@ from datetime import date
 from functools import cache
 from pathlib import Path
 
+from django_media_tracker.apps.locales.language import common as language_common
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language.common import LanguageCollection
 from django_media_tracker.apps.locales.language.common import is_effective_on
 
 DEFAULT_PATH = iso639_2.DEFAULT_PATH
-HISTORY = LanguageCollection(lambda: iso639_2.index_changes(alpha2=True))
+HISTORY = LanguageCollection(lambda: language_common.index_iso6392_changes(alpha2=True))
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,21 +91,23 @@ class ISO6391Retirement:
 
 
 def _load_retirements(
-    path: Path = iso639_2.CHANGES_PATH,
+    path: Path = language_common.ISO6392_CHANGES_PATH,
 ) -> dict[str, ISO6391Retirement]:
     """
     Read former alpha-2 codes from the shared ISO 639 change snapshot.
     """
     marker = re.compile(r'\[-([a-z]{2})\]')
     retirements = {}
-    for change in iso639_2.read_changes(path):
+    for change in language_common.read_iso6392_changes(path):
         codes = change.alpha2
         former_codes = marker.findall(codes)
         if not former_codes:
             continue
         successor = marker.sub('', codes).strip()
         if not re.fullmatch(r'[a-z]{2}', successor):
-            alpha3 = iso639_2.change_successor(change.alpha3, change._notes)
+            alpha3 = language_common.iso6392_change_successor(
+                change.alpha3, change._notes
+            )
             language = iso639_2.LANGUAGES.get(alpha3) if alpha3 else None
             successor = language._alpha2 if language else None
         for code in former_codes:
@@ -126,10 +129,11 @@ def _addition_dates() -> dict[str, date]:
     Index the earliest published Add date for each alpha-2 code.
     """
     dates: dict[str, date] = {}
-    for change in iso639_2.read_changes():
+    for change in language_common.read_iso6392_changes():
         code = change.alpha2.strip()
-        if change.category is not iso639_2.ChangeCategory.ADDED or not re.fullmatch(
-            r'[a-z]{2}', code
+        if (
+            change.category is not language_common.ISO6392ChangeCategory.ADDED
+            or not re.fullmatch(r'[a-z]{2}', code)
         ):
             continue
         effective = change.effective
@@ -156,18 +160,23 @@ def lookup_language_at(
     return None
 
 
-def name_history(code: str) -> tuple[iso639_2.ISO639CodeChange, ...]:
+def name_history(code: str) -> tuple[language_common.ISO6392CodeChange, ...]:
     """
     Return dated additions, renames, and alternate names for an alpha-2 code.
     """
-    return iso639_2.select_name_changes(HISTORY.get(code, ()))
+    return language_common.select_iso6392_name_changes(HISTORY.get(code, ()))
 
 
 def lookup_name_at(code: str, on_date: date) -> str | None:
     """
     Return the documented English name of a valid alpha-2 code on a date.
     """
-    return iso639_2.lookup_name_at(code, on_date, alpha2=True)
+    language = lookup_language_at(code, on_date)
+    if language is None:
+        return None
+    return language_common.select_iso6392_name_at(
+        name_history(code), on_date, language.name
+    )
 
 
 def resolve_language(code: str) -> ISO6391Language | None:
