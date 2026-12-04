@@ -250,29 +250,23 @@ def parse_languages(
     """
     Parse the publisher's tab-delimited table.
     """
-    reader = csv.DictReader(StringIO(text, newline=''), delimiter='\t')
-    headers = [name.lower() for name in reader.fieldnames or []]
-    if sorted(headers) != sorted(COLUMN_FIELDS):
-        raise ValueError(f'{source}: invalid ISO 639-3 table header.')
-    reader.fieldnames = [COLUMN_FIELDS[header] for header in headers]
     rows = []
-    for row in reader:
-        if None in row or any(value is None for value in row.values()):
-            raise ValueError(
-                f'{source}: invalid ISO 639-3 record on line {reader.line_num}.'
-            )
+    for line, values in _publisher_rows(
+        text, tuple(COLUMN_FIELDS), source, flexible_header=True
+    ):
+        row = dict(zip(COLUMN_FIELDS.values(), values, strict=True))
         fields = {key: value or None for key, value in row.items()}
         try:
             fields['_scope'] = LanguageScope(row['_scope'])
         except ValueError as error:
             raise ValueError(
-                f'{source}: invalid ISO 639-3 scope on line {reader.line_num}.'
+                f'{source}: invalid ISO 639-3 scope on line {line}.'
             ) from error
         try:
             fields['_type'] = LanguageType(row['_type'])
         except ValueError as error:
             raise ValueError(
-                f'{source}: invalid ISO 639-3 language type on line {reader.line_num}.'
+                f'{source}: invalid ISO 639-3 language type on line {line}.'
             ) from error
         rows.append(fields)
     if not rows:
@@ -290,17 +284,35 @@ def parse_languages(
 
 
 def _publisher_rows(
-    text: str, columns: tuple[str, ...], source: Path | str
+    text: str,
+    columns: tuple[str, ...],
+    source: Path | str,
+    *,
+    flexible_header: bool = False,
 ) -> Iterator[tuple[int, list[str]]]:
-    reader = csv.reader(StringIO(text, newline=''), delimiter='\t', strict=True)
-    if tuple(next(reader, ())) != columns:
+    """
+    Validate a SIL table and yield rows in the expected column order.
+    """
+    reader = csv.reader(
+        StringIO(text, newline=''), delimiter='\t', strict=not flexible_header
+    )
+    header = tuple(next(reader, ()))
+    positions = None
+    if flexible_header:
+        header = tuple(name.lower() for name in header)
+        if sorted(header) != sorted(columns):
+            raise ValueError(f'{source}: invalid ISO 639-3 table header.')
+        positions = tuple(header.index(column) for column in columns)
+    elif header != columns:
         raise ValueError(f'{source}: invalid ISO 639-3 table header.')
     for row in reader:
+        if flexible_header and not row:
+            continue
         if len(row) != len(columns):
             raise ValueError(
                 f'{source}: invalid ISO 639-3 row on line {reader.line_num}.'
             )
-        yield reader.line_num, row
+        yield reader.line_num, row if positions is None else [row[i] for i in positions]
 
 
 def parse_macrolanguages(
