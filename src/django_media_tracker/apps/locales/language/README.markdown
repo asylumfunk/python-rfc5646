@@ -17,11 +17,15 @@ reference data.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Individual language codes | 149 | 0 | 149 | 149 | 0 |
 | Macrolanguage codes | 34 | 0 | 34 | 34 | 0 |
-| **Total** | **183** | **0** | **183** | **183** | **0** |
+| **Subtotal** | **183** | **0** | **183** | **183** | **0** |
+| Retired, active elsewhere | 1 | 0 | 0 | 1 | 0 |
+| Retired, retired elsewhere | 0 | 0 | 0 | 0 | 0 |
+| Retired, no match elsewhere | 6 | 6 | 0 | 0 | 0 |
+| **Total** | **190** | **6** | **183** | **184** | **0** |
 
 #### Footnotes
 
-- Historical `sh` lookup is available through ISO 639-3.
+- ISO 639-3 retains `sh` as an alpha-2 cross-reference for `hbs`.
 
 
 ### Unsupported
@@ -45,12 +49,15 @@ reference data.
 | Special codes | 4 | 0 | 0 | 4 | 0 |
 | **Sub-Total** | **486** | **1** | **183** | **420** | **65** |
 | Private-use codes | 520 | 520 | 0 | 0 | 0 |
-| **Total** | **1,006** | **521** | **183** | **420** | **65** |
+| Retired, active elsewhere | 0 | 0 | 0 | 0 | 0 |
+| Retired, retired elsewhere | 3 | 0 | 0 | 3 | 0 |
+| Retired, no match elsewhere | 1 | 1 | 0 | 0 | 0 |
+| **Total** | **1,010** | **522** | **183** | **423** | **65** |
 
 #### Footnotes
 
-- Private-use codes :: `qaa`–`qtz`
-- Special codes :: `mis`, `mul`, `und`, `zxx`
+- Private-use codes: `qaa`–`qtz`
+- Special codes: `mis`, `mul`, `und`, `zxx`
 - Collective code absent from ISO 639-3 and ISO 639-5:
     - `him` (Himachali languages / Western Pahari languages)
 - Comparisons by alpha-3 code use the terminological code when a
@@ -59,9 +66,12 @@ reference data.
 
 ### Unsupported
 
-- French names are unavailable.
 - Group classification depends on a matching ISO 639-5 entry
     - `him` has no `group_type`.
+
+#### Unplanned
+
+- French names are not exposed.
 
 
 ## ISO 639-3
@@ -74,8 +84,10 @@ reference data.
 | Macrolanguage codes | 63 | 4 | 34 | 59 | 0 |
 | Special codes | 4 | 0 | 0 | 4 | 0 |
 | **Subtotal** | **7,928** | **7,508** | **183** | **420** | **0** |
-| Retired codes | 388 | 388 | 0 | 0 | 0 |
-| **Total** | **8,316** | **7,896** | **183** | **420** | **0** |
+| Retired, active elsewhere | 0 | 0 | 0 | 0 | 0 |
+| Retired, retired elsewhere | 3 | 0 | 0 | 3 | 0 |
+| Retired, no match elsewhere | 385 | 385 | 0 | 0 | 0 |
+| **Total** | **8,316** | **7,893** | **183** | **423** | **0** |
 
 #### Footnotes
 
@@ -84,7 +96,7 @@ reference data.
     - `bnc`
     - `hbs`
     - `kln`
-    - `luy`.
+    - `luy`
 - ISO 639-5 `.members` links groups to individual ISO 639-3 languages
   using supplemental data.
 
@@ -120,6 +132,9 @@ reference data.
       so `.members` can omit languages outside those sources.
 - The CSV keeps the footnote reference and repeats the English first
   line on each group row that cites it.
+
+#### Unplanned
+
 - The French group names, group classifications, and footnote
   translations are omitted from the CSV.
 
