@@ -22,6 +22,148 @@ class LanguageDataTests(TestCase):
     Exercise the four ISO snapshots and range expansion.
     """
 
+    def test_iso639_name_history_and_date_lookup(self) -> None:
+        """
+        Use documented former names and respect literal code date bounds.
+        """
+        for part, code in ((iso639_1, 'km'), (iso639_2, 'khm')):
+            with self.subTest(code=code):
+                changes = part.name_history(code.upper())
+                self.assertEqual(changes[-1].name_fr, 'khmer central')
+                self.assertEqual(part.lookup_name_at(code, date(2006, 10, 26)), 'Khmer')
+                self.assertEqual(
+                    part.lookup_name_at(code, date(2006, 10, 27)), 'Central Khmer'
+                )
+        self.assertIsNone(iso639_1.lookup_name_at('mo', date(2008, 11, 3)))
+        self.assertIsNone(iso639_2.lookup_name_at('cnr', date(2017, 12, 20)))
+        self.assertEqual(
+            iso639_2.lookup_name_at('afa', date(2009, 3, 2)), 'Afro-Asiatic (Other)'
+        )
+
+    def test_iso639_change_history_indexes_both_parts(self) -> None:
+        """
+        Look up published changes by current and former codes in each part.
+        """
+        change = iso639_1.HISTORY['JW'][0]
+        self.assertIn(change, iso639_1.HISTORY['jv'])
+        self.assertIn(change, iso639_2.HISTORY['jav'])
+        self.assertEqual(change.effective, date(2001, 8, 13))
+        self.assertEqual(change.category, 'Dep')
+        self.assertEqual(iso639_2.HISTORY['JAW'][0].category, 'CC')
+        name_change = iso639_2.HISTORY['lui'][0]
+        self.assertEqual(name_change.name_en, 'Luiseño')
+        self.assertEqual(name_change.category, 'NC')
+        self.assertTrue(name_change.notes)
+        self.assertIsNone(iso639_2.HISTORY.get('invalid'))
+
+    def test_iso639_change_history_sorts_and_validates_dates(self) -> None:
+        """
+        Sort dated rows for both parts and reject unexpected missing dates.
+        """
+        path = Path(self.enterContext(TemporaryDirectory())) / 'changes.csv'
+        text = (
+            'ISO 639-1 Code,ISO 639-2 Code,English name of Language,'
+            'French name of Language,Date Added or Changed,Category of Change,Notes\n'
+            'en,eng,English,anglais,2020-01-01,NC,Later\n'
+            ',afa,Afro-Asiatic languages,,2009-03-03,NC,Rename\n'
+            'en,eng,English,anglais,2000-01-01,Add,Earlier\n'
+            ',afa,Afro-Asiatic languages,,,,Rename\n'
+        )
+        path.write_text(text, encoding='utf-8')
+        for alpha2, code in ((True, 'en'), (False, 'eng')):
+            changes = iso639_2.index_changes(alpha2=alpha2, path=path)
+            self.assertEqual(
+                tuple(row.effective for row in changes[code]),
+                (date(2000, 1, 1), date(2020, 1, 1)),
+            )
+        changes = iso639_2.index_changes(alpha2=False, path=path)
+        self.assertEqual(len(changes['afa']), 1)
+        self.assertEqual(changes['afa'][0].effective, date(2009, 3, 3))
+        path.write_text(text + 'en,eng,English,anglais,,NC,Undated\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'missing change date'):
+            iso639_2.index_changes(alpha2=True, path=path)
+
+    def test_iso639_1_resolves_retired_codes(self) -> None:
+        """
+        Read former alpha-2 codes and resolve known successors.
+        """
+        self.assertEqual(
+            set(iso639_1.RETIREMENTS), {'bh', 'in', 'iw', 'ji', 'jw', 'mo', 'sh'}
+        )
+        for former, current in (
+            ('IN', 'id'),
+            ('iw', 'he'),
+            ('ji', 'yi'),
+            ('jw', 'jv'),
+            ('mo', 'ro'),
+        ):
+            with self.subTest(former=former):
+                self.assertIs(
+                    iso639_1.resolve_language(former), iso639_1.LANGUAGES[current]
+                )
+        for code in ('bh', 'sh'):
+            self.assertIsNone(iso639_1.RETIREMENTS[code].replacement)
+            self.assertIsNone(iso639_1.resolve_language(code))
+
+    def test_iso639_1_looks_up_literal_codes_at_change_dates(self) -> None:
+        """
+        Treat addition dates as inclusive and retirement dates as exclusive.
+        """
+        lookup = iso639_1.lookup_language_at
+        self.assertEqual(iso639_1.LANGUAGES['an'].effective, date(2002, 12, 23))
+        self.assertIsNone(iso639_1.LANGUAGES['en'].effective)
+        self.assertEqual(iso639_1.RETIREMENTS['mo'].effective, date(2008, 11, 3))
+        self.assertIs(lookup('MO', date(2008, 11, 2)), iso639_1.RETIREMENTS['mo'])
+        self.assertIsNone(lookup('mo', date(2008, 11, 3)))
+        self.assertIsNone(lookup('an', date(2002, 12, 22)))
+        self.assertIs(lookup('an', date(2002, 12, 23)), iso639_1.LANGUAGES['an'])
+        self.assertIs(lookup('en', date(2008, 11, 3)), iso639_1.LANGUAGES['en'])
+        self.assertIsNone(lookup('zz', date(2008, 11, 3)))
+
+    def test_iso639_2_resolves_retired_codes(self) -> None:
+        """
+        Resolve former codes while keeping them out of the current collection.
+        """
+        replacements = {
+            'jaw': 'jav',
+            'mol': 'ron',
+            'scc': 'srp',
+            'scr': 'hrv',
+        }
+        self.assertEqual(set(iso639_2.RETIREMENTS), set(replacements))
+        for code, successor in replacements.items():
+            with self.subTest(code=code):
+                self.assertNotIn(code, iso639_2.LANGUAGES)
+                self.assertIs(
+                    iso639_2.resolve_language(code.upper()),
+                    iso639_2.LANGUAGES[successor],
+                )
+        self.assertEqual(iso639_2.RETIREMENTS['MOL'].effective, date(2008, 11, 3))
+        self.assertIs(iso639_2.resolve_language('rum'), iso639_2.LANGUAGES['ron'])
+        self.assertIsNone(iso639_2.resolve_language('invalid'))
+
+    def test_iso639_2_looks_up_literal_codes_at_change_dates(self) -> None:
+        """
+        Apply dates to each literal code without following replacements.
+        """
+        lookup = iso639_2.lookup_language_at
+        self.assertIs(lookup('SCC', date(2008, 6, 27)), iso639_2.RETIREMENTS['scc'])
+        self.assertIsNone(lookup('scc', date(2008, 6, 28)))
+        self.assertIs(lookup('srp', date(2008, 6, 28)), iso639_2.LANGUAGES['srp'])
+        self.assertIsNone(lookup('cnr', date(2017, 12, 20)))
+        self.assertIs(lookup('cnr', date(2017, 12, 21)), iso639_2.LANGUAGES['cnr'])
+        self.assertIs(lookup('rum', date(2008, 11, 3)), iso639_2.LANGUAGES['ron'])
+        self.assertIsNone(lookup('ro', date(2008, 11, 3)))
+
+    def test_iso639_2_exposes_effective_dates(self) -> None:
+        """
+        Use published addition dates for current codes and change dates for retirements.
+        """
+        self.assertEqual(iso639_2.LANGUAGES['cnr'].effective, date(2017, 12, 21))
+        self.assertIsNone(iso639_2.LANGUAGES['eng'].effective)
+        self.assertIsNone(iso639_2.LANGUAGES['aka'].effective)
+        self.assertEqual(iso639_2.RETIREMENTS['jaw'].effective, date(2001, 8, 13))
+
     def test_bundled_collections_are_indexable_and_iterable(self) -> None:
         """
         Look up case-insensitive codes and alternate identifiers.

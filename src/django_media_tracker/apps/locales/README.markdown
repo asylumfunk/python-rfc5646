@@ -12,7 +12,7 @@ After installing the development dependencies and setting
 .venv/bin/python -B src/manage.py locale_sync_files
 ```
 
-It refreshes 15 bundled snapshots in
+It refreshes 16 bundled snapshots in
 `src/django_media_tracker/apps/locales/data/`. Wheels and source distributions
 include those snapshots. Use `--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.csv`. The command skips
@@ -22,7 +22,7 @@ the other datasets before reporting errors.
 
 ## Data sources
 
-This table covers the 15 files refreshed by `locale_sync_files` and the
+This table covers the 16 files refreshed by `locale_sync_files` and the
 bundled Unicode license file. Dates are shown in UTC. An asterisk (`*`)
 marks a local-file-mtime fallback because no remote modified date was
 available. Since the sync command preserves timestamps for unchanged files
@@ -37,13 +37,14 @@ necessarily the last date the command checked it.
 | [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [English country names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv) | [country_iso-3166-1_fallback.csv](data/country_iso-3166-1_fallback.csv) | CSV | UTF-8 | Derived<sup><a href="#derived-snapshot-note-1">1</a></sup> | 2026-12-03<a href="#remote-date-note">*</a> | 2026-12-03 |
 | [ISO 3166-2 subdivisions](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-2.json) | [country_iso-3166-2.json](data/country_iso-3166-2.json) | JSON | UTF-8 | Copy | 2026-11-30<a href="#remote-date-note">*</a> | 2026-11-30 |
 | [ISO 3166-3 former countries](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-3.json) | [country_iso-3166-3.json](data/country_iso-3166-3.json) | JSON | UTF-8 | Copy | 2026-11-30<a href="#remote-date-note">*</a> | 2026-11-30 |
-| [UN M49 overview](https://unstats.un.org/unsd/methodology/m49/overview/) | [country_un-m-49.csv](data/country_un-m-49.csv) | CSV | UTF-8 | Derived<sup><a href="#derived-snapshot-note-2">2</a></sup> | 2026-12-03<a href="#remote-date-note">*</a> | 2026-12-03 |
+| [UN M49 overview](https://unstats.un.org/unsd/methodology/m49/overview/) | [country_un-m-49.csv](data/country_un-m-49.csv) | CSV | UTF-8 | Derived<sup><a href="#derived-snapshot-note-2">2</a></sup> | 2026-12-04<a href="#remote-date-note">*</a> | 2026-12-04 |
 | [UN M49 changes](https://unstats.un.org/unsd/methodology/m49/#changes) | [country_un-m-49_history.json](data/country_un-m-49_history.json) | JSON | UTF-8 | Derived<sup><a href="#derived-snapshot-note-3">3</a></sup> | 2026-12-01<a href="#remote-date-note">*</a> | 2026-12-01 |
 | [ISO 639-2 list](https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt) | [language_iso-639-2.txt](data/language_iso-639-2.txt) | Pipe-delimited text | UTF-8 | Copy | 2025-09-29 | 2026-11-30 |
+| [ISO 639-2 code changes](https://www.loc.gov/standards/iso639-2/php/code_changes.php) | [language_iso-639-2_changes.csv](data/language_iso-639-2_changes.csv) | CSV | UTF-8 | Derived<sup><a href="#derived-snapshot-note-5">5</a></sup> | 2026-12-04 | 2026-12-04 |
 | [ISO 639-3 language table](https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab) | [language_iso-639-3.tab](data/language_iso-639-3.tab) | Tab-delimited text | UTF-8 | Copy | 2026-10-15 | 2026-11-30 |
 | [ISO 639-3 macrolanguage table](https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3-macrolanguages.tab) | [language_iso-639-3-macrolanguages.tab](data/language_iso-639-3-macrolanguages.tab) | Tab-delimited text | UTF-8 | Copy | 2026-10-15 | 2026-12-01 |
 | [ISO 639-3 retirement table](https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3_Retirements.tab) | [language_iso-639-3-retirements.tab](data/language_iso-639-3-retirements.tab) | Tab-delimited text | UTF-8 | Copy | 2026-10-15 | 2026-12-01 |
-| [ISO 639-5 list](https://www.loc.gov/standards/iso639-5/id.php) | [language_iso-639-5.csv](data/language_iso-639-5.csv) | CSV | UTF-8 | Derived<sup><a href="#derived-snapshot-note-4">4</a></sup> | 2026-12-03 | 2026-12-03 |
+| [ISO 639-5 list](https://www.loc.gov/standards/iso639-5/id.php) | [language_iso-639-5.csv](data/language_iso-639-5.csv) | CSV | UTF-8 | Derived<sup><a href="#derived-snapshot-note-4">4</a></sup> | 2026-12-03<a href="#remote-date-note">*</a> | 2026-12-03 |
 | [ISO 15924 code list](https://www.unicode.org/iso15924/iso15924.txt) | [scripts_iso-15924.txt](data/scripts_iso-15924.txt) | Semicolon-delimited text | UTF-8 | Copy | 2025-04-25 | 2026-11-30 |
 | [CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv) | [scripts_unicode-cldr-metadata.csv](data/scripts_unicode-cldr-metadata.csv) | CSV | UTF-8 | Copy | 2026-11-30<a href="#remote-date-note">*</a> | 2026-11-30 |
 | [CLDR language containment](https://raw.githubusercontent.com/unicode-org/cldr/main/common/supplemental/languageGroup.xml) | [language_unicode-cldr-groups.xml](data/language_unicode-cldr-groups.xml) | XML | UTF-8 | Copy | 2026-12-01<a href="#remote-date-note">*</a> | 2026-12-01 |
@@ -78,6 +79,9 @@ multiple sources, Remote Date is the earliest available source date.
    row.
    - Omits `name_fr`, the French second line of `iso_639_2`, and the second
      (French) line of each footnote.
+5. <a id="derived-snapshot-note-5"></a>[language_iso-639-2_changes.csv](data/language_iso-639-2_changes.csv)
+   preserves the seven columns and row order of the published change table.
+   - Omits page markup and content outside the change table.
 
 The ISO 3166-1 country-details snapshot preserves assigned and reserved source
 records. A derived fallback CSV combines the assignment and English fields
@@ -90,7 +94,9 @@ subdivision list and ISO 3166-3 former country list. The command saves them as
 Use `--iso-3166-2-path` or `--iso-3166-3-path` to override those destinations.
 See the [geography README](geography/README.markdown) for lookup examples.
 `locale_sync_files` saves the ISO 639-2 text as published in
-`data/language_iso-639-2.txt`.
+`data/language_iso-639-2.txt`. It also saves the Library of Congress code
+changes table as `data/language_iso-639-2_changes.csv`. Use
+`--iso-639-2-changes-path` to override its destination.
 The ISO 639-3 language, macrolanguage membership, and retirement tables are
 saved in SIL's original tab-delimited format. The two supplemental files
 are `data/language_iso-639-3-macrolanguages.tab` and

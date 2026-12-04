@@ -31,7 +31,6 @@ reference data.
       list.
     - Per their recommendation, language names and alpha-2 codes are
       derived from ISO 639-2 sources.
-- There is no historical lookup by date.
 
 
 ## ISO 639-2
@@ -63,7 +62,6 @@ reference data.
 - French names are unavailable.
 - Group classification depends on a matching ISO 639-5 entry
     - `him` has no `group_type`.
-- There is no dedicated ISO 639-2 retirement or historical lookup.
 
 
 ## ISO 639-3

@@ -127,6 +127,13 @@ class LocaleSyncFilesTests(SimpleTestCase):
             sync_files.ISO_639_2_URL: (
                 b'\xef\xbb\xbfeng||en|English|anglais\r\nace|||Achinese|aceh\r\n'
             ),
+            sync_files.ISO_639_2_CHANGES_URL: (
+                b'<table border="1"><tr><th>ISO 639-1 Code<th>ISO 639-2 Code'
+                b'<th>English name of Language<th>French name of Language'
+                b'<th>Date Added or Changed<th>Category of Change<th>Notes'
+                b'</tr><tr><td>jv<td>jav [-jaw]<td>Javanese<td>javanais'
+                b'<td>2001-08-13<td>CC<td>Withdrawn</tr></table>'
+            ),
             sync_files.ISO_639_3_URL: (
                 b'\xef\xbb\xbfId\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\t'
                 b'Ref_Name\tComment\r\neng\teng\teng\ten\tI\tL\tEnglish\t\r\n'
@@ -262,6 +269,12 @@ class LocaleSyncFilesTests(SimpleTestCase):
             self.sources[sync_files.ISO_639_2_URL],
         )
         self.assertFalse((self.output / 'language_iso-639-2.json').exists())
+        self.assertEqual(
+            (self.output / 'language_iso-639-2_changes.csv').read_bytes(),
+            b'ISO 639-1 Code,ISO 639-2 Code,English name of Language,'
+            b'French name of Language,Date Added or Changed,Category of Change,Notes\n'
+            b'jv,jav [-jaw],Javanese,javanais,2001-08-13,CC,Withdrawn\n',
+        )
         self.assertEqual(
             (self.output / 'language_iso-639-3.tab').read_bytes(),
             self.sources[sync_files.ISO_639_3_URL],

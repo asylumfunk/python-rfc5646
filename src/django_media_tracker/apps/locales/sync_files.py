@@ -41,6 +41,7 @@ ISO_COUNTRY_NAMES_URL = (
 M49_URL = 'https://unstats.un.org/unsd/methodology/m49/overview/'
 M49_HISTORY_URL = 'https://unstats.un.org/unsd/methodology/m49/#changes'
 ISO_639_2_URL = 'https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt'
+ISO_639_2_CHANGES_URL = 'https://www.loc.gov/standards/iso639-2/php/code_changes.php'
 ISO_639_3_URL = 'https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab'
 ISO_639_3_MACROLANGUAGES_URL = 'https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3-macrolanguages.tab'
 ISO_639_3_RETIREMENTS_URL = (
@@ -286,6 +287,9 @@ class CodeTable(HTMLParser):
         if tag == 'table' and dict(attrs).get(self.attribute) == self.value:
             self.in_table = True
         elif self.in_table:
+            if tag in ('td', 'th') and self.cell is not None:
+                # HTML permits the closing tag before the next cell to be omitted.
+                self.handle_endtag('td')
             if tag == 'tr':
                 self.row = []
                 self.spanned_row = False
@@ -317,8 +321,11 @@ class CodeTable(HTMLParser):
         elif tag in ('th', 'td') and self.cell is not None:
             self.row.append(''.join(self.cell).strip())
             self.cell = None
-        elif tag == 'tr' and self.row and not self.spanned_row:
-            self.rows.append(self.row)
+        elif tag == 'tr':
+            if self.cell is not None:
+                self.handle_endtag('td')
+            if self.row and not self.spanned_row:
+                self.rows.append(self.row)
         elif tag == 'table':
             self.in_table = False
 
@@ -481,6 +488,26 @@ def load_iso_639_2(fetch: Download) -> bytes:
     contents = fetch(ISO_639_2_URL)
     iso639_2.parse_languages(contents.decode('utf-8-sig'), source=ISO_639_2_URL)
     return contents
+
+
+def load_iso_639_2_changes(fetch: Download) -> bytes:
+    """
+    Extract the Library of Congress code changes table as UTF-8 CSV.
+    """
+    table = CodeTable('border', '1')
+    table.feed(fetch(ISO_639_2_CHANGES_URL).decode('iso-8859-1'))
+    table.close()
+    if (
+        len(table.rows) < 2
+        or table.rows[0][4:6] != ['Date Added or Changed', 'Category of Change']
+        or any(len(row) != 7 for row in table.rows)
+    ):
+        raise ValueError('Invalid ISO 639-2 code changes table.')
+    output = StringIO(newline='')
+    csv.writer(output, lineterminator='\n').writerows(table.rows)
+    text = output.getvalue()
+    iso639_2.parse_changes(text, source=ISO_639_2_CHANGES_URL)
+    return text.encode('utf-8')
 
 
 def load_iso_639_3(fetch: Download) -> bytes:
@@ -669,6 +696,15 @@ DATASETS = (
         (('ISO 639-2 list', ISO_639_2_URL),),
         'Pipe-delimited text, UTF-8',
         'Copy',
+    ),
+    Dataset(
+        'iso-639-2-changes',
+        iso639_2.CHANGES_PATH.name,
+        load_iso_639_2_changes,
+        (('ISO 639-2 code changes', ISO_639_2_CHANGES_URL),),
+        'CSV, UTF-8',
+        'Derived',
+        note_number=5,
     ),
     Dataset(
         'iso-639-3',
