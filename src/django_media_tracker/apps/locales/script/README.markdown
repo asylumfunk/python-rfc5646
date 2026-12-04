@@ -1,23 +1,15 @@
 # Script codes
 
-The `locales.script` package provides lookups for ISO 15924 and Unicode
-CLDR script codes.
-
+The `locales.script` package provides lookups for:
 - [ISO 15924](iso15924.py)
+
+with data supplemented by:
 - [Unicode CLDR](unicode_cldr.py)
-
-Each module exposes a read-only `SCRIPTS` collection that loads its
-bundled snapshot on first access. Lookups are case-insensitive. For
-example, `script.SCRIPTS['Arab'].name` returns `'Arabic'`.
-
-Records expose `code` and `name`. The combined `script.SCRIPTS` collection
-contains every code from either source. It prefers the ISO 15924 name
-when available and falls back to the CLDR name.
 
 ## ISO 15924
 
-`iso15924.SCRIPTS` indexes the bundled semicolon-delimited code list and
-uses the English name for each record.
+- `iso15924.SCRIPTS` provides case-insensitive lookup by:
+    - Alpha4 script codes
 
 ### Code overlap
 
@@ -25,11 +17,28 @@ uses the English name for each record.
 | --- | ---: | ---: | ---: |
 | **Total** | **226** | **48** | **178** |
 
+#### Footnotes
+
+- All script codes are defined by ISO 15924; CLDR scripts are a subset
+  that provide additional metadata.
+
+
+### Unsupported
+
+- Change history and date-based lookup
+- Alias and numeric lookup
+- Most metadata is listed as private.
+
+#### Unplanned
+
+- French names are not exposed.
+- Multilingual names are not provided.
+
+
 ## Unicode CLDR
 
-`unicode_cldr.SCRIPTS` indexes the bundled CLDR Script Metadata CSV and
-uses the name from that snapshot. Every code in this CLDR snapshot is
-also in the ISO 15924 snapshot.
+- `unicode_cldr.SCRIPTS` provides case-insensitive lookup by Alpha4
+  script codes
 
 ### Code overlap
 
@@ -37,9 +46,25 @@ also in the ISO 15924 snapshot.
 | --- | ---: | ---: | ---: |
 | **Total** | **178** | **0** | **178** |
 
+#### Footnotes
+
+- All script codes are defined by ISO 15924; CLDR scripts are a subset
+  that provide additional metadata.
+
+
+### Unsupported
+
+- Most metadata is listed as private.
+
+
 ## References
 
-- [ISO 15924 code list](https://www.unicode.org/iso15924/iso15924.txt) and
-  [bundled snapshot](../data/scripts_iso-15924.txt)
-- [Unicode CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv)
-  and [bundled snapshot](../data/scripts_unicode-cldr-metadata.csv)
+### Data
+
+- [ISO 15924 code list](../data/scripts_iso-15924.txt)
+- [Unicode CLDR Script Metadata](../data/scripts_unicode-cldr-metadata.csv)
+
+### Wikipedia
+
+- [ISO 15924](https://en.wikipedia.org/wiki/ISO_15924)
+- [Unicode CLDR](https://en.wikipedia.org/wiki/Common_Locale_Data_%26_Rules)
