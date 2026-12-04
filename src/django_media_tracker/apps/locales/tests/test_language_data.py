@@ -15,6 +15,7 @@ from django_media_tracker.apps.locales.language import iso639_1
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
 from django_media_tracker.apps.locales.language import iso639_5
+from django_media_tracker.apps.locales.language import unicode_cldr
 from django_media_tracker.apps.locales.language.common import LanguageCollection
 
 
@@ -367,21 +368,36 @@ class LanguageDataTests(TestCase):
             ),
             'cpf': ('ht',),
         }
-        with patch.object(iso639_5, 'CLDR_LANGUAGE_GROUPS', groups):
+        with patch.object(unicode_cldr, 'LANGUAGES', groups):
             self.assertIn(iso639_3.LANGUAGES['fra'], iso639_5.LANGUAGES['roa'].members)
             self.assertNotIn(
                 iso639_3.LANGUAGES['hat'], iso639_5.LANGUAGES['roa'].members
             )
             self.assertIn(iso639_3.LANGUAGES['hat'], iso639_5.LANGUAGES['crp'].members)
 
-    def test_iso639_5_rejects_invalid_cldr_group_xml(self) -> None:
+    def test_unicode_cldr_languages_look_up_ordered_members(self) -> None:
+        """
+        Resolve a parent code case-insensitively in the published member order.
+        """
+        groups = unicode_cldr.LANGUAGES
+        self.assertIs(groups['GEM'], groups['gem'])
+        self.assertEqual(
+            groups['gem'],
+            (
+                'gme',
+                'gmq',
+                'gmw',
+            ),
+        )
+
+    def test_unicode_cldr_rejects_invalid_group_xml(self) -> None:
         """
         Reject a truncated CLDR snapshot or a duplicate group.
         """
         with self.assertRaisesRegex(ValueError, 'invalid CLDR language grouping XML'):
-            iso639_5.parse_cldr_language_groups(b'<supplementalData>')
+            unicode_cldr.parse_cldr_language_groups(b'<supplementalData>')
         with self.assertRaisesRegex(ValueError, 'duplicate CLDR language group'):
-            iso639_5.parse_cldr_language_groups(
+            unicode_cldr.parse_cldr_language_groups(
                 b'<supplementalData><languageGroups>'
                 b'<languageGroup parent="gem">en</languageGroup>'
                 b'<languageGroup parent="gem">de</languageGroup>'

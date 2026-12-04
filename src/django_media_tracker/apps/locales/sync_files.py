@@ -23,7 +23,7 @@ from django_media_tracker.apps.locales.geography import unm49
 from django_media_tracker.apps.locales.language import common as language_common
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language import iso639_3
-from django_media_tracker.apps.locales.language import iso639_5
+from django_media_tracker.apps.locales.language import unicode_cldr
 from django_media_tracker.apps.locales.script import iso15924
 
 ISO_COUNTRY_ASSIGNMENTS_URL = (
@@ -609,7 +609,7 @@ def load_cldr_language_groups(fetch: Download) -> bytes:
     Validate and preserve the published CLDR language containment XML.
     """
     contents = fetch(CLDR_LANGUAGE_GROUPS_URL)
-    iso639_5.parse_cldr_language_groups(contents, source=CLDR_LANGUAGE_GROUPS_URL)
+    unicode_cldr.parse_cldr_language_groups(contents, source=CLDR_LANGUAGE_GROUPS_URL)
     return contents
 
 
@@ -758,7 +758,7 @@ DATASETS = (
     ),
     Dataset(
         'unicode-cldr-language-groups',
-        iso639_5.CLDR_GROUPS_PATH.name,
+        unicode_cldr.CLDR_GROUPS_PATH.name,
         load_cldr_language_groups,
         (('CLDR language containment', CLDR_LANGUAGE_GROUPS_URL),),
         'XML, UTF-8',

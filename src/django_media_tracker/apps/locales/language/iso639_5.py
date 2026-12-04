@@ -3,19 +3,17 @@ Represent language groups and families in the bundled ISO 639-5 snapshot.
 """
 
 import csv
-import re
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from xml.etree import ElementTree
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.language import iso639_3
+from django_media_tracker.apps.locales.language import unicode_cldr
 from django_media_tracker.apps.locales.language.common import LanguageCollection
 from django_media_tracker.apps.locales.language.common import index_language_records
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-5.csv'
-CLDR_GROUPS_PATH = REFERENCE_DIRECTORY / 'language_unicode-cldr-groups.xml'
 
 # CLDR omits these two ISO groups. The Library of Congress lists the Bihari
 # languages as narrower subject headings, and Glottolog groups Armenian
@@ -106,7 +104,7 @@ class ISO6395LanguageGroup:
             # Use the ISO hierarchy for relationships between ISO group codes.
             pending.extend(
                 member
-                for member in CLDR_LANGUAGE_GROUPS.get(
+                for member in unicode_cldr.LANGUAGES.get(
                     code, _SUPPLEMENTAL_MEMBERS.get(code, ())
                 )
                 if member not in LANGUAGES
@@ -146,38 +144,4 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6395LanguageGroup]
     return index_language_records(rows, ISO6395LanguageGroup, '_alpha3', path)
 
 
-def parse_cldr_language_groups(
-    contents: bytes, *, source: Path | str = 'Unicode CLDR language groups'
-) -> dict[str, tuple[str, ...]]:
-    """
-    Index the published CLDR language containment rows by parent code.
-    """
-    try:
-        root = ElementTree.fromstring(contents)
-    except ElementTree.ParseError as error:
-        raise ValueError(f'{source}: invalid CLDR language grouping XML.') from error
-    groups = {}
-    for element in root.findall('./languageGroups/languageGroup'):
-        parent = element.get('parent', '')
-        members = tuple((element.text or '').split())
-        if not re.fullmatch(r'[a-z]{2,3}', parent) or not members:
-            raise ValueError(f'{source}: invalid CLDR language group {parent!r}.')
-        if parent in groups:
-            raise ValueError(f'{source}: duplicate CLDR language group {parent!r}.')
-        groups[parent] = members
-    if not groups:
-        raise ValueError(f'{source}: no CLDR language groups.')
-    return groups
-
-
-def _load_cldr_language_groups(
-    path: Path = CLDR_GROUPS_PATH,
-) -> dict[str, tuple[str, ...]]:
-    """
-    Read the bundled CLDR language containment snapshot.
-    """
-    return parse_cldr_language_groups(path.read_bytes(), source=path)
-
-
 LANGUAGES = LanguageCollection(load_languages)
-CLDR_LANGUAGE_GROUPS = LanguageCollection(_load_cldr_language_groups)
