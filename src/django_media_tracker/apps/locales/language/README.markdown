@@ -6,10 +6,11 @@ The `locales.language` package provides lookups for:
 - [ISO 639-3](iso639_3.py)
 - [ISO 639-5](iso639_5.py)
 
-Each module exposes a read-only `LANGUAGES` collection backed by bundled
-reference data.
-
 ## ISO 639-1
+
+- `iso639_1.LANGUAGES` provides case-insensitive lookup by Alpha2 language codes
+- `iso639_1.RETIREMENTS` provides case-insensitive lookup of _retired_ Alpha2
+  language codes.
 
 ### Code Overlap
 
@@ -35,9 +36,18 @@ reference data.
       list.
     - Per their recommendation, language names and alpha-2 codes are
       derived from ISO 639-2 sources.
+- Historical change data is incomplete.
+    - It goes back as far as 1988.
 
 
 ## ISO 639-2
+
+- `iso639_2.LANGUAGES` provides case-insensitive lookup by:
+    - Alpha3 _terminological_ language codes
+    - Alpha3 _bibliographic_ language codes
+    - Alpha2 ISO639-1 language codes
+- `iso639_2.RETIREMENTS` provides case-insensitive lookup of _retired_ Alpha3
+  language codes.
 
 ### Code Overlap
 
@@ -68,6 +78,8 @@ reference data.
 
 - Group classification depends on a matching ISO 639-5 entry
     - `him` has no `group_type`.
+- Historical change data is incomplete.
+    - It goes back as far as 1988.
 
 #### Unplanned
 
@@ -75,6 +87,13 @@ reference data.
 
 
 ## ISO 639-3
+
+- `iso639_3.LANGUAGES` provides case-insensitive lookup by:
+    - Alpha3 _terminological_ language codes
+    - Alpha3 _bibliographic_ language codes
+    - Alpha2 ISO639-1 language codes
+- `iso639_3.RETIREMENTS` provides case-insensitive lookup of _retired_ Alpha3
+  language codes.
 
 ### Code Overlap
 
@@ -116,6 +135,12 @@ reference data.
 
 ## ISO 639-5
 
+Use `unicode_cldr.LANGUAGES` for the raw CLDR containment lookup. It
+returns member codes in source order for a case-insensitive parent code.
+
+- `iso639_5.LANGUAGES` provides case-insensitive lookup by:
+    - Alpha3 language group codes
+
 ### Code Overlap
 
 | ISO 639-5 category | Codes | Unique to ISO 639-5 | Shared with ISO 639-1 | Shared with ISO 639-2 | Shared with ISO 639-3 |
@@ -130,8 +155,7 @@ reference data.
 - The ISO table supplies relationships between groups.
     - It does not supply an exhaustive roster of individual languages,
       so `.members` can omit languages outside those sources.
-- The CSV keeps the footnote reference and repeats the English first
-  line on each group row that cites it.
+- Retired codes and history changes are not yet implemented.
 
 #### Unplanned
 
@@ -148,3 +172,11 @@ reference data.
 - [ISO 639-5 hierarchy](https://www.loc.gov/standards/iso639-5/hier.php)
 - [CLDR language containment](https://unicode.org/reports/tr35/tr35-info.html#Supplemental_Language_Grouping)
 - [SIL code tables](https://iso639-3.sil.org/code_tables/download_tables)
+
+### Wikipedia
+
+- [ISO 639](https://en.wikipedia.org/wiki/ISO_639)
+    - [ISO 639-1](https://en.wikipedia.org/wiki/ISO_639-1)
+    - [ISO 639-2](https://en.wikipedia.org/wiki/ISO_639-2)
+    - [ISO 639-3](https://en.wikipedia.org/wiki/ISO_639-3)
+    - [ISO 639-5](https://en.wikipedia.org/wiki/ISO_639-5)
