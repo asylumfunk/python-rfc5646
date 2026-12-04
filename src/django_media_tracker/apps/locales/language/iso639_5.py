@@ -170,7 +170,7 @@ def parse_cldr_language_groups(
     return groups
 
 
-def load_cldr_language_groups(
+def _load_cldr_language_groups(
     path: Path = CLDR_GROUPS_PATH,
 ) -> dict[str, tuple[str, ...]]:
     """
@@ -180,4 +180,4 @@ def load_cldr_language_groups(
 
 
 LANGUAGES = LanguageCollection(load_languages)
-CLDR_LANGUAGE_GROUPS = LanguageCollection(load_cldr_language_groups)
+CLDR_LANGUAGE_GROUPS = LanguageCollection(_load_cldr_language_groups)

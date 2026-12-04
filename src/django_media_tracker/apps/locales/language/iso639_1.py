@@ -69,20 +69,27 @@ class ISO6391Retirement:
     Record a former alpha-2 code and its current alpha-2 successor, if any.
     """
 
-    code: str
+    _alpha2: str
     name: str
     effective: date
-    successor_code: str | None
+    _successor_code: str | None
+
+    @property
+    def code(self) -> str:
+        """
+        Return the former ISO 639-1 code.
+        """
+        return self._alpha2
 
     @property
     def replacement(self) -> ISO6391Language | None:
         """
         Return the current ISO 639-1 successor when available.
         """
-        return LANGUAGES.get(self.successor_code) if self.successor_code else None
+        return LANGUAGES.get(self._successor_code) if self._successor_code else None
 
 
-def load_retirements(
+def _load_retirements(
     path: Path = iso639_2.CHANGES_PATH,
 ) -> dict[str, ISO6391Retirement]:
     """
@@ -111,7 +118,7 @@ def load_retirements(
     return retirements
 
 
-RETIREMENTS = LanguageCollection(load_retirements)
+RETIREMENTS = LanguageCollection(_load_retirements)
 
 
 @cache
@@ -161,10 +168,7 @@ def lookup_name_at(code: str, on_date: date) -> str | None:
     """
     Return the documented English name of a valid alpha-2 code on a date.
     """
-    language = lookup_language_at(code, on_date)
-    if language is None:
-        return None
-    return iso639_2.english_name_at(name_history(code), on_date, language.name)
+    return iso639_2.lookup_name_at(code, on_date, alpha2=True)
 
 
 def resolve_language(code: str) -> ISO6391Language | None:

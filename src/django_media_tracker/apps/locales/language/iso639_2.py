@@ -29,11 +29,10 @@ class ISO639CodeChange:
 
     alpha2: str
     alpha3: str
-    name_en: str
-    name_fr: str
+    name: str
     effective: date
     category: str
-    notes: str
+    _notes: str
 
 
 @cache
@@ -41,10 +40,10 @@ def _read_bundled_changes() -> tuple[ISO639CodeChange, ...]:
     """
     Share the bundled change records between both history indexes.
     """
-    return read_changes(CHANGES_PATH)
+    return _read_changes(CHANGES_PATH)
 
 
-def read_changes(path: Path = CHANGES_PATH) -> tuple[ISO639CodeChange, ...]:
+def _read_changes(path: Path = CHANGES_PATH) -> tuple[ISO639CodeChange, ...]:
     """
     Read the published changes in snapshot order.
     """
@@ -71,7 +70,6 @@ def parse_changes(text: str, *, source: Path | str) -> tuple[ISO639CodeChange, .
                 row['ISO 639-1 Code'],
                 alpha3,
                 row['English name of Language'],
-                row['French name of Language'],
                 date.fromisoformat(effective),
                 row['Category of Change'],
                 row['Notes'],
@@ -86,7 +84,7 @@ def index_changes(
     """
     Index changes by code in ascending effective date order.
     """
-    changes = _read_bundled_changes() if path == CHANGES_PATH else read_changes(path)
+    changes = _read_bundled_changes() if path == CHANGES_PATH else _read_changes(path)
     width = 2 if alpha2 else 3
     pattern = re.compile(rf'(?<![a-z])[a-z]{{{width}}}(?![a-z])')
     history: dict[str, list[ISO639CodeChange]] = defaultdict(list)
@@ -116,32 +114,8 @@ def select_name_changes(
     return tuple(
         change
         for change in changes
-        if change.name_en and change.category in ('Add', 'NC', 'NA')
+        if change.name and change.category in ('Add', 'NC', 'NA')
     )
-
-
-def english_name_at(
-    changes: tuple[ISO639CodeChange, ...], on_date: date, fallback: str
-) -> str | None:
-    """
-    Select the English name documented by the change rows for a date.
-    """
-    if not changes:
-        return fallback
-    for change in reversed(changes):
-        if change.effective <= on_date:
-            return change.name_en
-    first = changes[0]
-    if first.category == 'NC':
-        # The publisher often gives the former English name before a semicolon.
-        match = re.match(
-            r'^(?:Name changed|Changed|Change)?\s*from\s+([^;]+)',
-            first.notes,
-            flags=re.IGNORECASE,
-        )
-        if match:
-            return match[1].strip().strip('"') or None
-    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,17 +211,24 @@ class ISO6392Retirement:
     Record a withdrawn or deprecated ISO 639-2 code and its successor.
     """
 
-    code: str
+    _alpha3: str
     name: str
     effective: date
-    successor_code: str | None
+    _successor_code: str | None
+
+    @property
+    def code(self) -> str:
+        """
+        Return the former ISO 639-2 code.
+        """
+        return self._alpha3
 
     @property
     def replacement(self) -> ISO6392Language | None:
         """
         Return the current successor when it is available.
         """
-        return LANGUAGES.get(self.successor_code) if self.successor_code else None
+        return LANGUAGES.get(self._successor_code) if self._successor_code else None
 
 
 @cache
@@ -277,7 +258,7 @@ def change_successor(codes: str, notes: str) -> str | None:
     return current_codes[0] if len(set(current_codes)) == 1 else None
 
 
-def load_retirements(path: Path = CHANGES_PATH) -> dict[str, ISO6392Retirement]:
+def _load_retirements(path: Path = CHANGES_PATH) -> dict[str, ISO6392Retirement]:
     """
     Load the withdrawn and deprecated alpha-3 codes from the change history.
     """
@@ -300,7 +281,7 @@ def load_retirements(path: Path = CHANGES_PATH) -> dict[str, ISO6392Retirement]:
     return retirements
 
 
-RETIREMENTS = LanguageCollection(load_retirements)
+RETIREMENTS = LanguageCollection(_load_retirements)
 
 
 def lookup_language_at(
@@ -320,14 +301,36 @@ def lookup_language_at(
     return LANGUAGES.get(code)
 
 
-def lookup_name_at(code: str, on_date: date) -> str | None:
+def lookup_name_at(code: str, on_date: date, *, alpha2: bool = False) -> str | None:
     """
-    Return the documented English name of a valid literal code on a date.
+    Return the documented English name of a literal code on a date.
     """
-    language = lookup_language_at(code, on_date)
+    if alpha2:
+        from django_media_tracker.apps.locales.language import iso639_1
+
+        language = iso639_1.lookup_language_at(code, on_date)
+        changes = iso639_1.name_history(code)
+    else:
+        language = lookup_language_at(code, on_date)
+        changes = name_history(code)
     if language is None:
         return None
-    return english_name_at(name_history(code), on_date, language.name)
+    if not changes:
+        return language.name
+    for change in reversed(changes):
+        if change.effective <= on_date:
+            return change.name
+    first = changes[0]
+    if first.category == 'NC':
+        # The publisher often gives the former English name before a semicolon.
+        match = re.match(
+            r'^(?:Name changed|Changed|Change)?\s*from\s+([^;]+)',
+            first._notes,
+            flags=re.IGNORECASE,
+        )
+        if match:
+            return match[1].strip().strip('"') or None
+    return None
 
 
 def resolve_language(code: str) -> ISO6392Language | None:

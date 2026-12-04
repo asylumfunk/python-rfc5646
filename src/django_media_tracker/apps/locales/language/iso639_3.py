@@ -119,7 +119,7 @@ class ISO6393Language:
             language
             for membership in self.memberships
             if membership.status is MacrolanguageMemberStatus.ACTIVE
-            if (language := LANGUAGES.get(membership.member_code)) is not None
+            if (language := LANGUAGES.get(membership._member_alpha3)) is not None
         )
 
 
@@ -129,8 +129,8 @@ class ISO6393MacrolanguageMembership:
     Link a macrolanguage code to an active or retired member identifier.
     """
 
-    macrolanguage_code: str
-    member_code: str
+    _macrolanguage_alpha3: str
+    _member_alpha3: str
     status: MacrolanguageMemberStatus
 
     @property
@@ -138,7 +138,7 @@ class ISO6393MacrolanguageMembership:
         """
         Look up the macrolanguage in the active table.
         """
-        return LANGUAGES.get(self.macrolanguage_code)
+        return LANGUAGES.get(self._macrolanguage_alpha3)
 
     @property
     def member(self) -> ISO6393Language | ISO6393Retirement | None:
@@ -146,8 +146,8 @@ class ISO6393MacrolanguageMembership:
         Look up the member in the table matching its published status.
         """
         if self.status is MacrolanguageMemberStatus.RETIRED:
-            return RETIREMENTS.get(self.member_code)
-        return LANGUAGES.get(self.member_code)
+            return RETIREMENTS.get(self._member_alpha3)
+        return LANGUAGES.get(self._member_alpha3)
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,22 +156,29 @@ class ISO6393Retirement:
     Preserve the published retirement and its replacement guidance.
     """
 
-    code: str
+    _alpha3: str
     name: str
-    reason: RetirementReason
-    change_to: str | None
-    remedy: str | None
+    _reason: RetirementReason
+    _change_to: str | None
+    _remedy: str | None
     effective: date
+
+    @property
+    def code(self) -> str:
+        """
+        Return the former ISO 639-3 code.
+        """
+        return self._alpha3
 
     @property
     def successor_codes(self) -> tuple[str, ...]:
         """
         Return the direct replacement or the codes named in a split remedy.
         """
-        if self.change_to:
-            return (self.change_to,)
-        if self.reason is RetirementReason.SPLIT and self.remedy:
-            return tuple(dict.fromkeys(re.findall(r'\[([a-z]{3})\]', self.remedy)))
+        if self._change_to:
+            return (self._change_to,)
+        if self._reason is RetirementReason.SPLIT and self._remedy:
+            return tuple(dict.fromkeys(re.findall(r'\[([a-z]{3})\]', self._remedy)))
         return ()
 
     @property
@@ -326,7 +333,7 @@ def parse_macrolanguages(
     return {code: tuple(group.values()) for code, group in members.items()}
 
 
-def load_macrolanguages(
+def _load_macrolanguages(
     path: Path = MACROLANGUAGES_PATH,
 ) -> dict[str, tuple[ISO6393MacrolanguageMembership, ...]]:
     """
@@ -387,7 +394,7 @@ def parse_retirements(
     return retirements
 
 
-def load_retirements(path: Path = RETIREMENTS_PATH) -> dict[str, ISO6393Retirement]:
+def _load_retirements(path: Path = RETIREMENTS_PATH) -> dict[str, ISO6393Retirement]:
     """
     Read retired identifiers from the local SIL snapshot.
     """
@@ -402,5 +409,5 @@ LANGUAGES = LanguageCollection(
         language._alpha3t,
     ),
 )
-MACROLANGUAGES = LanguageCollection(load_macrolanguages)
-RETIREMENTS = LanguageCollection(load_retirements)
+MACROLANGUAGES = LanguageCollection(_load_macrolanguages)
+RETIREMENTS = LanguageCollection(_load_retirements)

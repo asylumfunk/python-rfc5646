@@ -29,7 +29,7 @@ class LanguageDataTests(TestCase):
         for part, code in ((iso639_1, 'km'), (iso639_2, 'khm')):
             with self.subTest(code=code):
                 changes = part.name_history(code.upper())
-                self.assertEqual(changes[-1].name_fr, 'khmer central')
+                self.assertEqual(changes[-1].name, 'Central Khmer')
                 self.assertEqual(part.lookup_name_at(code, date(2006, 10, 26)), 'Khmer')
                 self.assertEqual(
                     part.lookup_name_at(code, date(2006, 10, 27)), 'Central Khmer'
@@ -51,9 +51,9 @@ class LanguageDataTests(TestCase):
         self.assertEqual(change.category, 'Dep')
         self.assertEqual(iso639_2.HISTORY['JAW'][0].category, 'CC')
         name_change = iso639_2.HISTORY['lui'][0]
-        self.assertEqual(name_change.name_en, 'Luiseño')
+        self.assertEqual(name_change.name, 'Luiseño')
         self.assertEqual(name_change.category, 'NC')
-        self.assertTrue(name_change.notes)
+        self.assertTrue(name_change._notes)
         self.assertIsNone(iso639_2.HISTORY.get('invalid'))
 
     def test_iso639_change_history_sorts_and_validates_dates(self) -> None:
@@ -396,7 +396,7 @@ class LanguageDataTests(TestCase):
         self.assertNotIn('ajp', {language.code for language in arabic.members})
         self.assertEqual(iso639_3.LANGUAGES['eng'].members, ())
 
-        ajp = next(row for row in arabic.memberships if row.member_code == 'ajp')
+        ajp = next(row for row in arabic.memberships if row._member_alpha3 == 'ajp')
         self.assertIs(ajp.status, iso639_3.MacrolanguageMemberStatus.RETIRED)
         self.assertIs(ajp.macrolanguage, arabic)
         self.assertIs(ajp.member, iso639_3.RETIREMENTS['ajp'])
@@ -407,12 +407,12 @@ class LanguageDataTests(TestCase):
         Resolve unambiguous aliases and expose split candidates separately.
         """
         frisian = iso639_3.RETIREMENTS['FRI']
-        self.assertIs(frisian.reason, iso639_3.RetirementReason.CODE_CHANGE)
+        self.assertIs(frisian._reason, iso639_3.RetirementReason.CODE_CHANGE)
         self.assertEqual(frisian.effective, date(2005, 11, 16))
         self.assertIs(iso639_3.resolve_language('FRI'), iso639_3.LANGUAGES['fry'])
         self.assertIs(iso639_3.resolve_language('EN'), iso639_3.LANGUAGES['eng'])
         split = iso639_3.RETIREMENTS['bvs']
-        self.assertIs(split.reason, iso639_3.RetirementReason.SPLIT)
+        self.assertIs(split._reason, iso639_3.RetirementReason.SPLIT)
         self.assertEqual(
             tuple(language.code for language in split.replacements), ('sfb', 'vgt')
         )
