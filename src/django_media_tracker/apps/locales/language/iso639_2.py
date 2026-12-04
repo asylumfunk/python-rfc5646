@@ -7,6 +7,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from functools import cache
 from io import StringIO
 from pathlib import Path
@@ -21,6 +22,19 @@ DEFAULT_PATH = SNAPSHOT_PATH
 CHANGES_PATH = REFERENCE_DIRECTORY / 'language_iso-639-2_changes.csv'
 
 
+class ChangeCategory(StrEnum):
+    """
+    Represent the Library of Congress change categories and blank cells.
+    """
+
+    ADDED = 'Add'
+    DEPRECATED = 'Dep'
+    CODE_CHANGE = 'CC'
+    NAME_CHANGE = 'NC'
+    VARIANT_NAME_ADDED = 'NA'
+    UNSPECIFIED = ''
+
+
 @dataclass(frozen=True, slots=True)
 class ISO639CodeChange:
     """
@@ -31,7 +45,7 @@ class ISO639CodeChange:
     alpha3: str
     name: str
     effective: date
-    category: str
+    category: ChangeCategory
     _notes: str
 
 
@@ -67,13 +81,21 @@ def parse_changes(text: str, *, source: Path | str) -> tuple[ISO639CodeChange, .
             raise ValueError(
                 f'{source}: missing change date on line {reader.line_num}.'
             )
+        category = row['Category of Change'].strip()
+        try:
+            change_category = ChangeCategory(category)
+        except ValueError as error:
+            raise ValueError(
+                f'{source}: invalid change category {category!r} '
+                f'on line {reader.line_num}.'
+            ) from error
         changes.append(
             ISO639CodeChange(
                 row['ISO 639-1 Code'],
                 alpha3,
                 row['English name of Language'],
                 date.fromisoformat(effective),
-                row['Category of Change'],
+                change_category,
                 row['Notes'],
             ),
         )
@@ -116,7 +138,13 @@ def select_name_changes(
     return tuple(
         change
         for change in changes
-        if change.name and change.category in ('Add', 'NC', 'NA')
+        if change.name
+        and change.category
+        in (
+            ChangeCategory.ADDED,
+            ChangeCategory.NAME_CHANGE,
+            ChangeCategory.VARIANT_NAME_ADDED,
+        )
     )
 
 
@@ -240,7 +268,10 @@ def _addition_dates() -> dict[str, date]:
     """
     dates: dict[str, date] = {}
     for change in read_changes():
-        if change.category != 'Add' or 'alpha-2' in change._notes.lower():
+        if (
+            change.category is not ChangeCategory.ADDED
+            or 'alpha-2' in change._notes.lower()
+        ):
             continue
         effective = change.effective
         for code in re.findall(r'\b[a-z]{3}\b', change.alpha3):
@@ -321,7 +352,7 @@ def lookup_name_at(code: str, on_date: date, *, alpha2: bool = False) -> str | N
         if change.effective <= on_date:
             return change.name
     first = changes[0]
-    if first.category == 'NC':
+    if first.category is ChangeCategory.NAME_CHANGE:
         # The publisher often gives the former English name before a semicolon.
         match = re.match(
             r'^(?:Name changed|Changed|Change)?\s*from\s+([^;]+)',

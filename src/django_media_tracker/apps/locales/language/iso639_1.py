@@ -127,7 +127,9 @@ def _addition_dates() -> dict[str, date]:
     dates: dict[str, date] = {}
     for change in iso639_2.read_changes():
         code = change.alpha2.strip()
-        if change.category != 'Add' or not re.fullmatch(r'[a-z]{2}', code):
+        if change.category is not iso639_2.ChangeCategory.ADDED or not re.fullmatch(
+            r'[a-z]{2}', code
+        ):
             continue
         effective = change.effective
         dates[code] = min(dates.get(code, effective), effective)

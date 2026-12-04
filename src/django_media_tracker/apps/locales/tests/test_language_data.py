@@ -49,6 +49,7 @@ class LanguageDataTests(TestCase):
         self.assertIn(change, iso639_2.HISTORY['jav'])
         self.assertEqual(change.effective, date(2001, 8, 13))
         self.assertEqual(change.category, 'Dep')
+        self.assertIs(change.category, iso639_2.ChangeCategory.DEPRECATED)
         self.assertEqual(iso639_2.HISTORY['JAW'][0].category, 'CC')
         name_change = iso639_2.HISTORY['lui'][0]
         self.assertEqual(name_change.name, 'Luiseño')
