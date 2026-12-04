@@ -5,7 +5,6 @@ Represent ISO 639-1 languages derived from the ISO 639-2 collection.
 import re
 from dataclasses import dataclass
 from datetime import date
-from functools import cache
 from pathlib import Path
 
 from django_media_tracker.apps.locales.language import common as language_common
@@ -38,7 +37,7 @@ class ISO6391Language:
         """
         Return the published addition date, when the change log records one.
         """
-        return _addition_dates().get(self.code)
+        return language_common.index_iso6392_addition_dates(alpha2=True).get(self.code)
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6391Language]:
@@ -96,14 +95,13 @@ def _load_retirements(
     """
     Read former alpha-2 codes from the shared ISO 639 change snapshot.
     """
-    marker = re.compile(r'\[-([a-z]{2})\]')
     retirements = {}
     for change in language_common.read_iso6392_changes(path):
-        codes = change.alpha2
-        former_codes = marker.findall(codes)
+        former_codes, successor = language_common.parse_iso6392_retirement_markers(
+            change.alpha2, width=2
+        )
         if not former_codes:
             continue
-        successor = marker.sub('', codes).strip()
         if not re.fullmatch(r'[a-z]{2}', successor):
             alpha3 = language_common.iso6392_change_successor(
                 change.alpha3, change._notes
@@ -123,24 +121,6 @@ def _load_retirements(
 RETIREMENTS = LanguageCollection(_load_retirements)
 
 
-@cache
-def _addition_dates() -> dict[str, date]:
-    """
-    Index the earliest published Add date for each alpha-2 code.
-    """
-    dates: dict[str, date] = {}
-    for change in language_common.read_iso6392_changes():
-        code = change.alpha2.strip()
-        if (
-            change.category is not language_common.ISO6392ChangeCategory.ADDED
-            or not re.fullmatch(r'[a-z]{2}', code)
-        ):
-            continue
-        effective = change.effective
-        dates[code] = min(dates.get(code, effective), effective)
-    return dates
-
-
 def lookup_language_at(
     code: str, on_date: date
 ) -> ISO6391Language | ISO6391Retirement | None:
@@ -153,7 +133,9 @@ def lookup_language_at(
         return None
     if is_effective_on(
         on_date,
-        added=_addition_dates().get(record.code),
+        added=language_common.index_iso6392_addition_dates(alpha2=True).get(
+            record.code
+        ),
         retired=retirement.effective if retirement is not None else None,
     ):
         return record

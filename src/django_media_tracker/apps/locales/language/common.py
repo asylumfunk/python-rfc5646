@@ -270,11 +270,43 @@ def select_iso6392_name_at(
     return None
 
 
+def parse_iso6392_retirement_markers(
+    codes: str, *, width: int
+) -> tuple[list[str], str]:
+    """
+    Return the marked former codes and the remaining code text.
+    """
+    marker = re.compile(rf'\[-([a-z]{{{width}}})\]')
+    return marker.findall(codes), marker.sub('', codes).strip()
+
+
+@cache
+def index_iso6392_addition_dates(*, alpha2: bool) -> dict[str, date]:
+    """
+    Index the earliest published addition date per code for the selected part.
+    """
+    dates: dict[str, date] = {}
+    for change in read_iso6392_changes():
+        if change.category is not ISO6392ChangeCategory.ADDED:
+            continue
+        if alpha2:
+            code = change.alpha2.strip()
+            codes = [code] if re.fullmatch(r'[a-z]{2}', code) else []
+        else:
+            if 'alpha-2' in change._notes.lower():
+                continue
+            codes = re.findall(r'\b[a-z]{3}\b', change.alpha3)
+        for code in codes:
+            dates[code] = min(dates.get(code, change.effective), change.effective)
+    return dates
+
+
 def iso6392_change_successor(codes: str, notes: str) -> str | None:
     """
     Extract an unambiguous alpha-3 successor from a published change row.
     """
-    current_codes = re.findall(r'\b[a-z]{3}\b', re.sub(r'\[-[a-z]{3}\]', '', codes))
+    _, remaining = parse_iso6392_retirement_markers(codes, width=3)
+    current_codes = re.findall(r'\b[a-z]{3}\b', remaining)
     if not current_codes:
         # Some replacements are named only in the notes, as for mol.
         current_codes = re.findall(r'\b([a-z]{3})\s*\(639-2/T\)', notes)

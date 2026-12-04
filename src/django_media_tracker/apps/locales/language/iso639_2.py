@@ -5,7 +5,6 @@ Represent languages and groups in the bundled ISO 639-2 snapshot.
 import re
 from dataclasses import dataclass
 from datetime import date
-from functools import cache
 from pathlib import Path
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
@@ -50,7 +49,7 @@ class ISO6392Language:
         """
         Return the earliest published addition date for either alpha-3 code.
         """
-        dates = _addition_dates()
+        dates = common.index_iso6392_addition_dates(alpha2=False)
         return min(
             (dates[code] for code in (self._alpha3t, self._alpha3b) if code in dates),
             default=None,
@@ -140,35 +139,17 @@ class ISO6392Retirement:
         return LANGUAGES.get(self._successor_code) if self._successor_code else None
 
 
-@cache
-def _addition_dates() -> dict[str, date]:
-    """
-    Index recorded ISO 639-2 additions by their alpha-3 codes.
-    """
-    dates: dict[str, date] = {}
-    for change in common.read_iso6392_changes():
-        if (
-            change.category is not common.ISO6392ChangeCategory.ADDED
-            or 'alpha-2' in change._notes.lower()
-        ):
-            continue
-        effective = change.effective
-        for code in re.findall(r'\b[a-z]{3}\b', change.alpha3):
-            dates[code] = min(dates.get(code, effective), effective)
-    return dates
-
-
 def _load_retirements(
     path: Path = common.ISO6392_CHANGES_PATH,
 ) -> dict[str, ISO6392Retirement]:
     """
     Load the withdrawn and deprecated alpha-3 codes from the change history.
     """
-    retired_marker = re.compile(r'\[-([a-z]{3})\]')
     retirements = {}
     for change in common.read_iso6392_changes(path):
-        codes = change.alpha3
-        retired_codes = retired_marker.findall(codes)
+        retired_codes, codes = common.parse_iso6392_retirement_markers(
+            change.alpha3, width=3
+        )
         if not retired_codes:
             continue
         successor = common.iso6392_change_successor(codes, change._notes)
@@ -197,7 +178,7 @@ def lookup_language_at(
     retirement = RETIREMENTS.get(code)
     if not is_effective_on(
         on_date,
-        added=_addition_dates().get(code),
+        added=common.index_iso6392_addition_dates(alpha2=False).get(code),
         retired=retirement.effective if retirement is not None else None,
     ):
         return None
