@@ -38,15 +38,17 @@ class ISO639CodeChange:
 @cache
 def _read_bundled_changes() -> tuple[ISO639CodeChange, ...]:
     """
-    Share the bundled change records between both history indexes.
+    Parse the bundled CSV on first access.
     """
-    return _read_changes(CHANGES_PATH)
+    return parse_changes(CHANGES_PATH.read_text(encoding='utf-8'), source=CHANGES_PATH)
 
 
-def _read_changes(path: Path = CHANGES_PATH) -> tuple[ISO639CodeChange, ...]:
+def read_changes(path: Path = CHANGES_PATH) -> tuple[ISO639CodeChange, ...]:
     """
-    Read the published changes in snapshot order.
+    Reuse bundled change records or read a custom snapshot in source order.
     """
+    if path == CHANGES_PATH:
+        return _read_bundled_changes()
     return parse_changes(path.read_text(encoding='utf-8'), source=path)
 
 
@@ -84,7 +86,7 @@ def index_changes(
     """
     Index changes by code in ascending effective date order.
     """
-    changes = _read_bundled_changes() if path == CHANGES_PATH else _read_changes(path)
+    changes = read_changes(path)
     width = 2 if alpha2 else 3
     pattern = re.compile(rf'(?<![a-z])[a-z]{{{width}}}(?![a-z])')
     history: dict[str, list[ISO639CodeChange]] = defaultdict(list)
@@ -237,13 +239,12 @@ def _addition_dates() -> dict[str, date]:
     Index recorded ISO 639-2 additions by their alpha-3 codes.
     """
     dates: dict[str, date] = {}
-    with CHANGES_PATH.open(encoding='utf-8', newline='') as source:
-        for row in csv.DictReader(source):
-            if row['Category of Change'] != 'Add' or 'alpha-2' in row['Notes'].lower():
-                continue
-            effective = date.fromisoformat(row['Date Added or Changed'])
-            for code in re.findall(r'\b[a-z]{3}\b', row['ISO 639-2 Code']):
-                dates[code] = min(dates.get(code, effective), effective)
+    for change in read_changes():
+        if change.category != 'Add' or 'alpha-2' in change._notes.lower():
+            continue
+        effective = change.effective
+        for code in re.findall(r'\b[a-z]{3}\b', change.alpha3):
+            dates[code] = min(dates.get(code, effective), effective)
     return dates
 
 
@@ -264,20 +265,19 @@ def _load_retirements(path: Path = CHANGES_PATH) -> dict[str, ISO6392Retirement]
     """
     retired_marker = re.compile(r'\[-([a-z]{3})\]')
     retirements = {}
-    with path.open(encoding='utf-8', newline='') as source:
-        for row in csv.DictReader(source):
-            codes = row['ISO 639-2 Code']
-            retired_codes = retired_marker.findall(codes)
-            if not retired_codes:
-                continue
-            successor = change_successor(codes, row['Notes'])
-            for code in retired_codes:
-                retirements[code] = ISO6392Retirement(
-                    code,
-                    row['English name of Language'],
-                    date.fromisoformat(row['Date Added or Changed']),
-                    successor,
-                )
+    for change in read_changes(path):
+        codes = change.alpha3
+        retired_codes = retired_marker.findall(codes)
+        if not retired_codes:
+            continue
+        successor = change_successor(codes, change._notes)
+        for code in retired_codes:
+            retirements[code] = ISO6392Retirement(
+                code,
+                change.name,
+                change.effective,
+                successor,
+            )
     return retirements
 
 

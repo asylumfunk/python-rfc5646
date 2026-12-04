@@ -2,7 +2,6 @@
 Represent ISO 639-1 languages derived from the ISO 639-2 collection.
 """
 
-import csv
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -97,24 +96,23 @@ def _load_retirements(
     """
     marker = re.compile(r'\[-([a-z]{2})\]')
     retirements = {}
-    with path.open(encoding='utf-8', newline='') as source:
-        for row in csv.DictReader(source):
-            codes = row['ISO 639-1 Code']
-            former_codes = marker.findall(codes)
-            if not former_codes:
-                continue
-            successor = marker.sub('', codes).strip()
-            if not re.fullmatch(r'[a-z]{2}', successor):
-                alpha3 = iso639_2.change_successor(row['ISO 639-2 Code'], row['Notes'])
-                language = iso639_2.LANGUAGES.get(alpha3) if alpha3 else None
-                successor = language._alpha2 if language else None
-            for code in former_codes:
-                retirements[code] = ISO6391Retirement(
-                    code,
-                    row['English name of Language'],
-                    date.fromisoformat(row['Date Added or Changed']),
-                    successor,
-                )
+    for change in iso639_2.read_changes(path):
+        codes = change.alpha2
+        former_codes = marker.findall(codes)
+        if not former_codes:
+            continue
+        successor = marker.sub('', codes).strip()
+        if not re.fullmatch(r'[a-z]{2}', successor):
+            alpha3 = iso639_2.change_successor(change.alpha3, change._notes)
+            language = iso639_2.LANGUAGES.get(alpha3) if alpha3 else None
+            successor = language._alpha2 if language else None
+        for code in former_codes:
+            retirements[code] = ISO6391Retirement(
+                code,
+                change.name,
+                change.effective,
+                successor,
+            )
     return retirements
 
 
@@ -127,15 +125,12 @@ def _addition_dates() -> dict[str, date]:
     Index the earliest published Add date for each alpha-2 code.
     """
     dates: dict[str, date] = {}
-    with iso639_2.CHANGES_PATH.open(encoding='utf-8', newline='') as source:
-        for row in csv.DictReader(source):
-            code = row['ISO 639-1 Code'].strip()
-            if row['Category of Change'] != 'Add' or not re.fullmatch(
-                r'[a-z]{2}', code
-            ):
-                continue
-            effective = date.fromisoformat(row['Date Added or Changed'])
-            dates[code] = min(dates.get(code, effective), effective)
+    for change in iso639_2.read_changes():
+        code = change.alpha2.strip()
+        if change.category != 'Add' or not re.fullmatch(r'[a-z]{2}', code):
+            continue
+        effective = change.effective
+        dates[code] = min(dates.get(code, effective), effective)
     return dates
 
 
