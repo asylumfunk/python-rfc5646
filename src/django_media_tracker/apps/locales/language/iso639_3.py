@@ -119,7 +119,7 @@ class ISO6393Language:
             language
             for membership in self.memberships
             if membership.status is MacrolanguageMemberStatus.ACTIVE
-            if (language := LANGUAGES.get(membership._member_alpha3)) is not None
+            if isinstance(language := membership.member, ISO6393Language)
         )
 
 
