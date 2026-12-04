@@ -10,6 +10,7 @@ from pathlib import Path
 
 from django_media_tracker.apps.locales.language import iso639_2
 from django_media_tracker.apps.locales.language.common import LanguageCollection
+from django_media_tracker.apps.locales.language.common import is_effective_on
 
 DEFAULT_PATH = iso639_2.DEFAULT_PATH
 HISTORY = LanguageCollection(lambda: iso639_2.index_changes(alpha2=True))
@@ -142,16 +143,17 @@ def lookup_language_at(
     """
     Look up a literal alpha-2 code on a date using the documented code changes.
     """
-    if (retirement := RETIREMENTS.get(code)) is not None:
-        added = _addition_dates().get(retirement.code)
-        if added is not None and on_date < added:
-            return None
-        return retirement if on_date < retirement.effective else None
-    language = LANGUAGES.get(code)
-    if language is None:
+    retirement = RETIREMENTS.get(code)
+    record = retirement if retirement is not None else LANGUAGES.get(code)
+    if record is None:
         return None
-    added = language.effective
-    return language if added is None or on_date >= added else None
+    if is_effective_on(
+        on_date,
+        added=_addition_dates().get(record.code),
+        retired=retirement.effective if retirement is not None else None,
+    ):
+        return record
+    return None
 
 
 def name_history(code: str) -> tuple[iso639_2.ISO639CodeChange, ...]:

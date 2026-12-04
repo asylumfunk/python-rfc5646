@@ -6,6 +6,7 @@ from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
+from datetime import date
 from functools import cached_property
 from pathlib import Path
 from typing import TypeVar
@@ -13,6 +14,17 @@ from typing import TypeVar
 from django_media_tracker.apps.locales.common.codes import expand_alpha_range
 
 LanguageT = TypeVar('LanguageT')
+
+
+def is_effective_on(
+    on_date: date, *, added: date | None, retired: date | None = None
+) -> bool:
+    """
+    Check inclusive addition and exclusive retirement bounds when recorded.
+    """
+    return (added is None or added <= on_date) and (
+        retired is None or on_date < retired
+    )
 
 
 class LanguageCollection(Mapping[str, LanguageT]):

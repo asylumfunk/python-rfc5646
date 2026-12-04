@@ -16,6 +16,7 @@ from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.language import iso639_5
 from django_media_tracker.apps.locales.language.common import LanguageCollection
 from django_media_tracker.apps.locales.language.common import index_language_records
+from django_media_tracker.apps.locales.language.common import is_effective_on
 
 SNAPSHOT_PATH = REFERENCE_DIRECTORY / 'language_iso-639-2.txt'
 DEFAULT_PATH = SNAPSHOT_PATH
@@ -324,12 +325,14 @@ def lookup_language_at(
     code = code.lower()
     if not re.fullmatch(r'[a-z]{3}', code):
         return None
-    added = _addition_dates().get(code)
-    if added is not None and on_date < added:
+    retirement = RETIREMENTS.get(code)
+    if not is_effective_on(
+        on_date,
+        added=_addition_dates().get(code),
+        retired=retirement.effective if retirement is not None else None,
+    ):
         return None
-    if (retirement := RETIREMENTS.get(code)) is not None:
-        return retirement if on_date < retirement.effective else None
-    return LANGUAGES.get(code)
+    return retirement if retirement is not None else LANGUAGES.get(code)
 
 
 def lookup_name_at(code: str, on_date: date, *, alpha2: bool = False) -> str | None:
