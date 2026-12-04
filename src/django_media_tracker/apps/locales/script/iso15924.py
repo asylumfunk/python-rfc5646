@@ -5,8 +5,8 @@ Represent scripts in the synced ISO 15924 code list.
 from dataclasses import dataclass
 from pathlib import Path
 
-from django_media_tracker.apps.locales.script import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.script import ScriptCollection
+from django_media_tracker.apps.locales.script.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.script.common import ScriptCollection
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'scripts_iso-15924.txt'
 
@@ -18,12 +18,11 @@ class ISO15924Script:
     """
 
     code: str
-    numeric: str
-    name_en: str
-    name_fr: str
-    property_value_alias: str
-    unicode_version: str
-    date: str
+    _numeric: str
+    name: str
+    _property_value_alias: str
+    _unicode_version: str
+    _date: str
 
 
 def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, ISO15924Script]:
@@ -48,7 +47,8 @@ def parse_scripts(
             raise ValueError(
                 f'{source}: invalid ISO 15924 record on line {line_number}.'
             )
-        script = ISO15924Script(*columns)
+        code, numeric, name, _, alias, version, date = columns
+        script = ISO15924Script(code, numeric, name, alias, version, date)
         if script.code in scripts:
             raise ValueError(f'Duplicate ISO 15924 script code: {script.code}')
         scripts[script.code] = script

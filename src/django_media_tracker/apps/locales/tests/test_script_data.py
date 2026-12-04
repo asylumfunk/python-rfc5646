@@ -7,10 +7,10 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock
 
-from django_media_tracker.apps.locales.script import ScriptCollection
+from django_media_tracker.apps.locales import script
 from django_media_tracker.apps.locales.script import iso15924
-from django_media_tracker.apps.locales.script import meta
 from django_media_tracker.apps.locales.script import unicode_cldr
+from django_media_tracker.apps.locales.script.common import ScriptCollection
 
 
 class ScriptDataTests(TestCase):
@@ -51,7 +51,9 @@ class ScriptDataTests(TestCase):
         scripts = ScriptCollection(load)
         load.assert_not_called()
 
-        self.assertEqual(scripts['arab'].numeric, '160')
+        self.assertEqual(scripts['arab']._numeric, '160')
+        self.assertEqual(scripts['arab'].name, 'Arabic')
+        self.assertFalse(hasattr(scripts['arab'], 'name_fr'))
         self.assertEqual(
             set(scripts),
             {
@@ -67,42 +69,37 @@ class ScriptDataTests(TestCase):
         """
         Preserve quoted cells and distinguish unknown direction from non-RTL.
         """
-        scripts = unicode_cldr.load_scripts(self.cldr_path)
+        scripts = unicode_cldr._load_scripts(self.cldr_path)
 
-        self.assertEqual(scripts['Arab'].size, '1,245')
-        self.assertEqual(scripts['Arab'].sample, 'ب')
-        self.assertIs(scripts['Arab'].rtl, True)
-        self.assertIs(scripts['Arab'].line_break_letters, False)
-        self.assertIs(scripts['Arab'].shaping_required, True)
-        self.assertIs(scripts['Arab'].input_method_editor, False)
-        self.assertIs(scripts['Latn'].rtl, False)
-        self.assertIs(scripts['Latn'].has_case, True)
-        self.assertEqual(scripts['Latn'].shaping_required, 'min')
-        self.assertIsNone(scripts['Zyyy'].rtl)
-        self.assertIsNone(scripts['Zyyy'].line_break_letters)
-        self.assertIsNone(scripts['Zyyy'].shaping_required)
-        self.assertIsNone(scripts['Zyyy'].input_method_editor)
-        self.assertIsNone(scripts['Zyyy'].has_case)
+        self.assertEqual(scripts['Arab']._size, '1,245')
+        self.assertEqual(scripts['Arab']._sample, 'ب')
+        self.assertIs(scripts['Arab']._rtl, True)
+        self.assertIs(scripts['Arab']._line_break_letters, False)
+        self.assertIs(scripts['Arab']._shaping_required, True)
+        self.assertIs(scripts['Arab']._input_method_editor, False)
+        self.assertIs(scripts['Latn']._rtl, False)
+        self.assertIs(scripts['Latn']._has_case, True)
+        self.assertEqual(scripts['Latn']._shaping_required, 'min')
+        self.assertIsNone(scripts['Zyyy']._rtl)
+        self.assertIsNone(scripts['Zyyy']._line_break_letters)
+        self.assertIsNone(scripts['Zyyy']._shaping_required)
+        self.assertIsNone(scripts['Zyyy']._input_method_editor)
+        self.assertIsNone(scripts['Zyyy']._has_case)
 
-    def test_composite_proxies_attributes_and_keeps_unmatched_codes(self) -> None:
+    def test_composite_names_and_unmatched_codes(self) -> None:
         """
         Match records without dropping codes from either source.
         """
         iso_scripts = iso15924.load_scripts(self.iso_path)
-        cldr_scripts = unicode_cldr.load_scripts(self.cldr_path)
-        scripts = meta.combine_scripts(iso_scripts, cldr_scripts)
+        cldr_scripts = unicode_cldr._load_scripts(self.cldr_path)
+        scripts = script._combine_scripts(iso_scripts, cldr_scripts)
         arabic = scripts['Arab']
 
         self.assertEqual(set(scripts), set(iso_scripts) | set(cldr_scripts))
-        self.assertIs(arabic.iso15924, iso_scripts['Arab'])
-        self.assertIs(arabic.unicode_cldr, cldr_scripts['Arab'])
+        self.assertEqual(arabic.code, 'Arab')
         self.assertEqual(arabic.name, 'Arabic')
-        self.assertEqual(arabic.name_fr, 'arabe')
-        self.assertIs(arabic.rtl, True)
-        self.assertIs(arabic.shaping_required, True)
-        self.assertIsNone(scripts['Afak'].rtl)
+        self.assertEqual(scripts['Afak'].name, 'Afaka')
         self.assertEqual(scripts['Latn'].name, 'Latin')
-        self.assertEqual(scripts['Latn'].shaping_required, 'min')
-        self.assertIsNone(scripts['Latn'].numeric)
-        with self.assertRaises(AttributeError):
-            getattr(arabic, 'unrecognized_field')
+        self.assertFalse(hasattr(arabic, 'name_fr'))
+        self.assertFalse(hasattr(arabic, 'numeric'))
+        self.assertFalse(hasattr(arabic, 'rtl'))

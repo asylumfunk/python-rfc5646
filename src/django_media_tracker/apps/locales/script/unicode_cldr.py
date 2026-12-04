@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from django_media_tracker.apps.locales.script import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.script import ScriptCollection
+from django_media_tracker.apps.locales.script.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.script.common import ScriptCollection
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'scripts_unicode-cldr-metadata.csv'
 
@@ -19,23 +19,23 @@ class UnicodeCLDRScript:
     Store CLDR's script metadata, with unrecognized flags represented by None.
     """
 
-    rank: str
+    _rank: str
     name: str
     code: str
-    age: str
-    size: str
-    sample: str
-    sample_code: str
-    origin_country: str
-    density: str
-    likely_language: str
-    language_code: str
-    identifier_usage: str
-    rtl: bool | None
-    line_break_letters: bool | None
-    shaping_required: bool | Literal['min'] | None
-    input_method_editor: bool | None
-    has_case: bool | None
+    _age: str
+    _size: str
+    _sample: str
+    _sample_code: str
+    _origin_country: str
+    _density: str
+    _likely_language: str
+    _language_code: str
+    _identifier_usage: str
+    _rtl: bool | None
+    _line_break_letters: bool | None
+    _shaping_required: bool | Literal['min'] | None
+    _input_method_editor: bool | None
+    _has_case: bool | None
 
 
 def _parse_boolean(value: str) -> bool | None:
@@ -45,7 +45,7 @@ def _parse_boolean(value: str) -> bool | None:
     }.get(value.strip().lower())
 
 
-def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
+def _load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
     """
     Read the official CSV, including all columns after its introductory row.
     """
@@ -63,23 +63,23 @@ def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
             if shaping_required != 'min':
                 shaping_required = _parse_boolean(shaping_required)
             script = UnicodeCLDRScript(
-                rank=record['WR'],
+                _rank=record['WR'],
                 name=record['Name'],
                 code=record['Script_Code'],
-                age=record['Age'],
-                size=record['Size'],
-                sample=record['Sample'],
-                sample_code=record['Sample_Code'],
-                origin_country=record['Origin Country'],
-                density=record['~Density'],
-                likely_language=record['Likely Language'],
-                language_code=record['Lang_Code'],
-                identifier_usage=record['ID Usage (UAX31)'],
-                rtl=_parse_boolean(record['RTL?']),
-                line_break_letters=_parse_boolean(record['LB letters?']),
-                shaping_required=shaping_required,
-                input_method_editor=_parse_boolean(record['IME?']),
-                has_case=_parse_boolean(record['Has Case?']),
+                _age=record['Age'],
+                _size=record['Size'],
+                _sample=record['Sample'],
+                _sample_code=record['Sample_Code'],
+                _origin_country=record['Origin Country'],
+                _density=record['~Density'],
+                _likely_language=record['Likely Language'],
+                _language_code=record['Lang_Code'],
+                _identifier_usage=record['ID Usage (UAX31)'],
+                _rtl=_parse_boolean(record['RTL?']),
+                _line_break_letters=_parse_boolean(record['LB letters?']),
+                _shaping_required=shaping_required,
+                _input_method_editor=_parse_boolean(record['IME?']),
+                _has_case=_parse_boolean(record['Has Case?']),
             )
             if not script.code or script.code in scripts:
                 raise ValueError(
@@ -89,4 +89,4 @@ def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, UnicodeCLDRScript]:
     return scripts
 
 
-SCRIPTS = ScriptCollection(load_scripts)
+SCRIPTS = ScriptCollection(_load_scripts)

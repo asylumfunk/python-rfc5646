@@ -358,7 +358,7 @@ def sync_database(paths: dict[str, Path]) -> None:
         'name_full',
     )
     script_names = {
-        code: script.name_en
+        code: script.name
         for code, script in iso15924.load_scripts(paths['iso-15924']).items()
     }
     scripts = upsert(

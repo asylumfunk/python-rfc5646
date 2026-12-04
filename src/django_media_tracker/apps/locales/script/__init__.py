@@ -1,50 +1,46 @@
 """
-Expose read-only, code-indexed script collections from reference files.
+Combine ISO and CLDR records by their shared alphabetic script code.
 """
 
-from collections.abc import Callable
-from collections.abc import Iterator
 from collections.abc import Mapping
-from functools import cached_property
-from typing import Generic
-from typing import TypeVar
+from dataclasses import dataclass
 
-from django_media_tracker.apps.locales.common import (
-    REFERENCE_DIRECTORY as REFERENCE_DIRECTORY,
-)
-
-ScriptT = TypeVar('ScriptT')
+from django_media_tracker.apps.locales.script import iso15924
+from django_media_tracker.apps.locales.script import unicode_cldr
+from django_media_tracker.apps.locales.script.common import ScriptCollection
 
 
-class ScriptCollection(Mapping[str, ScriptT], Generic[ScriptT]):
+@dataclass(frozen=True, slots=True)
+class Script:
     """
-    Load a script snapshot on first access and look up codes case-insensitively.
+    Represent a script found in either the ISO or CLDR snapshot.
     """
 
-    def __init__(self, load: Callable[[], Mapping[str, ScriptT]]) -> None:
-        """
-        Defer reading the snapshot until the collection is used.
-        """
-        self._load = load
+    code: str
+    _iso15924: iso15924.ISO15924Script | None
+    _unicode_cldr: unicode_cldr.UnicodeCLDRScript | None
 
-    @cached_property
-    def _scripts(self) -> Mapping[str, ScriptT]:
-        return self._load()
+    @property
+    def name(self) -> str | None:
+        """
+        Prefer the ISO English name and fall back to the CLDR name.
+        """
+        if self._iso15924 is not None:
+            return self._iso15924.name
+        return self._unicode_cldr.name if self._unicode_cldr is not None else None
 
-    def __getitem__(self, code: str) -> ScriptT:
-        """
-        Fetch a script by its alphabetic code.
-        """
-        return self._scripts[code.title()]
 
-    def __iter__(self) -> Iterator[str]:
-        """
-        Iterate over script codes in snapshot order.
-        """
-        return iter(self._scripts)
+def _combine_scripts(
+    iso_scripts: Mapping[str, iso15924.ISO15924Script] = iso15924.SCRIPTS,
+    cldr_scripts: Mapping[str, unicode_cldr.UnicodeCLDRScript] = unicode_cldr.SCRIPTS,
+) -> dict[str, Script]:
+    """
+    Match sources by code and retain codes found in only one snapshot.
+    """
+    return {
+        code: Script(code, iso_scripts.get(code), cldr_scripts.get(code))
+        for code in sorted(iso_scripts.keys() | cldr_scripts.keys())
+    }
 
-    def __len__(self) -> int:
-        """
-        Return the number of scripts in the snapshot.
-        """
-        return len(self._scripts)
+
+SCRIPTS = ScriptCollection(_combine_scripts)
