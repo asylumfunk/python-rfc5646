@@ -63,6 +63,7 @@ with data supplemented by:
 
 - [ISO 15924 code list](../data/scripts_iso-15924.txt)
 - [Unicode CLDR Script Metadata](../data/scripts_unicode-cldr-metadata.csv)
+- [Scripts with no ISO 15924 code](https://en.wikipedia.org/wiki/List_of_scripts_with_no_ISO_15924_code)
 
 ### Wikipedia
 
