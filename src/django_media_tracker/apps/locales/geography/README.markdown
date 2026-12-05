@@ -10,22 +10,23 @@ The `locales.geography` package provides lookups for:
 [Combined country records](meta.py) use the ISO name when available and
 include UN M49 geography.
 
-The overlap tables compare complete code strings from the local snapshots
-and module collections, including associated code fields. A shared string
-can refer to different entities or dates. Totals count each string once
-across categories. Lookup aliases, subdivision prefixes, and numeric codes
+### Code overlap tables
+
+Lookup aliases, subdivision prefixes, and numeric codes
 mentioned only in comments are excluded from the counts.
 
 ## ISO 3166-1
 
-- `iso3166_1.COUNTRIES` looks up countries and areas by alpha-2, alpha-3,
-  or three-digit numeric code. It also resolves aliases such as `UK` to `GB`.
+- `iso3166_1.COUNTRIES` provides case-insensitive lookup of countries
+  and areas by:
+    - Alpha2 country/area codes
+    - Alpha3 country/area codes
+    - Digit3 country/area codes
+    - Aliases:
+        - `UK` resolves to `GB`.
 - `iso3166_1.RESERVED_CODES` looks up reserved codes and associated codes.
 - `iso3166_1.USER_ASSIGNED` lists the user-assigned placeholders that
   `COUNTRIES` also accepts.
-
-Assigned lookups combine the country details JSON with a fallback CSV.
-Reserved lookups use the details JSON.
 
 ### Code overlap
 
@@ -37,6 +38,7 @@ Reserved lookups use the details JSON.
 | Reserved alpha-2 | 50 | 39 | 0 | 11 | 0 |
 | Reserved alpha-3 | 14 | 5 | 0 | 9 | 0 |
 | Reserved numeric | 9 | 0 | 0 | 8 | 7 |
+| **Sub-Total** | **817** | **47** | **0** | **41** | **748** |
 | User-assigned alpha-2 | 42 | 42 | 0 | 0 | 0 |
 | User-assigned alpha-3 | 1,092 | 1,092 | 0 | 0 | 0 |
 | User-assigned numeric | 100 | 100 | 0 | 0 | 0 |
@@ -45,15 +47,18 @@ Reserved lookups use the details JSON.
 #### Footnotes
 
 - The 248 shared UN M49 Overview entries agree on all three code forms.
-  See [current country and area coverage](#current-country-and-area-coverage)
-  for `TW` / `TWN` / `158` and the UN's statistical-use codes.
+    - See [current country and area coverage](#current-country-and-area-coverage)
+      for `TW` / `TWN` / `158` and the UN's statistical-use codes.
 - UN M49 also shares seven reserved numeric strings through its Changes
-  history. See [codes shared with UN M49 Changes](#codes-shared-with-un-m49-changes).
-- The user-assigned ranges are `AA`, `QM`–`QZ`, `XA`–`XZ`, and `ZZ`
-  for alpha-2 and `AAA`–`AAZ`, `QMA`–`QZZ`, `XAA`–`XZZ`, and
-  `ZZA`–`ZZZ` for alpha-3. Both standards allow `900`–`999` for local
-  use. Only the ISO 3166-1 module exposes that range as placeholders.
-  Placeholders carry the requested code without a country name.
+  history.
+    - See [codes shared with UN M49 Changes](#codes-shared-with-un-m49-changes).
+- The user-assigned ranges are:
+    - Alpha2: `AA`, `QM`–`QZ`, `XA`–`XZ`, and `ZZ`
+    - Alpha3: `AAA`–`AAZ`, `QMA`–`QZZ`, `XAA`–`XZZ`, and `ZZA`–`ZZZ`
+    - Both standards (ISO/UNM) allow `900`–`999` for local use.
+        - Only the ISO 3166-1 module exposes that range as placeholders.
+            - Placeholders carry the requested code without a country
+              name.
 
 #### Codes shared with ISO 3166-3
 
@@ -66,19 +71,28 @@ Reserved lookups use the details JSON.
 | Reserved alpha-3 | `ANT`, `BUR`, `FXX`, `NTZ`, `SCG`, `SUN`, `TMP`, `YUG`, `ZAR` |
 | Reserved numeric | `104`, `180`, `249`, `530`, `536`, `626`, `810`, `891` |
 
+
 ### Reservations
 
-`iso3166_1.RESERVED_CODES` covers exceptional, transitional, and indeterminate
-reservations in the bundled ISO Online Browsing Platform mirror. It accepts
-alpha-2 codes and any associated alpha-3 or numeric codes present in the source.
-For example, `RESERVED_CODES['AC']` and `RESERVED_CODES['ASC']` return the same
-reservation. Use `RESERVED_CODES.lookup_all('891')` for a numeric code shared by
-multiple records. It returns the reservations for `CS` and `YU`. A direct
-lookup requires exactly one match. Country resolution stays in `COUNTRIES`,
-where `UK` still resolves to `GB`. When loading reservations, the app
-uses ISO's published decoding table to interpret the mirror's mislabeled
-`GF` / `ASC` row as Ascension Island (`AC` / `ASC`).
-[ISO reservation categories](https://www.iso.org/glossary-for-iso-3166.html) · [ISO decoding table](https://gtldresult.icann.org/applicationstatus/applicationdetails%3Adownloadattachment/99237?t%3Aac=1481#page=1)
+`iso3166_1.RESERVED_CODES` provides case-insensitive lookup of
+exceptional, transitional, and indeterminate reserved countries by:
+    - Alpha2 country codes
+    - Alpha3 country codes
+
+`RESERVED_CODES.lookup_all('891')` for a numeric code shared by
+multiple records. It returns the reservations for `CS` and `YU`.
+A direct lookup requires exactly one match.
+Country resolution stays in `COUNTRIES`, where `UK` still resolves to
+`GB`.
+When loading reservations, the app uses ISO's published decoding table
+to interpret the mirror's mislabeled `GF` / `ASC` row as Ascension
+Island (`AC` / `ASC`).
+
+#### References
+
+- [ISO reservation categories](https://www.iso.org/glossary-for-iso-3166.html)
+- [ISO decoding table](https://gtldresult.icann.org/applicationstatus/applicationdetails%3Adownloadattachment/99237?t%3Aac=1481#page=1)
+
 
 ### Unsupported
 
@@ -89,11 +103,20 @@ uses ISO's published decoding table to interpret the mirror's mislabeled
 
 - Reserved code elements have no dedicated model.
 
+
 ## ISO 3166-2
 
-- `iso3166_2.SUBDIVISIONS` looks up subdivisions by complete codes.
-  Subdivision records expose their parent and immediate children. Child
-  collections accept either the complete code or its suffix.
+Child collections accept either the complete code or its suffix.
+- `iso3166_2.SUBDIVISIONS` provides case-insensitive lookup of country
+  subdivisions by:
+    - subdivision code: a parent code and a child code, separated by `-`
+        - parent code is an alpha2 country code
+        - child code is an alpha-numeric string, 1-3 characters long
+        - e.g. `AD-02`, `CZ-201`, `US-CA`
+- Subdivision children provide lookups either by their full code or by
+  the child code:
+    - `iso3166_2.SUBDIVISIONS['AZ-NX'].children['AZ-BAB']`
+    - `iso3166_2.SUBDIVISIONS['AZ-NX'].children['BAB']`
 
 ### Code overlap
 
@@ -104,11 +127,14 @@ uses ISO's published decoding table to interpret the mirror's mislabeled
 
 #### Footnotes
 
-- The 5,046 codes use 200 distinct country prefixes. All 200 are assigned
-  alpha-2 codes in ISO 3166-1. The UN M49 Overview includes 199 of them.
-  Taiwan's prefix, `TW`, is the exception.
-- ISO 3166-2 codes administrative subdivisions. UN M49 codes statistical
-  regions and groupings, which can span countries.
+- The 5,046 codes use 200 distinct country prefixes.
+    - All 200 are assigned alpha-2 codes in ISO 3166-1.
+    - The UN M49 Overview includes 199 of them.
+        - Taiwan's prefix, `TW`, is the exception.
+- ISO 3166-2 codes administrative subdivisions.
+    - UN M49 codes statistical regions and groupings, which can span
+      countries.
+
 
 ### Unsupported
 
@@ -118,10 +144,13 @@ uses ISO's published decoding table to interpret the mirror's mislabeled
 
 - Subdivisions have no dedicated model.
 
+
 ## ISO 3166-3
 
-- `iso3166_3.COUNTRIES` looks up former country records by alpha-4 code.
-  Records carry the former alpha-2, alpha-3, and, when available, numeric code.
+Records carry the former alpha-2, alpha-3, and, when available, numeric code.
+
+- `iso3166_3.COUNTRIES` looks up former country records by:
+    - Alpha4 country codes
 
 ### Code overlap
 
@@ -137,17 +166,20 @@ uses ISO's published decoding table to interpret the mirror's mislabeled
 
 - See [codes shared with ISO 3166-3](#codes-shared-with-iso-3166-3) for
   the 41 strings also found in ISO 3166-1.
-- UN M49 shares the current alpha-2 codes `AI`, `BQ`, `BY`, `GE`, and
-  `SK` and the current alpha-3 code `ATF`. Its numeric overlap includes
-  10 current Overview codes and 17 Changes codes, with 5 in both sets.
-  See [codes shared with UN M49 Changes](#codes-shared-with-un-m49-changes)
-  and [historical code coverage](#historical-code-coverage).
+- UN M49 shares the current:
+    - alpha-2 codes: `AI`, `BQ`, `BY`, `GE`, and `SK`
+    - alpha-3 codes: `ATF`
+    - numeric overlap:
+        - 10 current Overview codes
+        - 17 Changes codes
+        - with 5 in both sets
+    - [codes shared with UN M49 Changes](#codes-shared-with-un-m49-changes)
+    - [historical code coverage](#historical-code-coverage).
+
 
 ### Splits with no single successor
 
-The local ISO 3166-3 snapshot contains eight former countries or
-territories with no single successor. Look up the historical record by
-its alpha-4 code in `iso3166_3.COUNTRIES`.
+Some former countries or territories have no single successor.
 
 | Alpha-4 | Former alpha-2 | Former alpha-3 | Former country or territory |
 | --- | --- | --- | --- |
@@ -160,9 +192,31 @@ its alpha-4 code in `iso3166_3.COUNTRIES`.
 | `PCHH` | `PC` | `PCI` | Pacific Islands Trust Territory |
 | `SUHH` | `SU` | `SUN` | Soviet Union |
 
-Yugoslavia (`YUCS`) names `CS` as its immediate successor. That code
-also has no single current successor, so `YUCS` remains unresolved
-in current-country lookups.
+#### Lookup
+
+```python
+list(c for c in iso3166_3.COUNTRIES.values() if not iso3166_3._successor_code(c))
+```
+
+Yugoslavia (`YUCS`) names `CS` as its immediate successor.
+That code also has no single current successor, so `YUCS` remains
+unresolved in current-country lookups.
+
+```python
+[
+    (former.code, successor, later.code)
+    for former in iso3166_3.COUNTRIES.values()
+    if (successor := iso3166_3._successor_code(former))
+    for later in iso3166_3.COUNTRIES.values()
+    if (
+        later.code[:2] == successor
+        and
+        later._withdrawal_date > former._withdrawal_date
+        and
+        iso3166_3._successor_code(later) is None
+    )
+]
+```
 
 ### Unsupported
 
@@ -172,15 +226,21 @@ in current-country lookups.
 
 - Former country records have no dedicated model.
 
+
 ## UN M49
 
-- `unm49.COUNTRIES` looks up current countries and areas by M49 numeric
-  code or ISO alpha-2 or alpha-3 code.
-- `unm49.PLANETS`, `unm49.REGIONS`, `unm49.SUBREGIONS`,
-  `unm49.INTERMEDIATE_REGIONS`, and `unm49.GROUPINGS` expose geographic
-  codes and relationships.
-- `unm49.HISTORY` looks up codes in the Changes snapshot and provides
-  successor codes where available.
+- `unm49.COUNTRIES` provides case-insensitive lookup of countries
+  and areas by:
+    - digit3 M49 codes
+    - Alpha2 ISO codes
+    - Alpha3 ISO codes
+- Geographic codes are relationships are exposed by:
+    - `unm49.PLANETS`
+    - `unm49.REGIONS`
+    - `unm49.SUBREGIONS`
+    - `unm49.INTERMEDIATE_REGIONS`
+    - `unm49.GROUPINGS`
+- `unm49.HISTORY` provides successor codes where available
 
 ### Code overlap
 
@@ -199,13 +259,13 @@ in current-country lookups.
 
 #### Footnotes
 
-- The world count covers `001`. The empty code used as the unclassified
-  root is excluded.
+- The world count covers `001`.
+    - The empty code used as the unclassified root is excluded.
 - Changes history includes current codes mentioned in change records.
   The [historical code coverage](#historical-code-coverage) comparison
   uses the narrower retired-or-removed set.
-- The United Kingdom is available as `GB`, `GBR`, and `826`. The `UK`
-  alias is available in ISO 3166-1 country lookups.
+- The United Kingdom is available as `GB`, `GBR`, and `826`.
+    - The `UK` alias is available in ISO 3166-1 country lookups.
 
 #### Codes shared with UN M49 Changes
 
@@ -217,30 +277,31 @@ in current-country lookups.
   `585`, `612`, `626`, `643`, `652`, `663`, `688`, `703`, `705`, `728`, `729`,
   `748`, `762`, `792`, `795`, `804`, `807`, `831`, `832`, `854`, `860`, `862`,
   `887`
-
 - ISO 3166-1 reserved numeric (7): `104`, `180`, `530`, `626`, `680`, `810`,
   `891`
-
 - ISO 3166-3 former numeric (17): `104`, `112`, `128`, `180`, `200`, `278`,
   `396`, `488`, `530`, `582`, `626`, `720`, `810`, `849`, `854`, `872`, `891`
 
-### Current country and area coverage
 
-Taiwan is the sole entry present in only one bundled current snapshot.
-The Kosovo row documents the UN's statistical-use code, which is outside
-the Overview. [UN M49 FAQ](https://unstats.un.org/unsd/methodology/m49/#qa)
+### Current country and area coverage
 
 | Country or area | Bundled ISO 3166-1 | UN M49 |
 | --- | --- | --- |
 | Taiwan (Province of China) | `TW` / `TWN` / `158` | Included under China (`156`) in the Overview. The UN permits `158` for strictly statistical use. |
 | Kosovo | No separate entry | Included under Serbia (`688`) in the Overview. The UN permits `412` for strictly statistical use. |
 
+#### Footnotes
+
+- Taiwan is the sole entry present in only one bundled current snapshot.
+- The Kosovo row documents the UN's statistical-use code, which is outside
+the Overview.
+
+
 ### English display names
 
 All 43 literal name differences among the shared current entries are
 listed below, including the capitalization-only difference for `MF`.
-The combined country record uses the ISO name. The names are the values
-in the bundled snapshots.
+The combined country record uses the ISO name.
 
 | Alpha-2 | ISO 3166-1 | UN M49 |
 | --- | --- | --- |
@@ -290,13 +351,10 @@ in the bundled snapshots.
 
 ### Historical code coverage
 
-This comparison uses the numeric fields of ISO 3166-3 records and the
-M49 Changes tables for codes no longer in use or removed. A listing on only
-one side means the code is absent from the other comparison set. A code
-can still appear in another table, in a comment, or in the current
-Overview. [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes) · [ISO 3166 glossary](https://www.iso.org/glossary-for-iso-3166.html)
+A missing code can still appear in another table, in a comment, or in
+the current Overview.
 
-**M49 retired or removed codes without a matching ISO 3166-3 numeric field (10)**
+#### M49 retired or removed codes without a matching ISO 3166-3 numeric field (10)
 
 | M49 code | UN M49 name |
 | --- | --- |
@@ -311,7 +369,7 @@ Overview. [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes)
 | `886` | Yemen |
 | `890` | Socialist Federal Republic of Yugoslavia |
 
-**ISO 3166-3 numeric fields outside the M49 retired or removed tables (13)**
+#### ISO 3166-3 numeric fields outside the M49 retired or removed tables (13)
 
 | Numeric code | ISO 3166-3 record | Current UN M49 Overview entry |
 | --- | --- | --- |
@@ -329,7 +387,7 @@ Overview. [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes)
 | `716` | `RHZW` Southern Rhodesia | Zimbabwe |
 | `854` | `HVBF` Upper Volta, Republic of | Burkina Faso |
 
-**ISO 3166-3 records without a numeric field (5)**
+#### ISO 3166-3 records without a numeric field (5)
 
 | ISO 3166-3 alpha-4 | Former name |
 | --- | --- |
@@ -339,11 +397,12 @@ Overview. [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes)
 | `SKIN` | Sikkim |
 | `VDVN` | Viet-Nam, Democratic Republic of |
 
-**Codes in both historical sets (12)**
+#### Codes in both historical sets (12)
 
-The ISO column shows the alpha-2 successor encoded by the former record
-when one is specified. M49 lists immediate successors by numeric code,
-including multiple successors for splits.
+- The ISO column shows the alpha-2 successor encoded by the former
+  record when one is specified.
+- M49 lists immediate successors by numeric code, including multiple
+  successors for splits.
 
 | Numeric code | ISO 3166-3 former record | UN M49 former name | ISO successor alpha-2 | M49 successor codes |
 | --- | --- | --- | --- | --- |
@@ -360,13 +419,22 @@ including multiple successors for splits.
 | `872` | `WKUM` Wake Island | Wake Island | `WKUM` → `UM` | `581` |
 | `891` | `CSXX` Serbia and Montenegro<br>`YUCS` Yugoslavia, (Socialist) Federal Republic of | Serbia and Montenegro | `CSXX` has no single successor<br>`YUCS` → `CS` | `499`, `688` |
 
+
 ### Unsupported
 
-Historical lookup through `unm49.HISTORY` covers the UN Statistics Division's
-online Changes tables, which document changes since 1982, with a few
-supplemental successor links. Older codes found only in archived print
-editions are unsupported. There are no current plans to add lookup support
-for those codes. [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes)
+- No helpers or code examples for retrieving edge cases
+
+#### Unplanned
+
+- Historical changes lookup only has data going back to 1982
+    - Older codes found only in archived print editions are unsupported.
+
+#### References
+
+- [UN M49 Changes](https://unstats.un.org/unsd/methodology/m49/#changes)
+- [UN M49 FAQ](https://unstats.un.org/unsd/methodology/m49/#qa)
+- [ISO 3166 glossary](https://www.iso.org/glossary-for-iso-3166.html)
+
 
 ## References
 
