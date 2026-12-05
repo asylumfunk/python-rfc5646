@@ -10,12 +10,16 @@ with data supplemented by:
 
 - `iso15924.SCRIPTS` provides case-insensitive lookup by:
     - Alpha4 script codes
+- The loader includes all 50 private-use codes from `Qaaa` through `Qabx`
+  and preserves any records supplied by the snapshot.
 
 ### Code overlap
 
 | Category | Codes | Unique to ISO 15924 | Shared with Unicode CLDR |
 | --- | ---: | ---: | ---: |
-| **Total** | **226** | **48** | **178** |
+| Non-private | 224 | 46 | 178 |
+| Private-use | 50 | 50 | 0 |
+| **Total** | **274** | **96** | **178** |
 
 #### Footnotes
 

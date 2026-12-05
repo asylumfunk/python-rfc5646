@@ -5,6 +5,7 @@ Represent scripts in the synced ISO 15924 code list.
 from dataclasses import dataclass
 from pathlib import Path
 
+from django_media_tracker.apps.locales.common.codes import expand_alpha_range
 from django_media_tracker.apps.locales.script.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.script.common import ScriptCollection
 
@@ -27,9 +28,21 @@ class ISO15924Script:
 
 def load_scripts(path: Path = DEFAULT_PATH) -> dict[str, ISO15924Script]:
     """
-    Read the ISO 15924 text snapshot and index scripts by alphabetic code.
+    Load scripts by alphabetic code and fill gaps in the private-use range.
     """
-    return parse_scripts(path.read_text(encoding='utf-8-sig'), source=path)
+    scripts = parse_scripts(path.read_text(encoding='utf-8-sig'), source=path)
+    for numeric, suffix in enumerate(expand_alpha_range('aa..bx', width=2), start=900):
+        code = f'Qa{suffix}'
+        if code not in scripts:
+            scripts[code] = ISO15924Script(
+                code=code,
+                _numeric=str(numeric),
+                name='Reserved for private use',
+                _property_value_alias='',
+                _unicode_version='',
+                _date='2004-05-29',
+            )
+    return scripts
 
 
 def parse_scripts(

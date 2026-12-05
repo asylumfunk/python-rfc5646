@@ -3,6 +3,7 @@ Test file-backed script collections and their combined view.
 """
 
 from pathlib import Path
+from string import ascii_lowercase
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock
@@ -54,16 +55,55 @@ class ScriptDataTests(TestCase):
         self.assertEqual(scripts['arab']._numeric, '160')
         self.assertEqual(scripts['arab'].name, 'Arabic')
         self.assertFalse(hasattr(scripts['arab'], 'name_fr'))
-        self.assertEqual(
-            set(scripts),
-            {
-                'Arab',
-                'Afak',
-            },
-        )
-        self.assertEqual(len(scripts.values()), 2)
+        self.assertIn('Arab', scripts)
+        self.assertIn('Afak', scripts)
+        self.assertEqual(len(scripts.values()), 52)
         self.assertIsNone(scripts.get('Latn'))
         load.assert_called_once_with()
+
+    def test_iso_fills_private_use_range(self) -> None:
+        """
+        Fill all 50 code slots even when the snapshot omits both endpoints.
+        """
+        scripts = ScriptCollection(lambda: iso15924.load_scripts(self.iso_path))
+        expected_codes = [
+            *(f'Qaa{letter}' for letter in ascii_lowercase),
+            *(f'Qab{letter}' for letter in ascii_lowercase[:24]),
+        ]
+        self.assertEqual(
+            {code for code in scripts if code.startswith('Qa')}, set(expected_codes)
+        )
+        for numeric, code in enumerate(expected_codes, start=900):
+            with self.subTest(code=code):
+                self.assertEqual(
+                    scripts[code.lower()],
+                    iso15924.ISO15924Script(
+                        code,
+                        str(numeric),
+                        'Reserved for private use',
+                        '',
+                        '',
+                        '2004-05-29',
+                    ),
+                )
+        self.assertNotIn('Qaby', scripts)
+
+    def test_iso_preserves_explicit_private_use_records(self) -> None:
+        """
+        Retain both endpoint records and any explicit interior record.
+        """
+        snapshot = (
+            'Qaaa;900;Reserved for private use (start);;;;2004-05-29\n'
+            'Qaba;926;Explicit interior record;;Example;1.0;2020-01-01\n'
+            'Qabx;949;Reserved for private use (end);;;;2004-05-29\n'
+        )
+        self.iso_path.write_text(snapshot, encoding='utf-8')
+        scripts = iso15924.load_scripts(self.iso_path)
+
+        self.assertEqual(len(scripts), 50)
+        for code, record in iso15924.parse_scripts(snapshot).items():
+            with self.subTest(code=code):
+                self.assertEqual(scripts[code], record)
 
     def test_cldr_preserves_metadata_and_direction(self) -> None:
         """
@@ -100,6 +140,8 @@ class ScriptDataTests(TestCase):
         self.assertEqual(arabic.name, 'Arabic')
         self.assertEqual(scripts['Afak'].name, 'Afaka')
         self.assertEqual(scripts['Latn'].name, 'Latin')
+        collection = ScriptCollection(lambda: scripts)
+        self.assertEqual(collection['qaba'].name, 'Reserved for private use')
         self.assertFalse(hasattr(arabic, 'name_fr'))
         self.assertFalse(hasattr(arabic, 'numeric'))
         self.assertFalse(hasattr(arabic, 'rtl'))
