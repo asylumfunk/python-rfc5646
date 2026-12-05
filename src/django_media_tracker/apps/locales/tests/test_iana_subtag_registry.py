@@ -10,6 +10,10 @@ from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
+from django_media_tracker.apps.locales.language import iso639_1
+from django_media_tracker.apps.locales.language import iso639_2
+from django_media_tracker.apps.locales.language import iso639_3
+from django_media_tracker.apps.locales.language import iso639_5
 from django_media_tracker.apps.locales.script import iso15924
 from django_media_tracker.apps.locales.script.common import ScriptCollection
 from django_media_tracker.apps.locales.subtag import iana
@@ -213,6 +217,41 @@ class IanaSubtagRegistryTests(TestCase):
             iana.registry_value(iana.read_registry(path)['region']['QM'], 'Subtag'),
             'QM',
         )
+
+    def test_bundled_primary_language_links(self) -> None:
+        """
+        Verify exact links across the ISO tables and the supplemental assignment.
+        """
+        languages = iana.IanaSubtagRegistry().languages
+        self.assertIs(languages['EN'].language, iso639_1.LANGUAGES['en'])
+        self.assertIs(languages['haw'].language, iso639_2.LANGUAGES['haw'])
+        self.assertIs(languages['yue'].language, iso639_3.LANGUAGES['yue'])
+        self.assertIs(languages['aav'].language, iso639_5.LANGUAGES['aav'])
+        self.assertIs(languages['iw'].language, iso639_1.RETIREMENTS['iw'])
+        self.assertEqual(languages['iw'].preferred_value, 'he')
+        self.assertEqual(
+            languages['asw'].language.name, 'Australian Indigenous Sign Languages'
+        )
+        private_codes = {code for code in languages if 'qaa' <= code <= 'qtz'}
+        self.assertEqual(len(private_codes), 520)
+        for code in private_codes:
+            with self.subTest(code=code):
+                self.assertIs(languages[code].language, iso639_2.LANGUAGES[code])
+
+    def test_rejects_invalid_primary_language_links(self) -> None:
+        """
+        Report aliases and unresolved codes with the snapshot path.
+        """
+        path = self.root / 'languages.txt'
+        for code in ('ger', 'qzz', 'zzzz'):
+            with self.subTest(code=code):
+                path.write_text(
+                    'File-Date: 2026-11-18\n%%\nType: language\n'
+                    f'Subtag: {code}\nDescription: Invalid test subtag\n',
+                    encoding='utf-8',
+                )
+                with self.assertRaisesRegex(ValueError, rf'languages\.txt.*{code}'):
+                    len(iana.IanaSubtagRegistry(path).languages)
 
     def test_bundled_region_links_preserve_exact_codes(self) -> None:
         """

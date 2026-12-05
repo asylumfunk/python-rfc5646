@@ -205,6 +205,17 @@ without a deprecation date or a single `Preferred-Value`. Its comment
 favors `sr`, `hr`, or `bs` for most modern uses.
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
 
+Typed IANA primary language subtags expose their required ISO 639 record
+through `language`. Alpha-2 subtags use ISO 639-1. Alpha-3 subtags use
+exact ISO 639-2 terminological, ISO 639-3, or ISO 639-5 codes in that order.
+Withdrawn codes can link to their original retirement records.
+Private-use subtags from `qaa` through `qtz` link to ISO 639-2 reservations.
+The typed collection reports unresolved codes on first access.
+The supplemental `asw` record reflects the 2026 ISO 639 change to
+Australian Indigenous Sign Languages with collective scope.
+[RFC 5646 §2.2.1](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.2.1) ·
+[IETF language-subtag change record](https://mailarchive.ietf.org/arch/msg/ietf-languages/5omw-R9Mf1vricd2N0DDDXR4K5A/)
+
 ISO 3166-1 country records and UN M49 geographic nodes expose
 `iana_region` for their exact IANA match. IANA region records link back
 through `iso_country` for alpha-2 codes and `unm49_geography` for numeric
