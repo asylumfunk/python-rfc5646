@@ -8,11 +8,11 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales import geography
 from django_media_tracker.apps.locales.geography import iso3166_1
 from django_media_tracker.apps.locales.geography import iso3166_2
 from django_media_tracker.apps.locales.geography import iso3166_3
-from django_media_tracker.apps.locales.geography import meta
+from django_media_tracker.apps.locales.geography.common import CountryCollection
 from django_media_tracker.apps.locales.subtag import iana
 
 
@@ -31,7 +31,9 @@ class ISO3166DataTests(TestCase):
         """
         Index subdivisions by full code and resolve their parent codes.
         """
-        subdivisions = CountryCollection(lambda: iso3166_2.load_subdivisions(self.path))
+        subdivisions = CountryCollection(
+            lambda: iso3166_2._load_subdivisions(self.path)
+        )
         self.path.write_text(
             '{"3166-2":['
             '{"code":"AZ-EX","name":"Example","type":"District","parent":"AZ-BAB"},'
@@ -65,7 +67,7 @@ class ISO3166DataTests(TestCase):
             'AZ', 'AZE', '031', 'AZERBAIJAN', 'Azerbaijan'
         )
         countries = CountryCollection(
-            lambda: meta.combine_countries(
+            lambda: geography._combine_countries(
                 {
                     'AZ': iso_azerbaijan,
                 },
@@ -82,7 +84,7 @@ class ISO3166DataTests(TestCase):
             'AD-02': iso3166_2.ISO3166Subdivision('02', 'Canillo', 'Parish', 'AD'),
         }
         with (
-            patch.object(meta, 'COUNTRIES', countries),
+            patch.object(geography, 'COUNTRIES', countries),
             patch.object(iso3166_2, 'SUBDIVISIONS', subdivisions),
         ):
             self.assertIs(subdivisions['AZ-BAB'].parent, nakhchivan)
@@ -122,7 +124,7 @@ class ISO3166DataTests(TestCase):
                     encoding='utf-8',
                 )
                 with self.assertRaisesRegex(ValueError, message):
-                    iso3166_2.load_subdivisions(self.path)
+                    iso3166_2._load_subdivisions(self.path)
 
     def test_former_country_lookup(self) -> None:
         """
@@ -138,7 +140,7 @@ class ISO3166DataTests(TestCase):
             ']}',
             encoding='utf-8',
         )
-        countries = CountryCollection(lambda: iso3166_3.load_countries(self.path))
+        countries = CountryCollection(lambda: iso3166_3._load_countries(self.path))
 
         self.assertEqual(set(countries), {'CSHH', 'CSXX'})
         self.assertEqual(countries['cshh'].code, 'CSHH')
@@ -166,7 +168,7 @@ class ISO3166DataTests(TestCase):
             ']}',
             encoding='utf-8',
         )
-        former = iso3166_3.load_countries(self.path)
+        former = iso3166_3._load_countries(self.path)
         current = {
             'MM': iso3166_1.ISO3166Country('MM', 'MMR', '104', 'MYANMAR', 'Myanmar'),
             'AI': iso3166_1.ISO3166Country('AI', 'AIA', '660', 'ANGUILLA', 'Anguilla'),
@@ -189,8 +191,8 @@ class ISO3166DataTests(TestCase):
             patch.object(iso3166_1, 'COUNTRIES', countries),
             patch.object(iana, 'REGIONS', dict(BU=historic_region, ZZ=alias)),
         ):
-            combined = meta.MetaCountryCollection(
-                lambda: meta.combine_countries(countries, {})
+            combined = geography.MetaCountryCollection(
+                lambda: geography._combine_countries(countries, {})
             )
             for code in ('bu', 'BUR', 'bumm', '104', 'MMR', 'ZZ'):
                 with self.subTest(code=code):
@@ -331,7 +333,7 @@ class ISO3166DataTests(TestCase):
 
         countries = iso3166_1.load_countries(self.path)
         reservations = iso3166_1.ISO3166ReservedCodeCollection(
-            lambda: iso3166_1.load_reserved_codes(self.path)
+            lambda: iso3166_1._load_reserved_codes(self.path)
         )
 
         self.assertEqual(set(countries), {'AQ', 'GB', 'US'})
@@ -362,6 +364,6 @@ class ISO3166DataTests(TestCase):
         )
 
         with self.assertRaisesRegex(ValueError, 'duplicate ISO 3166-2'):
-            iso3166_2.load_subdivisions(self.path)
+            iso3166_2._load_subdivisions(self.path)
         with self.assertRaisesRegex(ValueError, 'duplicate ISO 3166-3'):
-            iso3166_3.load_countries(self.path)
+            iso3166_3._load_countries(self.path)

@@ -198,7 +198,7 @@ class LocaleSyncFilesTests(SimpleTestCase):
             'Alpha-2,Alpha-3,Numeric,Name,Independent,Remarks\n',
         )
         self.assertFalse((self.output / 'country_iso-3166-1_reserved.json').exists())
-        reservations = iso3166_1.load_reserved_codes(
+        reservations = iso3166_1._load_reserved_codes(
             self.output / 'country_iso-3166-1_details.json'
         )
         self.assertEqual(len(reservations), 1)

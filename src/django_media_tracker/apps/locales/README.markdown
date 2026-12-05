@@ -269,7 +269,7 @@ that lists it, as in `unm49.COUNTRIES['AD'].parent`.
 Use `planet`, `region`, `subregion`, or `intermediate_region` to look up a
 specific level. Optional levels with no code return `None`.
 The combined record exposes the same geographic properties and `parent`,
-as in `meta.COUNTRIES['AD'].region`. For ISO-only countries, the four level
+as in `geography.COUNTRIES['AD'].region`. For ISO-only countries, the four level
 properties return `None` and `parent` returns the unclassified root.
 
 The UN M49 grouping `unm49.GROUPINGS['003']` represents North America.
@@ -283,11 +283,11 @@ In the same package, look up subdivisions by full code with
 with `iso3166_3.COUNTRIES['anhh']`. Both mappings load their saved JSON in
 `data/` on first access. Use `.values()` to iterate over the records.
 `subdivision.parent` returns the parent subdivision when the snapshot defines
-one, or resolves the country through `meta.COUNTRIES` otherwise. On a
+one, or resolves the country through `geography.COUNTRIES` otherwise. On a
 combined country record, `country.children` lists its immediate subdivisions.
 Each subdivision's `children` lists its own immediate subdivisions. Both
 mappings accept suffixes and full codes case-insensitively. For example,
-`meta.COUNTRIES['AZ']['NX'].children['AZ-BAB']` looks up Babək under Naxçıvan.
+`geography.COUNTRIES['AZ']['NX'].children['AZ-BAB']` looks up Babək under Naxçıvan.
 Use `iso3166_2.SUBDIVISIONS['AZ-BAB']` to look it up by full code directly.
 The loader splits the snapshot's full subdivision code into `_parent_code`
 and `_alpha2`. For `AD-02`, these are `AD` and `02`.

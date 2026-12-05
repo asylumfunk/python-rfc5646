@@ -13,10 +13,10 @@ from unittest import TestCase
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales import geography
 from django_media_tracker.apps.locales.geography import iso3166_1
-from django_media_tracker.apps.locales.geography import meta
 from django_media_tracker.apps.locales.geography import unm49
+from django_media_tracker.apps.locales.geography.common import CountryCollection
 from django_media_tracker.apps.locales.subtag import iana
 
 
@@ -119,7 +119,7 @@ class CountryDataTests(TestCase):
         Resolve padded M49 codes for countries and areas without adding keys.
         """
         countries = unm49.UNM49CountryCollection(
-            lambda: unm49.load_countries(self.un_path),
+            lambda: unm49._load_countries(self.un_path),
             alpha3_code=lambda country: country._iso_alpha3_code,
         )
 
@@ -140,10 +140,10 @@ class CountryDataTests(TestCase):
         """
         Resolve padded numeric codes to the same records as alpha-2 codes.
         """
-        countries = meta.MetaCountryCollection(
-            lambda: meta.combine_countries(
+        countries = geography.MetaCountryCollection(
+            lambda: geography._combine_countries(
                 iso3166_1.load_countries(self.iso_path),
-                unm49.load_countries(self.un_path),
+                unm49._load_countries(self.un_path),
             ),
         )
 
@@ -215,7 +215,7 @@ class CountryDataTests(TestCase):
             'from Former area (numerical code 900)."}}',
             encoding='utf-8',
         )
-        history = unm49.load_history(path)
+        history = unm49._load_history(path)
         self.assertEqual(
             history['900'].successor_codes,
             (
@@ -232,7 +232,7 @@ class CountryDataTests(TestCase):
         self.un_records[1]['iso_alpha3_code'] = 'EXA'
         self.write_un_snapshot(self.un_records)
         iso_records = iso3166_1.load_countries(self.iso_path)
-        un_records = unm49.load_countries(self.un_path)
+        un_records = unm49._load_countries(self.un_path)
         self.enterContext(patch.dict(iso3166_1.COUNTRIES.__dict__))
         self.enterContext(patch.dict(unm49.COUNTRIES.__dict__))
         for collection, records in (
@@ -275,7 +275,7 @@ class CountryDataTests(TestCase):
             ],
         )
         iso_countries = iso3166_1.load_countries(self.iso_path)
-        countries = meta.combine_countries(iso_countries, {})
+        countries = geography._combine_countries(iso_countries, {})
 
         self.assertEqual(
             iso_countries['AD']._change_history,
@@ -296,8 +296,8 @@ class CountryDataTests(TestCase):
         Expose both source records and retain UN areas without ISO codes.
         """
         iso_countries = iso3166_1.load_countries(self.iso_path)
-        un_countries = unm49.load_countries(self.un_path)
-        countries = meta.combine_countries(iso_countries, un_countries)
+        un_countries = unm49._load_countries(self.un_path)
+        countries = geography._combine_countries(iso_countries, un_countries)
         andorra = countries['AD']
 
         self.assertEqual(set(countries), {'999', 'AD', 'TW'})
@@ -328,13 +328,13 @@ class CountryDataTests(TestCase):
             'small_island_developing_states',
         ):
             with self.subTest(flag=flag):
-                countries = unm49.load_countries(self.un_path)
+                countries = unm49._load_countries(self.un_path)
                 self.assertIs(getattr(countries['AD'], f'_{flag}'), False)
 
                 self.un_records[0][flag] = 'x'
                 self.un_records[1][flag] = ''
                 self.write_un_snapshot(self.un_records)
-                countries = unm49.load_countries(self.un_path)
+                countries = unm49._load_countries(self.un_path)
                 self.assertIs(getattr(countries['AD'], f'_{flag}'), True)
                 self.assertIs(getattr(countries['999'], f'_{flag}'), False)
 
@@ -372,7 +372,7 @@ class CountryDataTests(TestCase):
         self.assertIs(region['039'], subregion)
         self.assertIs(subregion['999'], intermediate)
         self.assertFalse(intermediate.children)
-        self.assertIsInstance(intermediate.countries, meta.MetaCountryCollection)
+        self.assertIsInstance(intermediate.countries, geography.MetaCountryCollection)
         self.assertIs(intermediate.countries['ad'], countries['AD'])
         self.assertIs(intermediate.countries['020'], countries['AD'])
         self.assertIs(intermediate.countries['999'], countries['999'])
@@ -581,18 +581,18 @@ class CountryDataTests(TestCase):
         self.assertIs(north_america.countries['484'], countries['484'])
         self.assertNotIn('076', north_america.countries)
 
-    def _patch_geography(self) -> meta.MetaCountryCollection:
+    def _patch_geography(self) -> geography.MetaCountryCollection:
         un_countries = unm49.UNM49CountryCollection(
-            lambda: unm49.load_countries(self.un_path)
+            lambda: unm49._load_countries(self.un_path)
         )
-        countries = meta.MetaCountryCollection(
-            lambda: meta.combine_countries(
+        countries = geography.MetaCountryCollection(
+            lambda: geography._combine_countries(
                 iso3166_1.load_countries(self.iso_path),
                 un_countries,
             ),
         )
         self.enterContext(patch.object(unm49, 'COUNTRIES', un_countries))
-        self.enterContext(patch.object(meta, 'COUNTRIES', countries))
+        self.enterContext(patch.object(geography, 'COUNTRIES', countries))
         unm49._geography.cache_clear()
         self.addCleanup(unm49._geography.cache_clear)
         for collection in (
@@ -615,4 +615,4 @@ class CountryDataTests(TestCase):
         with self.assertRaisesRegex(ValueError, 'duplicate ISO 3166-1'):
             iso3166_1.load_countries(self.iso_path)
         with self.assertRaisesRegex(ValueError, 'duplicate UN M49'):
-            unm49.load_countries(self.un_path)
+            unm49._load_countries(self.un_path)

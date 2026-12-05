@@ -13,12 +13,12 @@ from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales.geography.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography.common import CountryCollection
 
 if TYPE_CHECKING:
-    from django_media_tracker.apps.locales.geography.meta import Country
-    from django_media_tracker.apps.locales.geography.meta import MetaCountryCollection
+    from django_media_tracker.apps.locales.geography import Country
+    from django_media_tracker.apps.locales.geography import MetaCountryCollection
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_un-m-49.csv'
@@ -154,7 +154,7 @@ def read_country_rows(path: Path) -> list[dict[str, str]]:
     return parse_country_rows(path.read_text(encoding='utf-8'), source=path)
 
 
-def load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
+def _load_countries(path: Path = DEFAULT_PATH) -> dict[str, UNM49Country]:
     """
     Read the synced UN CSV, using M49 codes for entries without alpha-2 codes.
     """
@@ -196,7 +196,7 @@ class UNM49CountryCollection(CountryCollection[UNM49Country]):
 
 
 COUNTRIES = UNM49CountryCollection(
-    load_countries, alpha3_code=lambda country: country._iso_alpha3_code
+    _load_countries, alpha3_code=lambda country: country._iso_alpha3_code
 )
 
 
@@ -231,9 +231,9 @@ class _GeographicNode:
         """
         Return the countries assigned directly to this geographic node.
         """
-        from django_media_tracker.apps.locales.geography import meta
+        from django_media_tracker.apps.locales import geography
 
-        return meta.MetaCountryCollection(
+        return geography.MetaCountryCollection(
             lambda: _geography().countries.get(self, {}), historical_aliases=False
         )
 
@@ -321,9 +321,9 @@ class GeographicGrouping(_GeographicNode):
         """
         Return the countries and areas in all member regions and their descendants.
         """
-        from django_media_tracker.apps.locales.geography import meta
+        from django_media_tracker.apps.locales import geography
 
-        return meta.MetaCountryCollection(
+        return geography.MetaCountryCollection(
             self._load_countries, historical_aliases=False
         )
 
@@ -350,7 +350,9 @@ class _Geography:
 
 @cache
 def _geography() -> _Geography:
-    from django_media_tracker.apps.locales.geography import meta
+    from django_media_tracker.apps.locales.geography import (
+        COUNTRIES as combined_countries,
+    )
 
     geography = _Geography(
         planets={},
@@ -361,7 +363,7 @@ def _geography() -> _Geography:
         children=defaultdict(dict),
         countries=defaultdict(dict),
     )
-    for country in meta.COUNTRIES.values():
+    for country in combined_countries.values():
         record = country._unm49
         node: _GeographicNode
         if record is None:
@@ -538,7 +540,7 @@ def _history_successors(records: list[UNM49Change]) -> dict[str, set[str]]:
     return successors
 
 
-def load_history(path: Path = HISTORY_PATH) -> dict[str, UNM49HistoricalCode]:
+def _load_history(path: Path = HISTORY_PATH) -> dict[str, UNM49HistoricalCode]:
     """
     Index the local Changes snapshot by each three-digit code in each row.
     """
@@ -578,4 +580,4 @@ def load_history(path: Path = HISTORY_PATH) -> dict[str, UNM49HistoricalCode]:
     }
 
 
-HISTORY = CountryCollection(load_history)
+HISTORY = CountryCollection(_load_history)

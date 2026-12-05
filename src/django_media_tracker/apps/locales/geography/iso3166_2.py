@@ -13,9 +13,9 @@ from functools import partial
 from graphlib import TopologicalSorter
 from pathlib import Path
 
-from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.geography import CountryCollection
-from django_media_tracker.apps.locales.geography import meta
+from django_media_tracker.apps.locales import geography
+from django_media_tracker.apps.locales.geography.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography.common import CountryCollection
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-2.json'
 
@@ -36,11 +36,11 @@ class ISO3166Subdivision:
     )
 
     @property
-    def parent(self) -> 'ISO3166Subdivision | meta.Country | None':
+    def parent(self) -> 'ISO3166Subdivision | geography.Country | None':
         """
         Return the parent subdivision, or resolve the country for a top-level entry.
         """
-        return self._subdivision_parent or meta.COUNTRIES.get(self._parent_code)
+        return self._subdivision_parent or geography.COUNTRIES.get(self._parent_code)
 
     @property
     def children(self) -> 'CountryCollection[ISO3166Subdivision]':
@@ -66,7 +66,7 @@ class ISO3166Subdivision:
         return self._name
 
 
-def load_subdivisions(
+def _load_subdivisions(
     path: Path = DEFAULT_PATH,
 ) -> dict[str, ISO3166Subdivision]:
     """
@@ -110,4 +110,4 @@ def load_subdivisions(
     return subdivisions
 
 
-SUBDIVISIONS = CountryCollection(load_subdivisions)
+SUBDIVISIONS = CountryCollection(_load_subdivisions)

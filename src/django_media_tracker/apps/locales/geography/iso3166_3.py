@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
-from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.geography import CountryCollection
+from django_media_tracker.apps.locales.geography.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography.common import CountryCollection
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-3.json'
 CountryT = TypeVar('CountryT')
@@ -44,7 +44,7 @@ class ISO3166FormerCountry:
         return self._name
 
 
-def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166FormerCountry]:
+def _load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166FormerCountry]:
     """
     Read the synced ISO JSON and index former countries by their alpha-4 codes.
     """
@@ -62,7 +62,7 @@ def load_countries(path: Path = DEFAULT_PATH) -> dict[str, ISO3166FormerCountry]
     return countries
 
 
-COUNTRIES = CountryCollection(load_countries)
+COUNTRIES = CountryCollection(_load_countries)
 
 
 def _successor_code(former: ISO3166FormerCountry) -> str | None:

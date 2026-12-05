@@ -7,7 +7,7 @@ The `locales.geography` package provides lookups for:
 - [ISO 3166-3](iso3166_3.py)
 - [UN M49](unm49.py)
 
-[Combined country records](meta.py) use the ISO name when available and
+[Combined country records](__init__.py) use the ISO name when available and
 include UN M49 geography.
 
 ### Code overlap tables

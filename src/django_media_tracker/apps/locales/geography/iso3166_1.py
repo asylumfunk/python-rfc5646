@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from django_media_tracker.apps.locales.common.codes import expand_alpha_range
-from django_media_tracker.apps.locales.geography import REFERENCE_DIRECTORY
-from django_media_tracker.apps.locales.geography import CountryCollection
 from django_media_tracker.apps.locales.geography import iso3166_3
+from django_media_tracker.apps.locales.geography.common import REFERENCE_DIRECTORY
+from django_media_tracker.apps.locales.geography.common import CountryCollection
 
 if TYPE_CHECKING:
     from django_media_tracker.apps.locales.subtag.iana import RegionSubtag
@@ -108,7 +108,7 @@ class ISO3166ReservedCode:
     numeric_code: str | None = None
 
 
-def index_reserved_codes(
+def _index_reserved_codes(
     rows: Iterable[dict[str, str | None]], *, source: Path | str
 ) -> dict[str, ISO3166ReservedCode]:
     """
@@ -139,7 +139,7 @@ def index_reserved_codes(
     return reservations
 
 
-def load_reserved_codes(path: Path = DEFAULT_PATH) -> dict[str, ISO3166ReservedCode]:
+def _load_reserved_codes(path: Path = DEFAULT_PATH) -> dict[str, ISO3166ReservedCode]:
     """
     Build a reserved-code view from the shared ISO 3166-1 snapshot.
     """
@@ -165,7 +165,7 @@ def load_reserved_codes(path: Path = DEFAULT_PATH) -> dict[str, ISO3166ReservedC
                 'status': record['status'],
             },
         )
-    return index_reserved_codes(rows, source=path)
+    return _index_reserved_codes(rows, source=path)
 
 
 class ISO3166ReservedCodeCollection(CountryCollection[ISO3166ReservedCode]):
@@ -201,7 +201,7 @@ class ISO3166ReservedCodeCollection(CountryCollection[ISO3166ReservedCode]):
         return matches[0]
 
 
-RESERVED_CODES = ISO3166ReservedCodeCollection(load_reserved_codes)
+RESERVED_CODES = ISO3166ReservedCodeCollection(_load_reserved_codes)
 
 
 def load_countries(
