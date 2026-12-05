@@ -18,6 +18,7 @@ from typing import TypeVar
 
 from django_media_tracker.apps.locales.common import REFERENCE_DIRECTORY
 from django_media_tracker.apps.locales.common.codes import expand_alpha_range
+from django_media_tracker.apps.locales.script import iso15924
 
 if TYPE_CHECKING:
     from django_media_tracker.apps.locales.geography import iso3166_1
@@ -181,6 +182,13 @@ class ScriptSubtag(_Subtag):
     __slots__ = ()
     type = 'script'
 
+    @property
+    def iso_script(self) -> iso15924.ISO15924Script:
+        """
+        Return the ISO 15924 record for this subtag.
+        """
+        return iso15924.SCRIPTS[self.subtag]
+
 
 class RegionSubtag(_Subtag):
     """
@@ -332,7 +340,7 @@ class IanaSubtagRegistry:
         self._path = path
         self.languages = RegistryCollection(self._load, LanguageSubtag)
         self.extlangs = RegistryCollection(self._load, ExtlangSubtag)
-        self.scripts = RegistryCollection(self._load, ScriptSubtag)
+        self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
         self.regions = RegistryCollection(self._load, RegionSubtag)
         self.variants = RegistryCollection(self._load, VariantSubtag)
         self.grandfathered = RegistryCollection(self._load, GrandfatheredTag)
@@ -344,6 +352,36 @@ class IanaSubtagRegistry:
 
     def _load(self) -> Registry:
         return self._records
+
+    def _load_scripts(self) -> Registry:
+        scripts: dict[str, RegistryRecord] = {}
+        seen: set[str] = set()
+        for code, fields in self._records.get('script', {}).items():
+            for expanded in expand_alpha_range(code, width=4):
+                entry_code = expanded.title() if expanded != code else code
+                key = entry_code.lower()
+                if key in seen:
+                    raise ValueError(
+                        f'{self._path}: duplicate script registry record {entry_code}.'
+                    )
+                if entry_code not in iso15924.SCRIPTS:
+                    raise ValueError(
+                        f'{self._path}: script subtag {entry_code} '
+                        'has no ISO 15924 record.'
+                    )
+                seen.add(key)
+                entry = fields
+                if entry_code != code:
+                    entry = dict(
+                        fields,
+                        Subtag=[
+                            entry_code,
+                        ],
+                    )
+                scripts[entry_code] = entry
+        return {
+            'script': scripts,
+        }
 
 
 _registry = IanaSubtagRegistry()
