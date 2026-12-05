@@ -514,6 +514,9 @@ class CountryDataTests(TestCase):
         with patch.object(iana, 'REGIONS', dict(AD=registry['AD'])):
             self.assertIsNone(andorra.iana_region)
         self.assertIs(registry['ad'].unm49_country, andorra)
+        self.assertIs(registry['ad'].region, iso_records['AD'])
+        self.assertIs(registry['020'].region, andorra)
+        self.assertIs(registry['AN'].region, iso3166_1.RESERVED_CODES['AN'])
         self.assertIs(registry['020'].unm49_country, andorra)
         area = unm49.COUNTRIES['999']
         self.assertIs(area.iana_region, registry['999'])
@@ -537,6 +540,8 @@ class CountryDataTests(TestCase):
 
         self.assertIsNone(unm49.PLANETS[''].iana_region)
         self.assertIs(registry['003'].unm49_geography, unm49.GROUPINGS['003'])
+        self.assertIs(registry['003'].region, unm49.GROUPINGS['003'])
+        self.assertIs(registry['021'].region, unm49.SUBREGIONS['021'])
         self.assertIs(unm49.GROUPINGS['003'].iana_region, registry['003'])
         self.assertIsNone(registry['020'].unm49_geography)
 

@@ -4,6 +4,7 @@ Test typed collections loaded from a local IANA registry snapshot.
 
 from datetime import date
 from pathlib import Path
+from string import ascii_uppercase
 from tempfile import TemporaryDirectory
 from textwrap import dedent
 from unittest import TestCase
@@ -128,7 +129,7 @@ class IanaSubtagRegistryTests(TestCase):
             Added: 2005-10-16
             %%
             Type: region
-            Subtag: XY-YA
+            Subtag: XY-XZ
             Description: Private use
             Added: 2005-10-16
             %%
@@ -184,7 +185,7 @@ class IanaSubtagRegistryTests(TestCase):
             ),
         )
         private_codes = ['Q' + chr(letter) for letter in range(ord('M'), ord('Z') + 1)]
-        private_codes.extend(('XY', 'XZ', 'YA'))
+        private_codes.extend(('XY', 'XZ'))
         self.assertEqual(list(registry.regions), ['AN', *private_codes])
         self.assertEqual(list(registry.regions.values())[0], registry.regions['an'])
         for code in private_codes:
@@ -192,7 +193,7 @@ class IanaSubtagRegistryTests(TestCase):
             self.assertEqual(entry.subtag, code)
             self.assertEqual(entry.added, date(2005, 10, 16))
         self.assertNotIn('QM..QZ', registry.regions)
-        self.assertNotIn('XY-YA', registry.regions)
+        self.assertNotIn('XY-XZ', registry.regions)
         self.assertIsInstance(registry.variants['ROZAJ'], iana.VariantSubtag)
         self.assertEqual(
             registry.variants['rozaj'].prefixes,
@@ -212,6 +213,36 @@ class IanaSubtagRegistryTests(TestCase):
             iana.registry_value(iana.read_registry(path)['region']['QM'], 'Subtag'),
             'QM',
         )
+
+    def test_bundled_region_links_preserve_exact_codes(self) -> None:
+        """
+        Resolve the bundled registry including private and former alpha-2 codes.
+        """
+        regions = iana.IanaSubtagRegistry().regions
+        private_codes = ['AA', 'ZZ']
+        private_codes.extend(f'Q{letter}' for letter in ascii_uppercase[12:])
+        private_codes.extend(f'X{letter}' for letter in ascii_uppercase)
+        for code in private_codes:
+            with self.subTest(code=code):
+                self.assertEqual(regions[code.lower()].region.code, code)
+        self.assertEqual(regions['EU'].region.code, 'EU')
+        self.assertEqual(regions['DD'].region.code, 'DDDE')
+        self.assertEqual(regions['YD'].region.code, 'YDYE')
+
+    def test_rejects_an_unresolved_region(self) -> None:
+        """
+        Identify a missing region and its source when the collection loads.
+        """
+        path = self.root / 'regions.txt'
+        path.write_text(
+            'File-Date: 2026-11-18\n%%\n'
+            'Type: language\nSubtag: en\nDescription: English\n%%\n'
+            'Type: region\nSubtag: 000\nDescription: Missing region\n',
+            encoding='utf-8',
+        )
+        registry = iana.IanaSubtagRegistry(path)
+        with self.assertRaisesRegex(ValueError, r'regions\.txt.*000'):
+            len(registry.regions)
 
     def test_rejects_an_invalid_snapshot_header(self) -> None:
         """

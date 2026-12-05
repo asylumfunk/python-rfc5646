@@ -214,6 +214,11 @@ no matching entry. IANA `003` links to the North America grouping.
 UN M49 country and area records also expose `iana_region`, using only their
 numeric M49 code. IANA region records can resolve those entries by alpha-2
 or numeric M49 code through `unm49_country`.
+The required `region` link resolves alpha-2 subtags to exact ISO 3166-1
+assignments, reservations, or user-assigned codes, with an exact former
+alpha-2 match from ISO 3166-3 where available. Three-digit subtags
+resolve to exact UN M49 geographic nodes, groupings, countries, or areas.
+The typed region collection rejects unresolved codes when first accessed.
 
 For script lookups without a database, the `locales.script` modules
 `iso15924`, `unicode_cldr`, and `meta` each expose a read-only `SCRIPTS`

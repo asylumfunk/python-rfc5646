@@ -22,6 +22,7 @@ from django_media_tracker.apps.locales.script import iso15924
 
 if TYPE_CHECKING:
     from django_media_tracker.apps.locales.geography import iso3166_1
+    from django_media_tracker.apps.locales.geography import iso3166_3
     from django_media_tracker.apps.locales.geography import unm49
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iana-subtag-registry.txt'
@@ -199,6 +200,47 @@ class RegionSubtag(_Subtag):
     type = 'region'
 
     @property
+    def region(
+        self,
+    ) -> (
+        iso3166_1.ISO3166Country
+        | iso3166_1.ISO3166ReservedCode
+        | iso3166_3.ISO3166FormerCountry
+        | unm49.Planet
+        | unm49.Region
+        | unm49.SubRegion
+        | unm49.IntermediateRegion
+        | unm49.GeographicGrouping
+        | unm49.UNM49Country
+    ):
+        """
+        Return the exact ISO alpha-2 or UN M49 numeric target.
+        """
+        from django_media_tracker.apps.locales.geography import iso3166_1
+        from django_media_tracker.apps.locales.geography import iso3166_3
+
+        if len(self.code) == 2 and self.code.isascii() and self.code.isalpha():
+            code = self.code.upper()
+            country = iso3166_1.COUNTRIES.get_exact_alpha2(code)
+            if country is not None:
+                return country
+            reserved = iso3166_1.RESERVED_CODES.get(code)
+            if reserved is not None and reserved.code.upper() == code:
+                return reserved
+            former = [
+                record
+                for record in iso3166_3.COUNTRIES.values()
+                if record._alpha_2 == code
+            ]
+            if len(former) == 1:
+                return former[0]
+        elif target := self.unm49_geography or (
+            self.unm49_country if len(self.code) == 3 else None
+        ):
+            return target
+        raise ValueError(f'No ISO 3166 or UN M49 region record for {self.code}.')
+
+    @property
     def iso_country(self) -> 'iso3166_1.ISO3166Country | None':
         """
         Resolve an alpha-2 subtag through the ISO 3166-1 country collection.
@@ -284,16 +326,23 @@ class RegistryCollection(Mapping[str, EntryT]):
     Provide read-only, case-insensitive lookups by subtag or whole tag.
     """
 
-    def __init__(self, load: Callable[[], Registry], entry_type: type[EntryT]) -> None:
+    def __init__(
+        self,
+        load: Callable[[], Registry],
+        entry_type: type[EntryT],
+        *,
+        validate: Callable[[EntryT], None] | None = None,
+    ) -> None:
         """
         Defer loading records of the selected type until first access.
         """
         self._load = load
         self._entry_type = entry_type
+        self._validate = validate
 
     @cached_property
     def _entries(self) -> dict[str, EntryT]:
-        return {
+        entries = {
             code.lower(): self._entry_type(
                 code=code,
                 descriptions=tuple(fields['Description']),
@@ -308,6 +357,10 @@ class RegistryCollection(Mapping[str, EntryT]):
             )
             for code, fields in self._load().get(self._entry_type.type, {}).items()
         }
+        if self._validate is not None:
+            for entry in entries.values():
+                self._validate(entry)
+        return entries
 
     def __getitem__(self, code: str) -> EntryT:
         """
@@ -341,7 +394,9 @@ class IanaSubtagRegistry:
         self.languages = RegistryCollection(self._load, LanguageSubtag)
         self.extlangs = RegistryCollection(self._load, ExtlangSubtag)
         self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
-        self.regions = RegistryCollection(self._load, RegionSubtag)
+        self.regions = RegistryCollection(
+            self._load, RegionSubtag, validate=self._validate_region
+        )
         self.variants = RegistryCollection(self._load, VariantSubtag)
         self.grandfathered = RegistryCollection(self._load, GrandfatheredTag)
         self.redundant = RegistryCollection(self._load, RedundantTag)
@@ -352,6 +407,12 @@ class IanaSubtagRegistry:
 
     def _load(self) -> Registry:
         return self._records
+
+    def _validate_region(self, entry: RegionSubtag) -> None:
+        try:
+            entry.region
+        except ValueError as error:
+            raise ValueError(f'{self._path}: {error}') from error
 
     def _load_scripts(self) -> Registry:
         scripts: dict[str, RegistryRecord] = {}

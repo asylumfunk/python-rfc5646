@@ -320,6 +320,14 @@ class ISO3166CountryCollection(CountryCollection[ISO3166Country]):
     Resolve current countries, user-assigned codes, and historical aliases.
     """
 
+    def get_exact_alpha2(self, code: str) -> ISO3166Country | None:
+        """
+        Look up an assigned or user-assigned alpha-2 code directly.
+        """
+        if len(code) != 2 or not code.isascii() or not code.isalpha():
+            return None
+        return self._countries.get(code.upper()) or USER_ASSIGNED.get(code)
+
     @cached_property
     def _countries_by_numeric_code(self) -> dict[str, ISO3166Country]:
         return {country._numeric_code: country for country in self._countries.values()}
