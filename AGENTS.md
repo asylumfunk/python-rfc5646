@@ -2,10 +2,9 @@
 
 ## Project Overview
 
-This project is a Python web application built with Django and Django REST
-Framework (DRF).
-
-The Django project is named `django_media_tracker`.
+This project is the standalone `rfc5646` Python library. The optional
+Django integration lives in `src/rfc5646/django/`. The base library and
+reference tooling must run without Django.
 
 The root Makefile must provide a phony `run` target that starts Django's
 development server through `$(PYTHON)` on Django's default address and
@@ -19,7 +18,7 @@ for pending model changes. Use `make data.migrations` after changing models.
 The root Makefile must provide a phony `data.migrate` target that applies
 pending Django migrations to the local development database through
 `$(PYTHON)`. Use `make data.migrate` in development instructions. The default
-database is `src/db.sqlite3`, with `DJANGO_DATABASE_PATH` available as an
+database is `var/rfc5646.sqlite3`, with `DJANGO_DATABASE_PATH` available as an
 override.
 
 The root Makefile must provide phony `data.export` and `data.import`
@@ -56,30 +55,9 @@ django-media-tracker/
 ├── .gitignore
 └── src/
     ├── manage.py
-    ├── django_media_tracker/
+    ├── rfc5646/
     │   ├── __init__.py
-    │   ├── settings.py
-    │   ├── urls.py
-    │   ├── asgi.py
-    │   ├── wsgi.py
-    │   ├── apps/
-    │   │   ├── __init__.py
-    │   │   ├── media/
-    │   │   │   ├── __init__.py
-    │   │   │   ├── apps.py
-    │   │   │   ├── models.py
-    │   │   │   ├── admin.py
-    │   │   │   ├── serializers.py
-    │   │   │   ├── views.py
-    │   │   │   ├── urls.py
-    │   │   │   ├── tests/
-    │   │   │   │   ├── __init__.py
-    │   │   │   │   ├── test_models.py
-    │   │   │   │   ├── test_serializers.py
-    │   │   │   │   └── test_views.py
-    │   │   │   └── migrations/
-    │   │   │       └── __init__.py
-    │   │   └── ...
+    │   ├── README.markdown
     │   ├── common/
     │   │   ├── __init__.py
     │   │   └── ...
@@ -90,19 +68,10 @@ django-media-tracker/
 
 ### Source Code Organization
 
-- All Python files must be located under `src/`.
-- Do not create Python modules or packages in the repository root.
-- The Django project configuration package must be named
-  `django_media_tracker`.
-- Django project configuration belongs in `src/django_media_tracker/`.
-- All Django applications must reside in `src/django_media_tracker/apps/`.
-- Register applications using their complete Python package paths, such as
-  `django_media_tracker.apps.media`.
-- Keep shared application-independent functionality in
-  `src/django_media_tracker/common/`.
-- Avoid unnecessary packages or abstraction layers.
-- Keep each Django application focused on a clearly defined responsibility.
-- Avoid circular dependencies between applications.
+Keep all Python files under `src/`. The core package and bundled data
+live in `src/rfc5646/`. Use `rfc5646.django` in Django's
+`INSTALLED_APPS` and keep Django imports in the optional integration
+and its tests.
 
 ### Tests
 
@@ -110,7 +79,7 @@ django-media-tracker/
     - Do not create a top-level `tests/` directory outside `src/`.
 - Place tests alongside the code they exercise.
 - Prefer a `tests/` subdirectory within each Django application.
-- Place project-level tests in `src/django_media_tracker/tests/`.
+- Place project-level tests in `src/rfc5646/tests/`.
 - Name test modules using the `test_*.py` convention.
 - Organize tests by the component being tested.
 - Keep tests independent, deterministic, and repeatable.
@@ -280,7 +249,7 @@ Format docstrings to always be multiple lines.
 
 ## Django REST Framework
 
-Use Django REST Framework (DRF) for all API endpoints.
+The library ships without HTTP API endpoints. If a Django API is added, use Django REST Framework (DRF).
 
 ### API Architecture
 
@@ -357,9 +326,9 @@ requires = [
 build-backend = 'setuptools.build_meta'
 
 [project]
-name = 'django-media-tracker'
+name = 'rfc5646'
 version = '0.1.0'
-description = 'A Django application for tracking media collections'
+description = 'Language tags and locale reference data for Python'
 requires-python = '>=3.11'
 dependencies = [
     'Django>=5.2,<6.0',
@@ -383,7 +352,7 @@ where = [
     'src',
 ]
 include = [
-    'django_media_tracker*',
+    'rfc5646*',
 ]
 ```
 
@@ -564,7 +533,7 @@ When working on this project:
 2. Inspect the repository structure while respecting `.gitignore`.
 3. Read relevant source files and tests before modifying them.
 4. Keep all Python code under `src/`.
-5. Place all Django applications under `src/django_media_tracker/apps/`.
+5. Place all Django applications under `src/rfc5646/django/`.
 6. Place tests alongside the code they test.
 7. Follow the established Python and Django conventions.
 8. Use Django REST Framework for API functionality.

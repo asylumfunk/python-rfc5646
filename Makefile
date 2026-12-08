@@ -7,7 +7,7 @@ LOCAL_SECRET_KEY = "$${DJANGO_SECRET_KEY:-$$("$(PYTHON)" -B -c 'from django.core
 DATA_FILE := var/django-db.json
 DATABASE_BACKUP := var/django-db.sqlite3
 
-.PHONY: venv venv.install run data.migrations data.migrate data.export data.import test test.lint test.format test.python
+.PHONY: venv venv.install run data.migrations data.migrate data.export data.import test test.lint test.format test.python test.standalone
 
 venv:
 	@if [ ! -x "$(PYTHON)" ]; then $(BOOTSTRAP_PYTHON) -m venv "$(VENV)"; fi
@@ -16,6 +16,7 @@ venv.install: venv
 	"$(PYTHON)" -m pip install -r requirements-dev.txt
 
 run:
+	@mkdir -p var
 	DJANGO_DEBUG="$${DJANGO_DEBUG:-1}" \
 	DJANGO_SECRET_KEY=$(LOCAL_SECRET_KEY) \
 	"$(PYTHON)" -B src/manage.py runserver
@@ -24,6 +25,7 @@ data.migrations:
 	DJANGO_SECRET_KEY=$(LOCAL_SECRET_KEY) "$(PYTHON)" -B src/manage.py makemigrations
 
 data.migrate:
+	@mkdir -p var
 	DJANGO_SECRET_KEY=$(LOCAL_SECRET_KEY) "$(PYTHON)" -B src/manage.py migrate
 
 data.export:
@@ -37,7 +39,7 @@ data.export:
 
 data.import:
 	@set -e; \
-	database="$${DJANGO_DATABASE_PATH-src/db.sqlite3}"; \
+	database="$${DJANGO_DATABASE_PATH-var/rfc5646.sqlite3}"; \
 	if [ -f "$$database" ]; then \
 		if [ "$$database" -ef "$(DATABASE_BACKUP)" ]; then \
 			echo 'The development database and its backup must be different files.' >&2; \
@@ -62,7 +64,10 @@ test.lint:
 test.format:
 	"$(PYTHON)" -m ruff format --no-cache src/
 
-test.python:
+test.standalone:
+	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
+
+test.python: test.standalone
 	DJANGO_DATABASE_PATH="$${DJANGO_DATABASE_PATH:-:memory:}" \
 	DJANGO_SECRET_KEY=$(LOCAL_SECRET_KEY) \
-	"$(PYTHON)" -B src/manage.py test django_media_tracker
+	"$(PYTHON)" -B src/manage.py test rfc5646.tests.django_tags

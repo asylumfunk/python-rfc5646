@@ -13,7 +13,7 @@ def main() -> None:
     """
     Run a management command with the project settings.
     """
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'django_media_tracker.settings')
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'rfc5646.django.settings')
     execute_from_command_line(sys.argv)
 
 

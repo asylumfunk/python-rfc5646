@@ -5,20 +5,24 @@ requires = [
 build-backend = 'setuptools.build_meta'
 
 [project]
-name = 'django-media-tracker'
+name = 'rfc5646'
 version = '0.1.0'
-description = 'A Django application for tracking media collections'
+description = 'Language tags and locale reference data for Python'
 requires-python = '>=3.11'
-dependencies = [
-    'Django>=5.2,<6.0',
-    'djangorestframework>=3.16,<4.0',
-]
+dependencies = []
+
+[project.scripts]
+rfc5646-corpus = 'rfc5646.subtag.corpus:main'
+rfc5646-refresh = 'rfc5646.refresh:main'
 
 [project.readme]
 file = 'README.markdown'
 content-type = 'text/markdown'
 
 [project.optional-dependencies]
+django = [
+    'Django>=5.2,<6.0',
+]
 dev = [
     'build',
     'ruff',
@@ -35,16 +39,19 @@ where = [
     'src',
 ]
 include = [
-    'django_media_tracker*',
+    'rfc5646*',
 ]
 exclude = [
-    'django_media_tracker.tests*',
-    'django_media_tracker.*.tests*',
+    'rfc5646.tests*',
 ]
 namespaces = false
 
 [tool.setuptools.package-data]
-'django_media_tracker.apps.locales' = [
+'rfc5646' = [
+    'README.markdown',
+    'geography/README.markdown',
+    'language/README.markdown',
+    'script/README.markdown',
     'data/country_iso-3166-1_details.json',
     'data/country_iso-3166-1_fallback.csv',
     'data/country_iso-3166-2.json',
