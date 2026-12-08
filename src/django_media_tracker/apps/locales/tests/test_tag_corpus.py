@@ -10,6 +10,7 @@ from unittest import TestCase
 
 from django_media_tracker.apps.locales.subtag import iana
 from django_media_tracker.apps.locales.subtag.corpus import export_html
+from django_media_tracker.apps.locales.subtag.corpus import export_locale_list
 
 
 class TagCorpusTests(TestCase):
@@ -38,6 +39,45 @@ class TagCorpusTests(TestCase):
         self.assertEqual(rows['en_US']['project_status'], 'invalid')
         self.assertEqual(rows['en_US']['canonical'], '')
         self.assertEqual(rows['fr']['field'], 'xml:lang')
+
+    def test_exports_cldr_and_firefox_locale_lists(self) -> None:
+        """
+        Preserve multi-part and invalid source identifiers in both formats.
+        """
+        root = Path(self.enterContext(TemporaryDirectory()))
+        source, output = root / 'locales', root / 'tags.csv'
+        examples = (
+            (
+                'cldr',
+                '{"availableLocales":{"modern":["fr"],"full":["ca-ES-valencia","zh-Hant"]}}',
+                'ca-ES-valencia',
+                'zh-Hant',
+                'valid',
+            ),
+            (
+                'firefox',
+                '# Locales\nzh-TW\n\nja-JP-mac\n',
+                'zh-TW',
+                'ja-JP-mac',
+                'invalid',
+            ),
+        )
+        for dataset, contents, valid, other, status in examples:
+            with self.subTest(dataset=dataset):
+                source.write_text(contents, encoding='utf-8')
+                export_locale_list(
+                    source,
+                    output,
+                    dataset=dataset,
+                    source='example',
+                    capture_date=date(2026, 12, 8),
+                )
+                with output.open(encoding='utf-8', newline='') as stream:
+                    rows = {row['observed']: row for row in csv.DictReader(stream)}
+                self.assertEqual(set(rows), {valid, other})
+                self.assertEqual(rows[valid]['field'], f'{dataset}.locale')
+                self.assertEqual(rows[valid]['project_status'], 'valid')
+                self.assertEqual(rows[other]['project_status'], status)
 
     def test_reviewed_wikipedia_declarations(self) -> None:
         """

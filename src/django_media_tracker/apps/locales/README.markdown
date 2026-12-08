@@ -390,6 +390,15 @@ validation and canonicalization results. Those results are diagnostic.
 Review cases against RFC 5646 and the registry before adding them to the
 offline test suite.
 
+The same command imports local copies of CLDR's `availableLocales.json`
+with `--format cldr` and Firefox's `all-locales` with `--format firefox`.
+Pass the downloaded file as the first argument, a separate CSV path as
+the second, and the download URL and date as provenance. CLDR uses the
+`full` list. The exports retain source identifiers such as Firefox's
+`ja-JP-mac` even when they fail project validation.
+[CLDR locale list](https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-core/availableLocales.json) ·
+[Firefox locale list](https://raw.githubusercontent.com/mozilla-firefox/firefox/main/browser/locales/all-locales)
+
 For a broader sample, start with the published HTTP Archive queries for
 the June 2024 crawl. Export grouped values without the chart's
 lowercasing, trimming, and frequency cutoff. Dry-run the query before
