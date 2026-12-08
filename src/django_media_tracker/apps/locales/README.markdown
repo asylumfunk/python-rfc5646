@@ -373,6 +373,31 @@ casing. The standalone validator checks registration and framing for
 `t` and `u` extensions. Their payload semantics are outside its scope.
 [RFC 5646](https://www.rfc-editor.org/rfc/rfc5646.html)
 
+### Observed language tags
+
+Extract tags from a saved UTF-8 HTML response with the standalone corpus
+command. Supply the original URL and capture date for provenance.
+
+```sh
+PYTHONPATH=src .venv/bin/python -B -m django_media_tracker.apps.locales.subtag.corpus \
+  var/iana-tag-corpus/wikipedia.html var/iana-tag-corpus/observations.csv \
+  --source https://www.wikipedia.org/ --capture-date 2026-12-08
+```
+
+The CSV records case and whitespace as observed in parsed attributes,
+counts by field, the registry date and checksum, and the project's
+validation and canonicalization results. Those results are diagnostic.
+Review cases against RFC 5646 and the registry before adding them to the
+offline test suite.
+
+For a broader sample, start with the published HTTP Archive queries for
+the June 2024 crawl. Export grouped values without the chart's
+lowercasing, trimming, and frequency cutoff. Dry-run the query before
+scanning the archive. The saved-HTML command can also process individual
+UTF-8 captures extracted from Common Crawl WARC files.
+[HTTP Archive markup analysis](https://almanac.httparchive.org/en/2024/markup#document-language) ·
+[HTTP Archive hreflang analysis](https://almanac.httparchive.org/en/2024/seo#hreflang-implementation)
+
 ## BCP 47 Country Support
 
 | Area | What works | What's missing |
