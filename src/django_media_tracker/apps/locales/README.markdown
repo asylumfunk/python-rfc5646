@@ -357,6 +357,22 @@ produces `tlh`, and `en-BU` becomes `en-MM`. A deprecated tag with no
 preferred value can still be represented with its original code.
 [RFC 5646 canonicalization](https://www.rfc-editor.org/rfc/rfc5646.html#section-4.5)
 
+## Standalone BCP 47 tags
+
+Use `iana.LanguageTag` for file-backed tag validation without a database.
+It accepts a full string or keyword components, such as
+`iana.LanguageTag(language='sr', script='Latn', region='RS')`.
+Pass variants and private-use subtags as ordered sequences. Pass extensions
+as ordered `(singleton, payload)` pairs, such as `('u', 'ca-gregory')`.
+
+`is_valid` checks syntax, registrations, and extlang and variant prefixes.
+Rendering an invalid tag raises `ValueError`. Rendering defaults to
+canonical form, so `bh` becomes `bih` and `en-Latn` becomes `en`.
+Set `canonicalize=False` to retain the supplied subtags with conventional
+casing. The standalone validator checks registration and framing for
+`t` and `u` extensions. Their payload semantics are outside its scope.
+[RFC 5646](https://www.rfc-editor.org/rfc/rfc5646.html)
+
 ## BCP 47 Country Support
 
 | Area | What works | What's missing |

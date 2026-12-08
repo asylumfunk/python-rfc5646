@@ -293,3 +293,77 @@ class IanaSubtagRegistryTests(TestCase):
 
         with self.assertRaisesRegex(ValueError, 'invalid IANA registry header'):
             len(registry.languages)
+
+
+class LanguageTagTests(TestCase):
+    """
+    Exercise RFC 5646 tag handling without Django models.
+    """
+
+    def test_canonical_rendering(self) -> None:
+        """
+        Apply registry replacements and omit redundant scripts.
+        """
+        examples = (
+            ('BH', 'bih', 'bh'),
+            ('en-latn', 'en', 'en-Latn'),
+            ('i-KLINGON', 'tlh', 'i-klingon'),
+            ('zh-cmn', 'cmn', 'zh-cmn'),
+            ('en-bu', 'en-MM', 'en-BU'),
+            ('x-EXAMPLE', 'x-example', 'x-example'),
+            ('qaa-qaba-qm', 'qaa-Qaba-QM', 'qaa-Qaba-QM'),
+            ('EN-u-CA-gregory-t-DE', 'en-t-de-u-ca-gregory', 'en-u-ca-gregory-t-de'),
+            (
+                'sl-IT-rozaj-biske-1994',
+                'sl-IT-rozaj-biske-1994',
+                'sl-IT-rozaj-biske-1994',
+            ),
+            ('es-419', 'es-419', 'es-419'),
+        )
+        for source, canonical, conventional in examples:
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                self.assertTrue(tag.is_valid)
+                self.assertEqual(str(tag), canonical)
+                tag.canonicalize = False
+                self.assertEqual(str(tag), conventional)
+
+    def test_constructs_from_components(self) -> None:
+        """
+        Render structured, private-use-only, and grandfathered keyword forms.
+        """
+        tag = iana.LanguageTag(
+            language='SR', script='latn', region='rs', private_use=['EXAMPLE']
+        )
+        self.assertTrue(tag.is_valid)
+        self.assertEqual(str(tag), 'sr-Latn-RS-x-example')
+        self.assertEqual(str(iana.LanguageTag(private_use=['EXAMPLE'])), 'x-example')
+        self.assertEqual(str(iana.LanguageTag(grandfathered='i-klingon')), 'tlh')
+        with self.assertRaises(TypeError):
+            iana.LanguageTag('en', region='US')
+
+    def test_rejects_invalid_tags(self) -> None:
+        """
+        Reject malformed syntax, unknown registrations, and incompatible prefixes.
+        """
+        tags = (
+            iana.LanguageTag('en-US-Latn'),
+            iana.LanguageTag('en-yue'),
+            iana.LanguageTag('en-rozaj'),
+            iana.LanguageTag('sl-1994-rozaj'),
+            iana.LanguageTag('sl-rozaj-ROZAJ'),
+            iana.LanguageTag('en-u-ca-gregory-U-ca-buddhist'),
+            iana.LanguageTag('en-a-value'),
+            iana.LanguageTag('es-199'),
+            iana.LanguageTag('en-x'),
+            iana.LanguageTag('en–US'),
+            iana.LanguageTag(language='en-US'),
+            iana.LanguageTag(language='en', extensions=[('u', 'ca-gregory-t-de')]),
+        )
+        for index, tag in enumerate(tags):
+            with self.subTest(index=index):
+                self.assertFalse(tag.is_valid)
+                for canonicalize in (True, False):
+                    tag.canonicalize = canonicalize
+                    with self.assertRaises(ValueError):
+                        str(tag)

@@ -5,6 +5,7 @@ Expose typed records from the local IANA Language Subtag Registry.
 from __future__ import annotations
 
 import re
+from collections import ChainMap
 from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Mapping
@@ -519,3 +520,219 @@ REGIONS = _registry.regions
 VARIANTS = _registry.variants
 GRANDFATHERED = _registry.grandfathered
 REDUNDANT = _registry.redundant
+
+
+_TAG_PATTERN = re.compile(
+    r'([a-z]{2,8})(?:-([a-z]{3}))?(?:-([a-z]{4}))?'
+    r'(?:-([a-z]{2}|[0-9]{3}))?'
+    r'((?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*)'
+    r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
+    r'(-x(?:-[a-z0-9]{1,8})+)?',
+)
+_PRIVATE_TAG = re.compile(r'x(?:-[a-z0-9]{1,8})+')
+_EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
+# https://unicode.org/reports/tr35/#BCP_47_Conformance
+_REGISTERED_EXTENSIONS = frozenset('tu')
+
+
+def _matches_prefix(before: list[str], prefix: str) -> bool:
+    wanted = prefix.lower().split('-')
+    if wanted[0] != before[0]:
+        return False
+    remaining = iter(before[1:])
+    return all(part in remaining for part in wanted[1:])
+
+
+def _preferred_code(code: str, entries: Mapping[str, RegistryEntry]) -> str:
+    seen: set[str] = set()
+    while (entry := entries.get(code)) is not None and entry.preferred_value:
+        key = code.lower()
+        if key in seen:
+            raise ValueError('IANA Preferred-Value cycle.')
+        seen.add(key)
+        code = entry.preferred_value
+    return code
+
+
+class LanguageTag:
+    """
+    Validate and render a language tag using the local IANA registry.
+    """
+
+    def __init__(
+        self,
+        tag: str | None = None,
+        *,
+        language: str | None = None,
+        extlang: str | None = None,
+        script: str | None = None,
+        region: str | None = None,
+        variants: tuple[str, ...] | list[str] | None = None,
+        extensions: tuple[tuple[str, str], ...] | list[tuple[str, str]] | None = None,
+        private_use: tuple[str, ...] | list[str] | None = None,
+        grandfathered: str | None = None,
+        canonicalize: bool = True,
+    ) -> None:
+        """
+        Accept a complete tag or its individual components.
+        """
+        self.canonicalize = canonicalize
+        components = (
+            language,
+            extlang,
+            script,
+            region,
+            variants,
+            extensions,
+            private_use,
+        )
+        if tag is not None:
+            if grandfathered is not None or any(
+                part is not None for part in components
+            ):
+                raise TypeError('Supply either a complete tag or tag components.')
+            self._tag = tag
+            self._valid_shape = True
+        elif grandfathered is not None:
+            self._tag = grandfathered
+            self._valid_shape = (
+                all(part is None for part in components)
+                and grandfathered.isascii()
+                and grandfathered in GRANDFATHERED
+            )
+        else:
+            variant_suffix = ''.join(f'-{value}' for value in variants or ())
+            extension_suffix = ''.join(
+                f'-{key}-{value}' for key, value in extensions or ()
+            )
+            private_suffix = '-x-' + '-'.join(private_use) if private_use else ''
+            fields = tuple(value or '' for value in components[:4])
+            self._tag = (
+                '-'.join(filter(None, fields))
+                + variant_suffix
+                + extension_suffix
+                + private_suffix
+            )
+            if not any(fields):
+                self._tag = self._tag.removeprefix('-')
+            match = _TAG_PATTERN.fullmatch(self._tag.lower())
+            self._valid_shape = (
+                all(value is None or value for value in components[:4])
+                and all(value and '-' not in value for value in variants or ())
+                and all(
+                    len(key) == 1
+                    and re.fullmatch(r'[a-z0-9]{2,8}(?:-[a-z0-9]{2,8})*', value.lower())
+                    for key, value in extensions or ()
+                )
+                and all(value and '-' not in value for value in private_use or ())
+                and (
+                    (
+                        match is not None
+                        and match.groups(default='')
+                        == tuple(
+                            value.lower()
+                            for value in (
+                                *fields,
+                                variant_suffix,
+                                extension_suffix,
+                                private_suffix,
+                            )
+                        )
+                    )
+                    or (
+                        not any(fields)
+                        and not variants
+                        and not extensions
+                        and bool(private_use)
+                    )
+                )
+            )
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check the original tag for RFC 5646 syntax and compatible registrations.
+        """
+        tag = self._tag
+        if not self._valid_shape or not tag.isascii():
+            return False
+        if tag in GRANDFATHERED or _PRIVATE_TAG.fullmatch(tag.lower()):
+            return True
+        match = _TAG_PATTERN.fullmatch(tag.lower())
+        if match is None:
+            return False
+        language, extlang, script, region, variants, extensions, _ = match.groups('')
+        if language not in LANGUAGES or (script and script not in SCRIPTS):
+            return False
+        if region and region not in REGIONS:
+            return False
+        if extlang:
+            entry = EXTLANGS.get(extlang)
+            if entry is None or language not in entry.prefixes:
+                return False
+        before = list(filter(None, (language, extlang, script, region)))
+        seen: set[str] = set()
+        for variant in variants.split('-')[1:]:
+            record = VARIANTS.get(variant)
+            if record is None or variant in seen:
+                return False
+            if record.prefixes and not any(
+                _matches_prefix(before, prefix) for prefix in record.prefixes
+            ):
+                return False
+            before.append(variant)
+            seen.add(variant)
+        singletons = [key for key, _ in _EXTENSION_BLOCK.findall(extensions)]
+        return len(singletons) == len(
+            set(singletons)
+        ) and _REGISTERED_EXTENSIONS.issuperset(singletons)
+
+    def __str__(self) -> str:
+        """
+        Render a valid tag in conventional case, optionally canonicalizing it.
+        """
+        if not self.is_valid:
+            raise ValueError(f'Invalid language tag: {self._tag!r}.')
+        tag = self._tag
+        if self.canonicalize:
+            tag = _preferred_code(tag, ChainMap(GRANDFATHERED, REDUNDANT))
+        if (whole := GRANDFATHERED.get(tag)) is not None:
+            return whole.code
+        if _PRIVATE_TAG.fullmatch(tag.lower()):
+            return tag.lower()
+        match = _TAG_PATTERN.fullmatch(tag.lower())
+        if match is None:
+            raise ValueError(f'Invalid preferred language tag: {tag!r}.')
+        language, extlang, script, region, variants, extensions, private = match.groups(
+            ''
+        )
+        variant_codes = variants.split('-')[1:]
+        if self.canonicalize:
+            if extlang and (preferred := EXTLANGS[extlang].preferred_value):
+                language, extlang = preferred, ''
+            language = _preferred_code(language, LANGUAGES)
+            script = _preferred_code(script, SCRIPTS) if script else ''
+            region = _preferred_code(region, REGIONS) if region else ''
+            variant_codes = [_preferred_code(code, VARIANTS) for code in variant_codes]
+            extensions = ''.join(
+                f'-{key}{payload}'
+                for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
+            )
+        suffix = extensions + private
+        core = [
+            language.lower(),
+            extlang,
+            script.title(),
+            region.upper(),
+            *variant_codes,
+        ]
+        if self.canonicalize:
+            entry = LANGUAGES.get(language)
+            if script and entry is not None and script.title() == entry.suppress_script:
+                without_script = '-'.join(filter(None, (core[0], core[1], *core[3:])))
+                if LanguageTag(without_script + suffix).is_valid:
+                    core[2] = ''
+        result = '-'.join(filter(None, core)) + suffix
+        if self.canonicalize and not LanguageTag(result).is_valid:
+            raise ValueError(f'Invalid canonical language tag: {result!r}.')
+        return result
