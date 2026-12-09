@@ -99,10 +99,6 @@ Island (`AC` / `ASC`).
 - Date-based lookup for assignments and reservations.
 - Evaluation of conditions on how reservations may be used.
 
-#### Django
-
-- Reserved code elements have no dedicated model.
-
 
 ## ISO 3166-2
 
@@ -139,10 +135,6 @@ Child collections accept either the complete code or its suffix.
 ### Unsupported
 
 - Historical subdivision lookup by code or date.
-
-#### Django
-
-- Subdivisions have no dedicated model.
 
 
 ## ISO 3166-3
@@ -221,10 +213,6 @@ unresolved in current-country lookups.
 ### Unsupported
 
 - Successor sets for splits with multiple successors.
-
-#### Django
-
-- Former country records have no dedicated model.
 
 
 ## UN M49

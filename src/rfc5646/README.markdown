@@ -314,11 +314,6 @@ alpha-4 code in `iso3166_3.COUNTRIES` to retrieve the former record.
 [ISO 3166-3 splits with no single successor](geography/README.markdown#iso-3166-3-splits-with-no-single-successor)
 [ISO 3166 glossary](https://www.iso.org/ru/glossary-for-iso-3166.html)
 
-Install the `django` extra and add `rfc5646.django` to `INSTALLED_APPS`
-to persist validated tags. The Django model stores the conventionally
-cased full tag and indexes its explicit language, script, and region.
-See the [project README](../../README.markdown) for setup.
-
 ## Standalone BCP 47 tags
 
 Use `iana.LanguageTag` for file-backed tag validation without a database.

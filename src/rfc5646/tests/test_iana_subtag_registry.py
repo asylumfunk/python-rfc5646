@@ -297,7 +297,7 @@ class IanaSubtagRegistryTests(TestCase):
 
 class LanguageTagTests(TestCase):
     """
-    Exercise RFC 5646 tag handling without Django models.
+    Exercise RFC 5646 tag handling with local registry data.
     """
 
     def test_canonical_rendering(self) -> None:

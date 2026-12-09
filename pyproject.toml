@@ -20,9 +20,6 @@ file = 'README.markdown'
 content-type = 'text/markdown'
 
 [project.optional-dependencies]
-django = [
-    'Django>=5.2,<6.0',
-]
 dev = [
     'build',
     'ruff',

@@ -137,7 +137,7 @@ def download_with_metadata(url: str) -> DownloadedSource:
     request = Request(
         url,
         headers={
-            'User-Agent': 'django-media-tracker/locale-sync',
+            'User-Agent': 'rfc5646/locale-sync',
             'Cache-Control': 'no-cache',
         },
     )

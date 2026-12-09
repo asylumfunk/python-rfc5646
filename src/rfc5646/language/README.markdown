@@ -132,11 +132,6 @@ The `locales.language` package provides lookups for:
 - A split with several active candidates requires a choice from the
   calling code.
 
-#### Django
-- Django's macrolanguage links come from IANA.
-- Django has no dedicated models for SIL membership or retirement
-  records.
-
 
 ## ISO 639-5
 
