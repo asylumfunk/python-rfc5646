@@ -3,13 +3,23 @@
 VENV := .venv
 PYTHON := $(VENV)/bin/python
 BOOTSTRAP_PYTHON ?= python3
-.PHONY: venv venv.install test test.lint test.format test.python test.standalone
+.PHONY: venv venv.install refresh refresh.data refresh.corpus test test.lint test.format test.python
 
 venv:
 	@if [ ! -x "$(PYTHON)" ]; then $(BOOTSTRAP_PYTHON) -m venv "$(VENV)"; fi
 
 venv.install: venv
 	"$(PYTHON)" -m pip install -r requirements-dev.txt
+
+refresh:
+	$(MAKE) refresh.data
+	$(MAKE) refresh.corpus
+
+refresh.data:
+	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_data $(DATA_ARGS)
+
+refresh.corpus:
+	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_corpus $(CORPUS_ARGS)
 
 test:
 	$(MAKE) test.format
@@ -22,7 +32,5 @@ test.lint:
 test.format:
 	"$(PYTHON)" -m ruff format --no-cache src/
 
-test.standalone:
+test.python:
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
-
-test.python: test.standalone

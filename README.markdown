@@ -25,5 +25,5 @@ snapshots, the corpus command, and reference refresh options.
 ## Repository development
 
 Run `make venv.install` to install development dependencies. Run
-`make test` for formatting, lint, and tests. Run `make test.standalone`
+`make test` for formatting, lint, and tests. Run `make test.python`
 for just the Python test suite.

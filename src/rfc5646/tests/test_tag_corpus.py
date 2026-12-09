@@ -8,9 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
+from rfc5646.bin.refresh_corpus import export_html
+from rfc5646.bin.refresh_corpus import export_locale_list
 from rfc5646.subtag import iana
-from rfc5646.subtag.corpus import export_html
-from rfc5646.subtag.corpus import export_locale_list
 
 
 class TagCorpusTests(TestCase):

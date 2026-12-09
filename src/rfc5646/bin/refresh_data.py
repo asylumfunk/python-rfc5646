@@ -13,10 +13,9 @@ from http.client import HTTPException
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from rfc5646 import sync_files
-from rfc5646.sync_files import DATASETS
+from rfc5646.refresh import data
 
-README_PATH = Path(__file__).resolve().parent / 'README.markdown'
+README_PATH = Path(__file__).resolve().parents[1] / 'README.markdown'
 README_TABLE_START = '<!-- locale-data-sources:start -->'
 README_TABLE_END = '<!-- locale-data-sources:end -->'
 
@@ -32,13 +31,13 @@ class SnapshotRefresh:
         """
         Refresh each file independently and report any failures together.
         """
-        paths = sync_files.dataset_paths(options)
+        paths = data.dataset_paths(options)
         if len({path.resolve() for path in paths.values()}) != len(paths):
             raise ValueError('Each locale dataset must have a distinct output path.')
 
-        fetch = sync_files.DownloadCache()
+        fetch = data.DownloadCache()
         failures: list[str] = []
-        for dataset in DATASETS:
+        for dataset in data.DATASETS:
             destination = paths[dataset.name]
             try:
                 contents = dataset.load(fetch)
@@ -96,11 +95,11 @@ class SnapshotRefresh:
             'Remote Date | Last Synced |',
             '| --- | --- | --- | --- | --- | --- | --- |',
         ]
-        for dataset in DATASETS:
+        for dataset in data.DATASETS:
             path = paths[dataset.name]
             # The table describes the bundled snapshot; custom paths are used
             # only when no bundled copy exists (as in isolated command tests).
-            bundled = sync_files.REFERENCE_DIRECTORY / dataset.filename
+            bundled = data.REFERENCE_DIRECTORY / dataset.filename
             timestamp_path = bundled if bundled.exists() else path
             modified = self._remote_date(
                 dataset, remote_dates, source_contents, timestamp_path
@@ -123,7 +122,7 @@ class SnapshotRefresh:
                 f'{modified} | {local_time} |'
             )
 
-        license_path = sync_files.REFERENCE_DIRECTORY / 'unicode-license.txt'
+        license_path = data.REFERENCE_DIRECTORY / 'unicode-license.txt'
         if license_path.exists():
             local_time = self._local_timestamp(license_path)
             rows.append(
@@ -139,7 +138,7 @@ class SnapshotRefresh:
 
     @staticmethod
     def _remote_date(
-        dataset: sync_files.Dataset,
+        dataset: data.Dataset,
         remote_dates: dict[str, str | None],
         source_contents: dict[str, bytes],
         path: Path,
@@ -185,7 +184,7 @@ def main() -> None:
     Refresh snapshot files from the command line.
     """
     parser = ArgumentParser(description=__doc__)
-    sync_files.add_path_arguments(parser, 'Output')
+    data.add_path_arguments(parser, 'Output')
     try:
         SnapshotRefresh().run(vars(parser.parse_args()), report=print)
     except ValueError as error:

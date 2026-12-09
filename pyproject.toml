@@ -12,8 +12,8 @@ requires-python = '>=3.11'
 dependencies = []
 
 [project.scripts]
-rfc5646-corpus = 'rfc5646.subtag.corpus:main'
-rfc5646-refresh = 'rfc5646.refresh:main'
+rfc5646-corpus = 'rfc5646.bin.refresh_corpus:main'
+rfc5646-refresh = 'rfc5646.bin.refresh_data:main'
 
 [project.readme]
 file = 'README.markdown'

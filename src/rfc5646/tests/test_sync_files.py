@@ -13,12 +13,12 @@ from unittest import TestCase
 from unittest.mock import patch
 from urllib.error import URLError
 
-from rfc5646 import refresh as locale_sync_files
-from rfc5646 import sync_files
+from rfc5646.bin import refresh_data
 from rfc5646.geography import iso3166_1
 from rfc5646.geography import unm49
+from rfc5646.refresh import data
 
-DATASETS = sync_files.DATASETS
+DATASETS = data.DATASETS
 
 
 def call_command(command: str, *, stdout: StringIO, **options: str | Path) -> None:
@@ -26,12 +26,12 @@ def call_command(command: str, *, stdout: StringIO, **options: str | Path) -> No
     Run the standalone refresh with command-line defaults and fixture overrides.
     """
     parser = ArgumentParser(prog=command)
-    sync_files.add_path_arguments(parser, 'Output')
+    data.add_path_arguments(parser, 'Output')
     arguments = vars(parser.parse_args([]))
     for name, value in options.items():
         key = name if name in arguments else name.removesuffix('_path')
         arguments[key] = value
-    locale_sync_files.SnapshotRefresh().run(
+    refresh_data.SnapshotRefresh().run(
         arguments, report=lambda message: stdout.write(message + '\n')
     )
 
@@ -47,17 +47,15 @@ class LocaleSyncFilesTests(TestCase):
         """
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.output = self.root / 'data'
-        self.enterContext(patch.object(sync_files, 'REFERENCE_DIRECTORY', self.output))
+        self.enterContext(patch.object(data, 'REFERENCE_DIRECTORY', self.output))
         self.readme_path = self.root / 'README.markdown'
         self.readme_path.write_text(
             '## Data sources\n\n'
-            f'{locale_sync_files.README_TABLE_START}\n'
-            f'{locale_sync_files.README_TABLE_END}\n',
+            f'{refresh_data.README_TABLE_START}\n'
+            f'{refresh_data.README_TABLE_END}\n',
             encoding='utf-8',
         )
-        self.enterContext(
-            patch.object(locale_sync_files, 'README_PATH', self.readme_path)
-        )
+        self.enterContext(patch.object(refresh_data, 'README_PATH', self.readme_path))
         world = '<td>001</td><td>World</td>' + '<td></td>' * 6
         m49_header = ''.join(f'<td>{column}</td>' for column in unm49.COUNTRY_COLUMNS)
         self.registry = (
@@ -110,12 +108,12 @@ class LocaleSyncFilesTests(TestCase):
             for title, date_heading, row in historical_tables
         )
         self.sources = {
-            sync_files.ISO_COUNTRY_ASSIGNMENTS_URL: (
+            data.ISO_COUNTRY_ASSIGNMENTS_URL: (
                 b'{"3166-1":[{"alpha_2":"AU","alpha_3":"AUS","numeric":"036"}]}'
             ),
-            sync_files.ISO_SUBDIVISIONS_URL: self.subdivisions,
-            sync_files.ISO_FORMER_COUNTRIES_URL: self.former_countries,
-            sync_files.ISO_COUNTRY_DETAILS_URL: (
+            data.ISO_SUBDIVISIONS_URL: self.subdivisions,
+            data.ISO_FORMER_COUNTRIES_URL: self.former_countries,
+            data.ISO_COUNTRY_DETAILS_URL: (
                 b'{"countries":[{"alpha2_code":"AU","alpha3_code":"AUS",'
                 b'"numeric_code":36,"short_name":"AUSTRALIA",'
                 b'"short_name_lower_case":"Australia",'
@@ -123,63 +121,63 @@ class LocaleSyncFilesTests(TestCase):
                 b'{"alpha2_code":"GF","alpha3_code":"ASC",'
                 b'"short_name":"Ascension Island","status":"Exceptionally reserved"}]}'
             ),
-            f'{sync_files.ISO_COUNTRY_NAMES_URL}-EN.csv': (
+            f'{data.ISO_COUNTRY_NAMES_URL}-EN.csv': (
                 b'Alpha-2,Alpha-3,Numeric,Independent,Remarks\nAU,AUS,036,false,\n'
             ),
-            sync_files.M49_URL: (
+            data.M49_URL: (
                 f'<table id="downloadTableEN"><tr>{m49_header}</tr><tr>'
                 f'{world}<td>Australia</td><td>036</td><td>AU</td><td>AUS</td>'
                 '<td></td><td></td><td></td></tr></table>'
             ).encode(),
-            sync_files.M49_HISTORY_URL: (
+            data.M49_HISTORY_URL: (
                 '<div id="changes"><div><h2>Recent changes</h2></div>'
                 f'{history}<p><a name="ftn4"></a><sup>4</sup> Dissolved in 2010.</p>'
                 '</div><table class="table table-striped"><tr><td>Other pane</td>'
                 '</tr></table>'
             ).encode(),
-            sync_files.ISO_639_2_URL: (
+            data.ISO_639_2_URL: (
                 b'\xef\xbb\xbfeng||en|English|anglais\r\nace|||Achinese|aceh\r\n'
             ),
-            sync_files.ISO_639_2_CHANGES_URL: (
+            data.ISO_639_2_CHANGES_URL: (
                 b'<table border="1"><tr><th>ISO 639-1 Code<th>ISO 639-2 Code'
                 b'<th>English name of Language<th>French name of Language'
                 b'<th>Date Added or Changed<th>Category of Change<th>Notes'
                 b'</tr><tr><td>jv<td>jav [-jaw]<td>Javanese<td>javanais'
                 b'<td>2001-08-13<td>CC<td>Withdrawn</tr></table>'
             ),
-            sync_files.ISO_639_3_URL: (
+            data.ISO_639_3_URL: (
                 b'\xef\xbb\xbfId\tPart2B\tPart2T\tPart1\tScope\tLanguage_Type\t'
                 b'Ref_Name\tComment\r\neng\teng\teng\ten\tI\tL\tEnglish\t\r\n'
             ),
-            sync_files.ISO_639_3_MACROLANGUAGES_URL: (
+            data.ISO_639_3_MACROLANGUAGES_URL: (
                 b'\xef\xbb\xbfM_Id\tI_Id\tI_Status\r\nzho\tcmn\tA\r\n'
             ),
-            sync_files.ISO_639_3_RETIREMENTS_URL: (
+            data.ISO_639_3_RETIREMENTS_URL: (
                 b'\xef\xbb\xbfId\tRef_Name\tRet_Reason\tChange_To\tRet_Remedy\tEffective\r\n'
                 b'fri\tWestern Frisian\tC\tfry\t\t2005-11-16\r\n'
             ),
-            sync_files.ISO_639_5_URL: (
+            data.ISO_639_5_URL: (
                 b'<table class="Dynamic639-5OutputTables"><tr><th>Header</th></tr>'
                 b'<tr><td>gem</td><td>Germanic languages</td><td>germaniques</td>'
                 b'<td></td><td>ine : gem</td><td>a</td></tr>'
                 b'<tr><td colspan="6"><ol><li id="note-a">Note text</li></ol></td></tr>'
                 b'</table>'
             ),
-            sync_files.ISO_15924_URL: (
+            data.ISO_15924_URL: (
                 b'\xef\xbb\xbf# header\r\nLatn;215;Latin;latin;Latin;1.1;2004-05-01\r\n'
             ),
-            sync_files.CLDR_SCRIPT_METADATA_URL: self.script_metadata,
-            sync_files.CLDR_LANGUAGE_GROUPS_URL: (
+            data.CLDR_SCRIPT_METADATA_URL: self.script_metadata,
+            data.CLDR_LANGUAGE_GROUPS_URL: (
                 b'<?xml version="1.0" encoding="UTF-8"?>\r\n'
                 b'<supplementalData><languageGroups>'
                 b'<languageGroup parent="gem">en de</languageGroup>'
                 b'</languageGroups></supplementalData>\r\n'
             ),
-            sync_files.IANA_URL: self.registry,
+            data.IANA_URL: self.registry,
         }
 
-    def _download(self, url: str) -> sync_files.DownloadedSource:
-        return sync_files.DownloadedSource(self.sources[url], '2026-12-01')
+    def _download(self, url: str) -> data.DownloadedSource:
+        return data.DownloadedSource(self.sources[url], '2026-12-01')
 
     def test_saves_all_datasets_and_honors_path_override(self) -> None:
         """
@@ -187,7 +185,7 @@ class LocaleSyncFilesTests(TestCase):
         """
         iana_path = self.root / 'custom' / 'registry.txt'
         with patch.object(
-            sync_files, 'download_with_metadata', side_effect=self._download
+            data, 'download_with_metadata', side_effect=self._download
         ) as fetch:
             call_command('locale_sync_files', iana_path=iana_path, stdout=StringIO())
 
@@ -279,7 +277,7 @@ class LocaleSyncFilesTests(TestCase):
         self.assertFalse((self.output / 'language_iso-639-1.json').exists())
         self.assertEqual(
             (self.output / 'language_iso-639-2.txt').read_bytes(),
-            self.sources[sync_files.ISO_639_2_URL],
+            self.sources[data.ISO_639_2_URL],
         )
         self.assertFalse((self.output / 'language_iso-639-2.json').exists())
         self.assertEqual(
@@ -290,16 +288,16 @@ class LocaleSyncFilesTests(TestCase):
         )
         self.assertEqual(
             (self.output / 'language_iso-639-3.tab').read_bytes(),
-            self.sources[sync_files.ISO_639_3_URL],
+            self.sources[data.ISO_639_3_URL],
         )
         self.assertFalse((self.output / 'language_iso-639-3.json').exists())
         self.assertEqual(
             (self.output / 'language_iso-639-3-macrolanguages.tab').read_bytes(),
-            self.sources[sync_files.ISO_639_3_MACROLANGUAGES_URL],
+            self.sources[data.ISO_639_3_MACROLANGUAGES_URL],
         )
         self.assertEqual(
             (self.output / 'language_iso-639-3-retirements.tab').read_bytes(),
-            self.sources[sync_files.ISO_639_3_RETIREMENTS_URL],
+            self.sources[data.ISO_639_3_RETIREMENTS_URL],
         )
         with (self.output / 'language_iso-639-5.csv').open(
             encoding='utf-8', newline=''
@@ -310,7 +308,7 @@ class LocaleSyncFilesTests(TestCase):
         self.assertNotIn('name_fr', iso639_5_record)
         self.assertEqual(
             (self.output / 'scripts_iso-15924.txt').read_bytes(),
-            self.sources[sync_files.ISO_15924_URL],
+            self.sources[data.ISO_15924_URL],
         )
         self.assertFalse((self.output / 'scripts_iso-15924.json').exists())
         self.assertEqual(fetch.call_count, len(self.sources))
@@ -333,23 +331,21 @@ class LocaleSyncFilesTests(TestCase):
         self.assertNotIn('2026-01-05', generated_readme)
         self.assertEqual(
             (self.output / 'language_unicode-cldr-groups.xml').read_bytes(),
-            self.sources[sync_files.CLDR_LANGUAGE_GROUPS_URL],
+            self.sources[data.CLDR_LANGUAGE_GROUPS_URL],
         )
 
     def test_refresh_only_replaces_changed_files(self) -> None:
         """
         Keep the modification time of identical files during a mixed refresh.
         """
-        with patch.object(
-            sync_files, 'download_with_metadata', side_effect=self._download
-        ):
+        with patch.object(data, 'download_with_metadata', side_effect=self._download):
             call_command('locale_sync_files', stdout=StringIO())
             unchanged = self.output / 'country_un-m-49.csv'
             utime(unchanged, (1, 1))
             original_mtime = unchanged.stat().st_mtime_ns
 
             registry = self.registry.replace(b'2026-11-18', b'2026-11-19')
-            self.sources[sync_files.IANA_URL] = registry
+            self.sources[data.IANA_URL] = registry
             output = StringIO()
             call_command('locale_sync_files', stdout=output)
 
@@ -366,19 +362,16 @@ class LocaleSyncFilesTests(TestCase):
         """
         readme_before = self.readme_path.read_text(encoding='utf-8')
         readme_before = readme_before.replace(
-            f'{locale_sync_files.README_TABLE_END}',
+            f'{refresh_data.README_TABLE_END}',
             '| obsolete source<br>`obsolete.json` | JSON | Copy | 2020-01-01 | '
             '2020-01-01 |\n'
-            f'{locale_sync_files.README_TABLE_END}',
+            f'{refresh_data.README_TABLE_END}',
         )
         self.readme_path.write_text(readme_before, encoding='utf-8')
         reduced_datasets = DATASETS[:-1]
         with (
-            patch.object(sync_files, 'DATASETS', reduced_datasets),
-            patch.object(locale_sync_files, 'DATASETS', reduced_datasets),
-            patch.object(
-                sync_files, 'download_with_metadata', side_effect=self._download
-            ),
+            patch.object(data, 'DATASETS', reduced_datasets),
+            patch.object(data, 'download_with_metadata', side_effect=self._download),
         ):
             call_command('locale_sync_files', stdout=StringIO())
 
@@ -393,11 +386,9 @@ class LocaleSyncFilesTests(TestCase):
         """
         destination = self.root / 'history.json'
         destination.write_bytes(b'previous data')
-        self.sources[sync_files.M49_HISTORY_URL] = b'<div id="changes"></div>'
+        self.sources[data.M49_HISTORY_URL] = b'<div id="changes"></div>'
         with (
-            patch.object(
-                sync_files, 'download_with_metadata', side_effect=self._download
-            ),
+            patch.object(data, 'download_with_metadata', side_effect=self._download),
             self.assertRaisesRegex(ValueError, 'un-m-49-history'),
         ):
             call_command(
@@ -414,13 +405,13 @@ class LocaleSyncFilesTests(TestCase):
         destination = self.output / 'country_un-m-49.csv'
         destination.write_bytes(b'previous data')
 
-        def fetch(url: str) -> sync_files.DownloadedSource:
-            if url == sync_files.M49_URL:
+        def fetch(url: str) -> data.DownloadedSource:
+            if url == data.M49_URL:
                 raise URLError('offline')
             return self._download(url)
 
         with (
-            patch.object(sync_files, 'download_with_metadata', side_effect=fetch),
+            patch.object(data, 'download_with_metadata', side_effect=fetch),
             self.assertRaisesRegex(ValueError, 'un-m-49'),
         ):
             call_command('locale_sync_files', stdout=StringIO())
@@ -435,18 +426,14 @@ class LocaleSyncFilesTests(TestCase):
         Honor the subdivision path override and preserve it on invalid data.
         """
         destination = self.root / 'subdivisions.json'
-        with patch.object(
-            sync_files, 'download_with_metadata', side_effect=self._download
-        ):
+        with patch.object(data, 'download_with_metadata', side_effect=self._download):
             call_command('locale_sync_files', iso_3166_2=destination, stdout=StringIO())
         self.assertEqual(destination.read_bytes(), self.subdivisions)
         self.assertFalse((self.output / 'country_iso-3166-2.json').exists())
 
-        self.sources[sync_files.ISO_SUBDIVISIONS_URL] = b'{"3166-2": []}'
+        self.sources[data.ISO_SUBDIVISIONS_URL] = b'{"3166-2": []}'
         with (
-            patch.object(
-                sync_files, 'download_with_metadata', side_effect=self._download
-            ),
+            patch.object(data, 'download_with_metadata', side_effect=self._download),
             self.assertRaisesRegex(ValueError, 'No ISO 3166-2 subdivision records'),
         ):
             call_command('locale_sync_files', iso_3166_2=destination, stdout=StringIO())
@@ -457,18 +444,14 @@ class LocaleSyncFilesTests(TestCase):
         Honor the former country path override and preserve it on invalid data.
         """
         destination = self.root / 'former-countries.json'
-        with patch.object(
-            sync_files, 'download_with_metadata', side_effect=self._download
-        ):
+        with patch.object(data, 'download_with_metadata', side_effect=self._download):
             call_command('locale_sync_files', iso_3166_3=destination, stdout=StringIO())
         self.assertEqual(destination.read_bytes(), self.former_countries)
         self.assertFalse((self.output / 'country_iso-3166-3.json').exists())
 
-        self.sources[sync_files.ISO_FORMER_COUNTRIES_URL] = b'{"3166-3": []}'
+        self.sources[data.ISO_FORMER_COUNTRIES_URL] = b'{"3166-3": []}'
         with (
-            patch.object(
-                sync_files, 'download_with_metadata', side_effect=self._download
-            ),
+            patch.object(data, 'download_with_metadata', side_effect=self._download),
             self.assertRaisesRegex(ValueError, 'No ISO 3166-3 former country records'),
         ):
             call_command('locale_sync_files', iso_3166_3=destination, stdout=StringIO())
@@ -481,12 +464,10 @@ class LocaleSyncFilesTests(TestCase):
         self.output.mkdir()
         path = self.output / 'scripts_unicode-cldr-metadata.csv'
         path.write_bytes(self.script_metadata)
-        self.sources[sync_files.CLDR_SCRIPT_METADATA_URL] = b'<html>Error</html>'
+        self.sources[data.CLDR_SCRIPT_METADATA_URL] = b'<html>Error</html>'
 
         with (
-            patch.object(
-                sync_files, 'download_with_metadata', side_effect=self._download
-            ),
+            patch.object(data, 'download_with_metadata', side_effect=self._download),
             self.assertRaisesRegex(ValueError, 'Invalid Unicode CLDR'),
         ):
             call_command('locale_sync_files', stdout=StringIO())

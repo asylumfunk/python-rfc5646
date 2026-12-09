@@ -6,12 +6,12 @@ After installing the development dependencies, run the sync command from
 the repository root.
 
 ```sh
-.venv/bin/python -B -m rfc5646.refresh
+make refresh.data
 ```
 
 It refreshes 16 bundled snapshots in
 `src/rfc5646/data/`. Wheels and source distributions
-include those snapshots. Use `--help` to see the destination
+include those snapshots. Use `make refresh.data DATA_ARGS=--help` to see the destination
 options, such as `--un-m-49-path /tmp/country_un-m-49.csv`. The command skips
 files whose contents are byte-for-byte identical. A download or
 parsing failure preserves the affected file, and the command still attempts
@@ -336,10 +336,11 @@ Extract tags from a saved UTF-8 HTML response with the standalone corpus
 command. Supply the original URL and capture date for provenance.
 
 ```sh
-PYTHONPATH=src .venv/bin/python -B -m rfc5646.subtag.corpus \
-  var/iana-tag-corpus/wikipedia.html var/iana-tag-corpus/observations.csv \
-  --source https://www.wikipedia.org/ --capture-date 2026-12-08
+make refresh.corpus CORPUS_ARGS='var/iana-tag-corpus/wikipedia.html var/iana-tag-corpus/observations.csv --source https://www.wikipedia.org/ --capture-date 2026-12-08'
 ```
+
+Use the same `CORPUS_ARGS` with `make refresh` to refresh the reference
+data before processing the saved corpus input.
 
 The CSV records case and whitespace as observed in parsed attributes,
 counts by field, the registry date and checksum, and the project's
