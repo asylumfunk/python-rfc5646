@@ -4,18 +4,21 @@ Refresh the project's locale reference files.
 
 import csv
 import html
+import json
 import re
 from argparse import ArgumentParser
 from collections.abc import Callable
 from datetime import datetime
 from datetime import timezone
+from hashlib import sha256
 from http.client import HTTPException
+from os.path import relpath
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from rfc5646.refresh import data
 
-README_PATH = Path(__file__).resolve().parents[1] / 'README.markdown'
+README_PATH = Path(__file__).resolve().parents[3] / 'LICENSES' / 'README.markdown'
 README_TABLE_START = '<!-- locale-data-sources:start -->'
 README_TABLE_END = '<!-- locale-data-sources:end -->'
 
@@ -32,11 +35,16 @@ class SnapshotRefresh:
         Refresh each file independently and report any failures together.
         """
         paths = data.dataset_paths(options)
-        if len({path.resolve() for path in paths.values()}) != len(paths):
+        destinations = {path.resolve() for path in paths.values()}
+        if len(destinations) != len(paths):
             raise ValueError('Each locale dataset must have a distinct output path.')
+        checksum_path = data.REFERENCE_DIRECTORY / data.SIL_CHECKSUMS_FILENAME
+        if checksum_path.resolve() in destinations:
+            raise ValueError('The SIL checksum manifest is reserved for the refresh.')
 
         fetch = data.DownloadCache()
         failures: list[str] = []
+        sil_checksums: dict[str, str] = {}
         for dataset in data.DATASETS:
             destination = paths[dataset.name]
             try:
@@ -45,14 +53,15 @@ class SnapshotRefresh:
                     existing_contents = destination.read_bytes()
                 except FileNotFoundError:
                     existing_contents = None
-                if existing_contents == contents:
-                    report(f'Unchanged {dataset.name} at {destination}')
-                    continue
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                with TemporaryDirectory(dir=destination.parent) as directory:
-                    staged = Path(directory) / destination.name
-                    staged.write_bytes(contents)
-                    staged.replace(destination)
+                changed = existing_contents != contents
+                if changed:
+                    self._replace_file(destination, contents)
+                if (
+                    dataset.filename in data.SIL_SNAPSHOT_FILENAMES
+                    and destination.resolve()
+                    == (data.REFERENCE_DIRECTORY / dataset.filename).resolve()
+                ):
+                    sil_checksums[dataset.filename] = sha256(contents).hexdigest()
             except (
                 OSError,
                 HTTPException,
@@ -63,15 +72,43 @@ class SnapshotRefresh:
             ) as error:
                 failures.append(f'{dataset.name}: {error}')
             else:
-                report(f'Saved {dataset.name} to {destination}')
+                if changed:
+                    report(f'Saved {dataset.name} to {destination}')
+                else:
+                    report(f'Unchanged {dataset.name} at {destination}')
+
+        if sil_checksums:
+            try:
+                self._update_sil_checksums(sil_checksums)
+            except (OSError, ValueError) as error:
+                failures.append(f'SIL checksums: {error}')
 
         try:
             if README_PATH.is_file():
                 self._update_readme(paths, fetch.last_modified, fetch.contents)
         except (OSError, ValueError) as error:
-            failures.append(f'locales README: {error}')
+            failures.append(f'licensing README: {error}')
         if failures:
             raise ValueError('\n'.join(failures))
+
+    @staticmethod
+    def _replace_file(destination: Path, contents: bytes) -> None:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=destination.parent) as directory:
+            staged = Path(directory) / destination.name
+            staged.write_bytes(contents)
+            staged.replace(destination)
+
+    def _update_sil_checksums(self, downloaded: dict[str, str]) -> None:
+        path = data.REFERENCE_DIRECTORY / data.SIL_CHECKSUMS_FILENAME
+        previous = path.read_bytes() if path.exists() else b'{}'
+        checksums = json.loads(previous)
+        if not isinstance(checksums, dict):
+            raise ValueError('expected a JSON object of SIL checksums')
+        checksums.update(downloaded)
+        updated = (json.dumps(checksums, indent=2, sort_keys=True) + '\n').encode()
+        if updated != previous:
+            self._replace_file(path, updated)
 
     def _update_readme(
         self,
@@ -90,12 +127,35 @@ class SnapshotRefresh:
         if start > end:
             raise ValueError('locale data-source markers are out of order')
 
+        statuses = {}
+        for row in readme[start:end].splitlines():
+            columns = row.split(' | ')
+            match = re.match(r'^\| \[([^\]]+)\]\(', row)
+            if match and len(columns) == 8:
+                statuses[match.group(1)] = columns[5]
+
+        notes = {
+            filename: number
+            for number, filename in re.findall(
+                r'^\d+\. <a id="snapshot-note-(\d+)"></a>\[([^\]]+)\]',
+                readme[end:],
+                flags=re.MULTILINE,
+            )
+        }
         rows = [
-            '| Data source | Bundled file | Format | Encoding | Snapshot | '
-            'Remote Date | Last Synced |',
-            '| --- | --- | --- | --- | --- | --- | --- |',
+            '| Bundled file | Data source | Format | Encoding | Snapshot | '
+            'Status | Remote Date | Last Synced |',
+            '| --- | --- | --- | --- | --- | --- | --- | --- |',
         ]
-        for dataset in data.DATASETS:
+        datasets = sorted(
+            data.DATASETS,
+            key=lambda dataset: (
+                dataset.filename not in notes,
+                int(notes.get(dataset.filename, '0')),
+                dataset.filename,
+            ),
+        )
+        for dataset in datasets:
             path = paths[dataset.name]
             # The table describes the bundled snapshot; custom paths are used
             # only when no bundled copy exists (as in isolated command tests).
@@ -110,26 +170,14 @@ class SnapshotRefresh:
                 f'[{html.escape(label)}]({url})' for label, url in dataset.sources
             )
             snapshot = dataset.snapshot
-            if dataset.note_number is not None:
-                snapshot = (
-                    'Derived<sup><a href="#derived-snapshot-note-'
-                    f'{dataset.note_number}">{dataset.note_number}</a></sup>'
-                )
+            if note := notes.get(dataset.filename):
+                snapshot += f'<sup><a href="#snapshot-note-{note}">{note}</a></sup>'
+            link = Path(relpath(bundled, README_PATH.parent)).as_posix()
+            status = statuses.get(dataset.filename, 'Unverified')
             rows.append(
-                f'| {sources} | '
-                f'[{dataset.filename}](data/{dataset.filename}) | '
-                f'{file_format} | {encoding} | {snapshot} | '
+                f'| [{dataset.filename}]({link}) | {sources} | '
+                f'{file_format} | {encoding} | {snapshot} | {status} | '
                 f'{modified} | {local_time} |'
-            )
-
-        license_path = data.REFERENCE_DIRECTORY / 'unicode-license.txt'
-        if license_path.exists():
-            local_time = self._local_timestamp(license_path)
-            rows.append(
-                '| [Unicode data license](https://www.unicode.org/license.txt) | '
-                '[unicode-license.txt](data/unicode-license.txt) | '
-                'Plain text | UTF-8 | Copy<a href="#unicode-license-note">†</a> | '
-                f'2026-01-05 | {local_time} |'
             )
 
         updated = f'{readme[:start]}\n\n' + '\n'.join(rows) + f'\n\n{readme[end:]}'

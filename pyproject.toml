@@ -1,6 +1,6 @@
 [build-system]
 requires = [
-    'setuptools>=68',
+    'setuptools>=77.0.3',
 ]
 build-backend = 'setuptools.build_meta'
 
@@ -10,6 +10,17 @@ version = '0.1.0'
 description = 'Language tags and locale reference data for Python'
 requires-python = '>=3.11'
 dependencies = []
+license-files = [
+    'LICENSE',
+    'LICENSES/AGPL-3.0-only',
+    'LICENSES/CC0-1.0.txt',
+    'LICENSES/GPL-3.0-only',
+    'LICENSES/LGPL-2.1-or-later.txt',
+    'LICENSES/README.markdown',
+    'LICENSES/Unicode-3.0.txt',
+    'LICENSES/Unicode-3.0_CLDR.txt',
+    'LICENSES/MIT-iso3166-scraper.txt',
+]
 
 [project.scripts]
 rfc5646-corpus = 'rfc5646.bin.refresh_corpus:main'
@@ -49,6 +60,7 @@ namespaces = false
     'geography/README.markdown',
     'language/README.markdown',
     'script/README.markdown',
+    'subtag/README.markdown',
     'data/country_iso-3166-1_details.json',
     'data/country_iso-3166-1_fallback.csv',
     'data/country_iso-3166-2.json',
@@ -63,8 +75,8 @@ namespaces = false
     'data/language_iso-639-3.tab',
     'data/language_iso-639-5.csv',
     'data/language_unicode-cldr-groups.xml',
-    'data/unicode-license.txt',
     'data/scripts_iso-15924.txt',
+    'data/sil-sha256.json',
     'data/scripts_unicode-cldr-metadata.csv',
 ]
 

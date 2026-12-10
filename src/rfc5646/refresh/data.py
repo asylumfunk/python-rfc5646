@@ -48,6 +48,12 @@ ISO_639_3_MACROLANGUAGES_URL = 'https://iso639-3.sil.org/sites/iso639-3/files/do
 ISO_639_3_RETIREMENTS_URL = (
     'https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3_Retirements.tab'
 )
+SIL_CHECKSUMS_FILENAME = 'sil-sha256.json'
+SIL_SNAPSHOT_FILENAMES = (
+    'language_iso-639-3.tab',
+    'language_iso-639-3-macrolanguages.tab',
+    'language_iso-639-3-retirements.tab',
+)
 ISO_639_5_URL = 'https://www.loc.gov/standards/iso639-5/id.php'
 ISO_15924_URL = 'https://www.unicode.org/iso15924/iso15924.txt'
 CLDR_SCRIPT_METADATA_URL = (
@@ -78,7 +84,6 @@ class Dataset:
     format: str
     snapshot: str
     embedded_date_pattern: str | None = None
-    note_number: int | None = None
 
 
 @dataclass(frozen=True)
@@ -644,7 +649,6 @@ DATASETS = (
         ),
         'CSV, UTF-8',
         'Derived',
-        note_number=1,
     ),
     Dataset(
         'iso-3166-2',
@@ -679,7 +683,6 @@ DATASETS = (
         (('UN M49 overview', M49_URL),),
         'CSV, UTF-8',
         'Derived',
-        note_number=2,
     ),
     Dataset(
         'un-m-49-history',
@@ -688,7 +691,6 @@ DATASETS = (
         (('UN M49 changes', M49_HISTORY_URL),),
         'JSON, UTF-8',
         'Derived',
-        note_number=3,
     ),
     Dataset(
         'iso-639-2',
@@ -705,7 +707,6 @@ DATASETS = (
         (('ISO 639-2 code changes', ISO_639_2_CHANGES_URL),),
         'CSV, UTF-8',
         'Derived',
-        note_number=5,
     ),
     Dataset(
         'iso-639-3',
@@ -738,7 +739,6 @@ DATASETS = (
         (('ISO 639-5 list', ISO_639_5_URL),),
         'CSV, UTF-8',
         'Derived',
-        note_number=4,
     ),
     Dataset(
         'iso-15924',

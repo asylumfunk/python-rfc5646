@@ -5,6 +5,7 @@ Test locale reference sync without network access.
 import csv
 import json
 from argparse import ArgumentParser
+from hashlib import sha256
 from io import StringIO
 from os import utime
 from pathlib import Path
@@ -46,13 +47,20 @@ class LocaleSyncFilesTests(TestCase):
         Set up a temporary project root and representative publisher responses.
         """
         self.root = Path(self.enterContext(TemporaryDirectory()))
-        self.output = self.root / 'data'
+        self.output = self.root / 'src' / 'rfc5646' / 'data'
         self.enterContext(patch.object(data, 'REFERENCE_DIRECTORY', self.output))
-        self.readme_path = self.root / 'README.markdown'
+        self.readme_path = self.root / 'LICENSES' / 'README.markdown'
+        self.readme_path.parent.mkdir()
         self.readme_path.write_text(
             '## Data sources\n\n'
             f'{refresh_data.README_TABLE_START}\n'
-            f'{refresh_data.README_TABLE_END}\n',
+            '| [language_iso-639-5.csv](../src/rfc5646/data/language_iso-639-5.csv) '
+            '| source | CSV | UTF-8 | Derived | Restricted | '
+            '2020-01-01 | 2020-01-01 |\n'
+            f'{refresh_data.README_TABLE_END}\n\n'
+            '13. <a id="snapshot-note-13"></a>'
+            '[language_iso-639-5.csv](../src/rfc5646/data/language_iso-639-5.csv):\n'
+            '    - Snapshot: Derived\n',
             encoding='utf-8',
         )
         self.enterContext(patch.object(refresh_data, 'README_PATH', self.readme_path))
@@ -314,21 +322,24 @@ class LocaleSyncFilesTests(TestCase):
         self.assertEqual(fetch.call_count, len(self.sources))
         generated_readme = self.readme_path.read_text(encoding='utf-8')
         self.assertIn(
-            '[country_iso-3166-1_details.json](data/country_iso-3166-1_details.json)',
+            '[country_iso-3166-1_details.json]'
+            '(../src/rfc5646/data/country_iso-3166-1_details.json) |',
             generated_readme,
         )
         self.assertIn(
-            'Derived<sup><a href="#derived-snapshot-note-4">4</a></sup>',
+            'Derived<sup><a href="#snapshot-note-13">13</a></sup> | Restricted |',
             generated_readme,
         )
         self.assertIn(
-            '| Format | Encoding | Snapshot | Remote Date | Last Synced |',
+            '| Bundled file | Data source | Format | Encoding | Snapshot | '
+            'Status | Remote Date | Last Synced |',
             generated_readme,
         )
+        self.assertIn('| Copy | Unverified |', generated_readme)
         self.assertIn('2026-11-18', generated_readme)
+        self.assertTrue(generated_readme.endswith('    - Snapshot: Derived\n'))
         self.assertNotIn(' UTC', generated_readme)
         self.assertNotIn('HTTP', generated_readme)
-        self.assertNotIn('2026-01-05', generated_readme)
         self.assertEqual(
             (self.output / 'language_unicode-cldr-groups.xml').read_bytes(),
             self.sources[data.CLDR_LANGUAGE_GROUPS_URL],
@@ -355,6 +366,33 @@ class LocaleSyncFilesTests(TestCase):
         )
         self.assertIn('Unchanged un-m-49 at ', output.getvalue())
         self.assertIn('Saved iana to ', output.getvalue())
+
+    def test_refresh_records_sil_download_checksums(self) -> None:
+        """
+        Recompute checksums for bundled downloads and ignore custom destinations.
+        """
+        filename = 'language_iso-639-3.tab'
+        with patch.object(data, 'download_with_metadata', side_effect=self._download):
+            call_command('locale_sync_files', stdout=StringIO())
+            original = self.read_json(data.SIL_CHECKSUMS_FILENAME)
+            self.assertCountEqual(original, data.SIL_SNAPSHOT_FILENAMES)
+            self.assertEqual(
+                original[filename], sha256(self.sources[data.ISO_639_3_URL]).hexdigest()
+            )
+
+            changed = self.sources[data.ISO_639_3_URL] + b'\r\n'
+            self.sources[data.ISO_639_3_URL] = changed
+            call_command(
+                'locale_sync_files',
+                iso_639_3=self.root / 'custom.tab',
+                stdout=StringIO(),
+            )
+            self.assertEqual(self.read_json(data.SIL_CHECKSUMS_FILENAME), original)
+
+            call_command('locale_sync_files', stdout=StringIO())
+            self.assertEqual((self.output / filename).read_bytes(), changed)
+            original[filename] = sha256(changed).hexdigest()
+            self.assertEqual(self.read_json(data.SIL_CHECKSUMS_FILENAME), original)
 
     def test_readme_table_tracks_added_and_removed_dataset_definitions(self) -> None:
         """
@@ -401,7 +439,7 @@ class LocaleSyncFilesTests(TestCase):
         """
         Leave existing files untouched on failure and report the failed dataset.
         """
-        self.output.mkdir()
+        self.output.mkdir(parents=True)
         destination = self.output / 'country_un-m-49.csv'
         destination.write_bytes(b'previous data')
 
@@ -461,7 +499,7 @@ class LocaleSyncFilesTests(TestCase):
         """
         Keep a prior CSV when the remote response lacks script metadata.
         """
-        self.output.mkdir()
+        self.output.mkdir(parents=True)
         path = self.output / 'scripts_unicode-cldr-metadata.csv'
         path.write_bytes(self.script_metadata)
         self.sources[data.CLDR_SCRIPT_METADATA_URL] = b'<html>Error</html>'

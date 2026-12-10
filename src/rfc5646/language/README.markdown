@@ -1,10 +1,16 @@
 # Language codes
 
-The `locales.language` package provides lookups for:
+The `rfc5646.language` package provides lookups for:
 - [ISO 639-1](iso639_1.py)
 - [ISO 639-2](iso639_2.py)
 - [ISO 639-3](iso639_3.py)
 - [ISO 639-5](iso639_5.py)
+
+For example, use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
+`iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']`. Use
+`.values()` to iterate over a collection. IANA primary language subtags link
+back to ISO records through `.language`.
+[Language tags and IANA subtags](../subtag/README.markdown)
 
 ## ISO 639-1
 
@@ -95,6 +101,12 @@ The `locales.language` package provides lookups for:
 - `iso639_3.RETIREMENTS` provides case-insensitive lookup of _retired_ Alpha3
   language codes.
 
+Use `iso639_3.LANGUAGES['zho'].members` for active macrolanguage members and
+`iso639_3.MACROLANGUAGES['zho']` for the published membership rows, including
+retired members. `iso639_3.resolve_language('fri')` follows the retirement to
+`fry`. Use `iso639_3.RETIREMENTS['bvs'].replacements` to inspect the
+candidates after a split.
+
 ### Code Overlap
 
 | ISO 639-3 category | Codes | Unique to ISO 639-3 | Shared with ISO 639-1 | Shared with ISO 639-2 | Shared with ISO 639-5 |
@@ -110,7 +122,10 @@ The `locales.language` package provides lookups for:
 
 #### Footnotes
 
-- `sh` is retained as a cross-reference for Serbo-Croatian (`hbs`).
+- ISO 639-1 retired `sh` in 2000. ISO 639-3 retains it as a historical
+  cross-reference for Serbo-Croatian (`hbs`). IANA still registers it as
+  a macrolanguage and suggests `sr`, `hr`, or `bs` for most modern uses.
+  [Library of Congress change history](https://www.loc.gov/standards/iso639-2/php/code_changes_bycode.php?code_ID=513)
 - ISO 639 reclassified `asw` (Australian Indigenous Sign Languages) as a
   collective in October 2026. The local ISO tables omit the code, so
   `iana.LANGUAGES['asw'].language` uses a supplemental ISO 639 record.
@@ -140,6 +155,19 @@ returns member codes in source order for a case-insensitive parent code.
 
 - `iso639_5.LANGUAGES` provides case-insensitive lookup by:
     - Alpha3 language group codes
+
+Use `iso639_5.LANGUAGES['gem'].members` for individual languages in the
+Germanic group, including members of descendant groups. Group records expose
+their immediate `.parent` and `.children`.
+
+Group relationships follow ISO 639-5. Individual membership uses CLDR
+containment and SIL macrolanguage mappings. CLDR omits Bihari (`bih`),
+Creoles and pidgins (`crp`), and Armenian (`hyx`). The project uses Library
+of Congress data for Bihari, Glottolog for Armenian, and ISO 639-5 subgroups
+for Creoles and pidgins. Membership coverage can be incomplete.
+[ISO 639-5 hierarchy](https://www.loc.gov/standards/iso639-5/hier.php) ·
+[Library of Congress subject headings](https://www.loc.gov/aba/publications/Archived-LCSH39/B.pdf#page=202) ·
+[Glottolog Armenic family](https://glottolog.org/resource/languoid/id/arme1241)
 
 ### Code Overlap
 

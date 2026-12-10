@@ -1,6 +1,6 @@
 # Geography codes
 
-The `locales.geography` package provides lookups for:
+The `rfc5646.geography` package provides lookups for:
 
 - [ISO 3166-1](iso3166_1.py)
 - [ISO 3166-2](iso3166_2.py)
@@ -8,7 +8,13 @@ The `locales.geography` package provides lookups for:
 - [UN M49](unm49.py)
 
 [Combined country records](__init__.py) use the ISO name when available and
-include UN M49 geography.
+include UN M49 geography. For example, `geography.COUNTRIES['AD']`,
+`geography.COUNTRIES['and']`, and `geography.COUNTRIES['020']` all look up
+Andorra. `unm49.COUNTRIES['020']` retrieves its UN record directly.
+
+Use `iso3166_2.SUBDIVISIONS['AD-02']` for a subdivision or
+`iso3166_3.COUNTRIES['ANHH']` for a former country. Combined country records
+and subdivisions expose their immediate subdivisions through `.children`.
 
 ### Code overlap tables
 
@@ -27,6 +33,11 @@ mentioned only in comments are excluded from the counts.
 - `iso3166_1.RESERVED_CODES` looks up reserved codes and associated codes.
 - `iso3166_1.USER_ASSIGNED` lists the user-assigned placeholders that
   `COUNTRIES` also accepts.
+
+The primary snapshot comes from the ISO browsing platform scraper. The fallback
+uses Debian's ISO assignments and inwebo's independence and remarks fields for
+official assignments missing from the primary snapshot, such as French Guiana.
+[Snapshot sources and derivation](../../../LICENSES/README.markdown#snapshot-note-2)
 
 ### Code overlap
 
@@ -271,6 +282,19 @@ unresolved in current-country lookups.
   `396`, `488`, `530`, `582`, `626`, `720`, `810`, `849`, `854`, `872`, `891`
 
 
+### Lookup examples
+
+- `unm49.PLANETS['001']['150']['039'].countries['AD']` finds Andorra through
+  the regional hierarchy. A geographic node's `.parent` links to its ancestor.
+- `unm49.GROUPINGS['003']` represents North America. Its `.children` are
+  Northern America, Central America, and the Caribbean.
+- `unm49.HISTORY['200'].successor_codes` lists Czechoslovakia's documented
+  successors. Use `.records` to inspect the source rows and footnotes.
+  The history includes annotated links from the 1999 print edition where available.
+- ISO and UN M49 records expose `.iana_region` where an exact match exists.
+  IANA region records link back through `.iso_country`, `.unm49_geography`,
+  or `.unm49_country` when the corresponding record exists.
+
 ### Current country and area coverage
 
 | Country or area | Bundled ISO 3166-1 | UN M49 |
@@ -428,7 +452,7 @@ the current Overview.
 
 ### Data
 
-- [Local data sources and sync instructions](../README.markdown#data-sources)
+- [Data sources](../../../LICENSES/README.markdown#data-sources) and [sync instructions](../README.markdown#locale-reference-files)
 
 ### Standards
 

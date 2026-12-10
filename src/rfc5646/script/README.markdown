@@ -1,10 +1,16 @@
 # Script codes
 
-The `locales.script` package provides lookups for:
+The `rfc5646.script` package provides lookups for:
 - [ISO 15924](iso15924.py)
 
 with data supplemented by:
 - [Unicode CLDR](unicode_cldr.py)
+
+Use `script.SCRIPTS['Arab']` for a combined record or look up the code
+directly in `iso15924.SCRIPTS` or `unicode_cldr.SCRIPTS`. Iterate with
+`SCRIPTS.values()`. The combined record uses the ISO name when available
+and exposes CLDR metadata where present. IANA script subtags link to their
+ISO record through `.iso_script`.
 
 ## ISO 15924
 
