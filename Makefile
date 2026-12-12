@@ -15,10 +15,10 @@ refresh:
 	$(MAKE) refresh.data
 	$(MAKE) refresh.corpus
 
-refresh.data:
+refresh.data: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_data $(DATA_ARGS)
 
-refresh.corpus:
+refresh.corpus: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_corpus $(CORPUS_ARGS)
 
 test:
@@ -26,11 +26,11 @@ test:
 	$(MAKE) test.lint
 	$(MAKE) test.python
 
-test.lint:
+test.lint: venv.install
 	"$(PYTHON)" -m ruff check --no-cache src/
 
-test.format:
+test.format: venv.install
 	"$(PYTHON)" -m ruff format --no-cache src/
 
-test.python:
+test.python: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
