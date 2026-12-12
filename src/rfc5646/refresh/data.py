@@ -19,6 +19,7 @@ from urllib.request import Request
 from urllib.request import urlopen
 
 from rfc5646.common import REFERENCE_DIRECTORY
+from rfc5646.geography import iso3166_1
 from rfc5646.geography import unm49
 from rfc5646.language import common as language_common
 from rfc5646.language import iso639_2
@@ -182,74 +183,81 @@ def encode_json(
     return f'{data}\n'.encode()
 
 
-def load_iso_country_details(fetch: Download) -> bytes:
-    """
-    Preserve the full country-details and reservations source as published.
-    """
-    return load_iso_country_json(
-        fetch,
-        url=ISO_COUNTRY_DETAILS_URL,
-        key='countries',
-        record_type='country details',
+def _verified_country_assignments(fetch: Download) -> tuple[bytes, set[str]]:
+    contents = fetch(f'{ISO_COUNTRY_NAMES_URL}-EN.csv')
+    countries = iso3166_1.parse_assignments(contents)
+    debian = {}
+    for row in json.loads(fetch(ISO_COUNTRY_ASSIGNMENTS_URL))['3166-1']:
+        alpha2, alpha3, numeric = row['alpha_2'], row['alpha_3'], row['numeric']
+        if (
+            not re.fullmatch(r'[A-Z]{2}', alpha2)
+            or not re.fullmatch(r'[A-Z]{3}', alpha3)
+            or not re.fullmatch(r'[0-9]{3}', numeric)
+            or alpha2 in debian
+        ):
+            raise ValueError(f'Invalid or duplicate Debian assignment: {alpha2!r}.')
+        debian[alpha2] = (alpha3, numeric)
+    missing = sorted(countries.keys() ^ debian.keys())
+    conflicts = sorted(
+        code
+        for code in countries.keys() & debian.keys()
+        if (countries[code]._alpha3_code, countries[code]._numeric_code) != debian[code]
     )
+    if missing or conflicts:
+        raise ValueError(
+            f'ISO 3166-1 sources disagree. Missing assignments: {missing}. '
+            f'Conflicting assignments: {conflicts}.'
+        )
+    return contents, set(countries)
 
 
-def _iso_country_fallbacks(
-    fetch: Download,
-) -> list[dict[str, object]]:
+def load_iso_country_assignments(fetch: Download) -> bytes:
     """
-    Extract complete fallback records absent from country details.
+    Preserve inwebo's CSV after verifying its codes against Debian.
     """
-    assignments = json.loads(fetch(ISO_COUNTRY_ASSIGNMENTS_URL))['3166-1']
-    details = json.loads(fetch(ISO_COUNTRY_DETAILS_URL))['countries']
-    assigned_codes = set()
-    for record in details:
-        code = record.get('alpha2_code')
+    contents, _ = _verified_country_assignments(fetch)
+    return contents
+
+
+def load_iso_country_reserved(fetch: Download) -> bytes:
+    """
+    Serialize scraper reservations and formerly used codes.
+    """
+    _, assigned = _verified_country_assignments(fetch)
+    statuses = {status.value for status in iso3166_1.ReservationStatus}
+    statuses.add('Formerly used')
+    rows = {}
+    for record in json.loads(fetch(ISO_COUNTRY_DETAILS_URL))['countries']:
+        code = record['alpha2_code']
+        status = record['status']
         alpha3 = record.get('alpha3_code')
-        # The mirror mislabels Ascension Island as GF. ISO lists AC / ASC.
-        if code == 'GF' and alpha3 == 'ASC':
-            code = 'AC'
-        if record.get('status') == 'Officially assigned':
-            assigned_codes.add(code)
-
-    missing = [
-        assignment
-        for assignment in assignments
-        if assignment['alpha_2'] not in assigned_codes
-    ]
-    english = load_country_names(fetch, 'EN')
-    return [
-        {
-            'Alpha-2': row['alpha_2'],
-            'Alpha-3': row['alpha_3'],
-            'Numeric': row['numeric'],
-            'Name': row['name'],
-            'Independent': english[row['alpha_2']]['Independent'],
-            'Remarks': english[row['alpha_2']]['Remarks'],
-        }
-        for row in missing
-    ]
-
-
-def load_iso_country_fallback(fetch: Download) -> bytes:
-    """
-    Store complete fallback records absent from the country-details source.
-    """
-    records = _iso_country_fallbacks(fetch)
+        if (
+            (code, alpha3) == ('GF', 'ASC')
+            or code in assigned
+            or status not in statuses
+        ):
+            continue
+        numeric = record.get('numeric_code')
+        numeric = str(numeric).zfill(3) if numeric is not None else ''
+        if (
+            not re.fullmatch(r'[A-Z]{2}', code or '')
+            or (alpha3 and not re.fullmatch(r'[A-Z]{3}', alpha3))
+            or (numeric and not re.fullmatch(r'[0-9]{3}', numeric))
+            or code in rows
+        ):
+            raise ValueError(f'Invalid or duplicate supplemental ISO code: {code!r}.')
+        name = record.get('short_name_lower_case') or record.get('short_name')
+        rows[code] = (code, alpha3, numeric, name, status)
+    # ISO 3166/MA lists AC as exceptionally reserved for Ascension Island.
+    if 'AC' not in assigned:
+        rows.setdefault(
+            'AC', ('AC', 'ASC', '', 'Ascension Island', 'Exceptionally reserved')
+        )
     output = StringIO(newline='')
-    columns = ('Alpha-2', 'Alpha-3', 'Numeric', 'Name', 'Independent', 'Remarks')
-    writer = csv.DictWriter(output, fieldnames=columns, lineterminator='\n')
-    writer.writeheader()
-    writer.writerows(records)
+    writer = csv.writer(output, lineterminator='\n')
+    writer.writerow(('alpha2_code', 'alpha3_code', 'numeric_code', 'name', 'status'))
+    writer.writerows(rows[code] for code in sorted(rows))
     return output.getvalue().encode('utf-8')
-
-
-def load_country_names(fetch: Download, language: str) -> dict[str, dict[str, str]]:
-    """
-    Index the published English country table by alpha-2 code.
-    """
-    data = fetch(f'{ISO_COUNTRY_NAMES_URL}-{language}.csv').decode('utf-8-sig')
-    return {row['Alpha-2']: row for row in csv.DictReader(StringIO(data))}
 
 
 def load_iso_country_json(
@@ -631,21 +639,24 @@ def load_iana_registry(fetch: Download) -> bytes:
 
 DATASETS = (
     Dataset(
-        'iso-3166-1-details',
-        'country_iso-3166-1_details.json',
-        load_iso_country_details,
-        (('country details and reservations', ISO_COUNTRY_DETAILS_URL),),
-        'JSON, UTF-8',
+        'iso-3166-1',
+        iso3166_1.DEFAULT_PATH.name,
+        load_iso_country_assignments,
+        (
+            ('inwebo English country data', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
+            ('Debian assignment comparison', ISO_COUNTRY_ASSIGNMENTS_URL),
+        ),
+        'CSV, UTF-8',
         'Copy',
     ),
     Dataset(
-        'iso-3166-1-fallback',
-        'country_iso-3166-1_fallback.csv',
-        load_iso_country_fallback,
+        'iso-3166-1-reserved',
+        iso3166_1.RESERVED_PATH.name,
+        load_iso_country_reserved,
         (
-            ('ISO 3166-1 assignments', ISO_COUNTRY_ASSIGNMENTS_URL),
-            ('country details and reservations', ISO_COUNTRY_DETAILS_URL),
-            ('English country names', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
+            ('ISO 3166 scraper', ISO_COUNTRY_DETAILS_URL),
+            ('inwebo English country data', f'{ISO_COUNTRY_NAMES_URL}-EN.csv'),
+            ('Debian assignment comparison', ISO_COUNTRY_ASSIGNMENTS_URL),
         ),
         'CSV, UTF-8',
         'Derived',

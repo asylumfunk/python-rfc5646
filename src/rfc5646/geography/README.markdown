@@ -20,6 +20,8 @@ and subdivisions expose their immediate subdivisions through `.children`.
 
 Lookup aliases, subdivision prefixes, and numeric codes
 mentioned only in comments are excluded from the counts.
+Totals count each code string once, even when it appears in multiple
+rows.
 
 ## ISO 3166-1
 
@@ -34,10 +36,17 @@ mentioned only in comments are excluded from the counts.
 - `iso3166_1.USER_ASSIGNED` lists the user-assigned placeholders that
   `COUNTRIES` also accepts.
 
-The primary snapshot comes from the ISO browsing platform scraper. The fallback
-uses Debian's ISO assignments and inwebo's independence and remarks fields for
-official assignments missing from the primary snapshot, such as French Guiana.
-[Snapshot sources and derivation](../../../LICENSES/README.markdown#snapshot-note-2)
+The official assignment snapshot is a verbatim copy of inwebo's English CSV.
+The refresh verifies its codes against Debian. The scraper supplies a separate
+CSV for reserved and formerly used codes. French Guiana (`GF`) comes from
+inwebo. The malformed scraper row that associates `GF` with `ASC` is replaced
+by a documented `AC` reservation for Ascension Island.
+
+Current names, independence, and remarks come from inwebo. Scraper-only
+fields such as change history are unavailable on current country records.
+Use `--iso-3166-1-path` and `--iso-3166-1-reserved-path` to override the refresh
+destinations.
+[Snapshot sources](../../../LICENSES/README.markdown#data-sources)
 
 ### Code overlap
 
@@ -187,13 +196,13 @@ Some former countries or territories have no single successor.
 | Alpha-4 | Former alpha-2 | Former alpha-3 | Former country or territory |
 | --- | --- | --- | --- |
 | `ANHH` | `AN` | `ANT` | Netherlands Antilles |
-| `CSHH` | `CS` | `CSK` | Czechoslovakia |
+| `CSHH` | `CS` | `CSK` | Czechoslovakia, Czechoslovak Socialist Republic |
 | `CSXX` | `CS` | `SCG` | Serbia and Montenegro |
 | `FQHH` | `FQ` | `ATF` | French Southern and Antarctic Territories |
 | `GEHH` | `GE` | `GEL` | Gilbert and Ellice Islands |
 | `NTHH` | `NT` | `NTZ` | Neutral Zone |
-| `PCHH` | `PC` | `PCI` | Pacific Islands Trust Territory |
-| `SUHH` | `SU` | `SUN` | Soviet Union |
+| `PCHH` | `PC` | `PCI` | Pacific Islands (trust territory) |
+| `SUHH` | `SU` | `SUN` | USSR, Union of Soviet Socialist Republics |
 
 #### Lookup
 
@@ -311,52 +320,35 @@ the Overview.
 
 ### English display names
 
-All 43 literal name differences among the shared current entries are
-listed below, including the capitalization-only difference for `MF`.
+All 26 literal name differences among the shared current entries are
+listed below.
 The combined country record uses the ISO name.
 
 | Alpha-2 | ISO 3166-1 | UN M49 |
 | --- | --- | --- |
-| `AE` | United Arab Emirates (the) | United Arab Emirates |
-| `BS` | Bahamas (The) | Bahamas |
-| `CC` | Cocos (Keeling) Islands (the) | Cocos (Keeling) Islands |
-| `CD` | Congo (the Democratic Republic of the) | Democratic Republic of the Congo |
-| `CF` | Central African Republic (the) | Central African Republic |
-| `CG` | Congo (the) | Congo |
+| `BO` | Bolivia | Bolivia (Plurinational State of) |
+| `BQ` | Bonaire Sint Eustatius and Saba | Bonaire, Sint Eustatius and Saba |
+| `CD` | Congo (DRC) | Democratic Republic of the Congo |
+| `CG` | Congo (Republic) | Congo |
 | `CI` | Côte d'Ivoire | Côte d’Ivoire |
-| `CK` | Cook Islands (the) | Cook Islands |
-| `DO` | Dominican Republic (the) | Dominican Republic |
-| `FK` | Falkland Islands (the) [Malvinas] | Falkland Islands (Malvinas) |
-| `FO` | Faroe Islands (the) | Faroe Islands |
-| `GB` | United Kingdom of Great Britain and Northern Ireland (the) | United Kingdom of Great Britain and Northern Ireland |
-| `GM` | Gambia (the) | Gambia |
+| `FK` | Falkland Islands | Falkland Islands (Malvinas) |
+| `FM` | Micronesia | Micronesia (Federated States of) |
+| `GB` | United Kingdom | United Kingdom of Great Britain and Northern Ireland |
 | `HK` | Hong Kong | China, Hong Kong Special Administrative Region |
-| `IO` | British Indian Ocean Territory (the) | British Indian Ocean Territory |
-| `KM` | Comoros (the) | Comoros |
-| `KP` | Korea (the Democratic People's Republic of) | Democratic People's Republic of Korea |
-| `KR` | Korea (the Republic of) | Republic of Korea |
-| `KY` | Cayman Islands (the) | Cayman Islands |
-| `LA` | Lao People's Democratic Republic (the) | Lao People's Democratic Republic |
-| `MD` | Moldova (the Republic of) | Republic of Moldova |
+| `IR` | Iran | Iran (Islamic Republic of) |
+| `KP` | North Korea | Democratic People's Republic of Korea |
+| `KR` | South Korea | Republic of Korea |
+| `MD` | Moldova | Republic of Moldova |
 | `MF` | Saint Martin (French part) | Saint Martin (French Part) |
-| `MH` | Marshall Islands (the) | Marshall Islands |
 | `MO` | Macao | China, Macao Special Administrative Region |
-| `MP` | Northern Mariana Islands (the) | Northern Mariana Islands |
-| `NE` | Niger (the) | Niger |
+| `NL` | Netherlands | Netherlands (Kingdom of the) |
 | `NR` | Nauru | Naoero |
-| `PH` | Philippines (the) | Philippines |
-| `PS` | Palestine, State of | State of Palestine |
-| `RU` | Russian Federation (the) | Russian Federation |
-| `SD` | Sudan (the) | Sudan |
-| `SH` | Saint Helena, Ascension and Tristan da Cunha | Saint Helena |
+| `PS` | Palestine | State of Palestine |
+| `SH` | Saint Helena Ascension and Tristan da Cunha | Saint Helena |
 | `SJ` | Svalbard and Jan Mayen | Svalbard and Jan Mayen Islands |
-| `SY` | Syrian Arab Republic (the) | Syrian Arab Republic |
-| `TC` | Turks and Caicos Islands (the) | Turks and Caicos Islands |
-| `TF` | French Southern Territories (the) | French Southern Territories |
-| `TZ` | Tanzania, the United Republic of | United Republic of Tanzania |
-| `UM` | United States Minor Outlying Islands (the) | United States Minor Outlying Islands |
-| `US` | United States of America (the) | United States of America |
-| `VA` | Holy See (the) | Holy See |
+| `TZ` | Tanzania | United Republic of Tanzania |
+| `US` | United States | United States of America |
+| `VE` | Venezuela | Venezuela (Bolivarian Republic of) |
 | `VG` | Virgin Islands (British) | British Virgin Islands |
 | `VI` | Virgin Islands (U.S.) | United States Virgin Islands |
 | `WF` | Wallis and Futuna | Wallis and Futuna Islands |

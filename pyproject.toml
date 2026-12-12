@@ -22,6 +22,11 @@ license-files = [
     'LICENSES/MIT-iso3166-scraper.txt',
 ]
 
+[project.urls]
+Repository = 'https://github.com/asylumfunk/python-rfc5646'
+Documentation = 'https://github.com/asylumfunk/python-rfc5646/blob/main/src/rfc5646/README.markdown'
+Issues = 'https://github.com/asylumfunk/python-rfc5646/issues'
+
 [project.scripts]
 rfc5646-corpus = 'rfc5646.bin.refresh_corpus:main'
 rfc5646-refresh = 'rfc5646.bin.refresh_data:main'
@@ -34,6 +39,7 @@ content-type = 'text/markdown'
 dev = [
     'build',
     'ruff',
+    'twine',
 ]
 
 [tool.setuptools]
@@ -61,8 +67,8 @@ namespaces = false
     'language/README.markdown',
     'script/README.markdown',
     'subtag/README.markdown',
-    'data/country_iso-3166-1_details.json',
-    'data/country_iso-3166-1_fallback.csv',
+    'data/country_iso-3166-1.csv',
+    'data/country_iso-3166-1_reserved.csv',
     'data/country_iso-3166-2.json',
     'data/country_iso-3166-3.json',
     'data/country_un-m-49.csv',

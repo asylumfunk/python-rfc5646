@@ -10,7 +10,11 @@ language, script, country, and region codes.
 
 ## Locale reference files
 
-The package includes the reference snapshots. From the repository root, run
-`make refresh.data` to update them or
-`make refresh.data DATA_ARGS=--help` to see the available options.
+The package includes the reference snapshots.
+
+From the repository root, run:
+
+- `make refresh.data` to update them
+- or `make refresh.data DATA_ARGS=--help` to see the available options.
+
 See the [data sources and licensing audit](../../LICENSES/README.markdown#data-sources).

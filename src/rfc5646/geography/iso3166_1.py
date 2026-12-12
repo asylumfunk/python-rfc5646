@@ -23,9 +23,8 @@ from rfc5646.geography.common import CountryCollection
 if TYPE_CHECKING:
     from rfc5646.subtag.iana import RegionSubtag
 
-DETAILS_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_details.json'
-FALLBACK_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_fallback.csv'
-DEFAULT_PATH = DETAILS_PATH
+DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.csv'
+RESERVED_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_reserved.csv'
 _USER_ASSIGNED_ALPHA2_RANGES = (
     'AA',
     'QM-QZ',
@@ -139,12 +138,20 @@ def _index_reserved_codes(
     return reservations
 
 
-def _load_reserved_codes(path: Path = DEFAULT_PATH) -> dict[str, ISO3166ReservedCode]:
+def _load_reserved_codes(path: Path = RESERVED_PATH) -> dict[str, ISO3166ReservedCode]:
     """
     Build a reserved-code view from the shared ISO 3166-1 snapshot.
     """
-    records = json.loads(path.read_text(encoding='utf-8'))['countries']
     reserved_statuses = {status.value for status in ReservationStatus}
+    if path.suffix == '.csv':
+        with path.open(encoding='utf-8-sig', newline='') as source:
+            rows = [
+                {key: value or None for key, value in row.items()}
+                for row in csv.DictReader(source)
+                if row['status'] in reserved_statuses
+            ]
+        return _index_reserved_codes(rows, source=path)
+    records = json.loads(path.read_text(encoding='utf-8'))['countries']
     rows = []
     for record in records:
         if record.get('status') not in reserved_statuses:
@@ -204,16 +211,72 @@ class ISO3166ReservedCodeCollection(CountryCollection[ISO3166ReservedCode]):
 RESERVED_CODES = ISO3166ReservedCodeCollection(_load_reserved_codes)
 
 
+def parse_assignments(contents: bytes) -> dict[str, ISO3166Country]:
+    """
+    Parse and validate inwebo's official country assignments.
+    """
+    countries: dict[str, ISO3166Country] = {}
+    alpha3_codes: set[str] = set()
+    numeric_codes: set[str] = set()
+    reader = csv.DictReader(contents.decode('utf-8-sig').splitlines(keepends=True))
+    required = (
+        'Alpha-2',
+        'Alpha-3',
+        'Numeric',
+        'Short Name',
+        'Full Name',
+        'Independent',
+        'Remarks',
+    )
+    header = reader.fieldnames or []
+    if not set(required).issubset(header) or len(header) != len(set(header)):
+        raise ValueError('Invalid ISO 3166-1 assignment CSV header.')
+    for row in reader:
+        alpha2, alpha3, numeric = row['Alpha-2'], row['Alpha-3'], row['Numeric']
+        if (
+            not re.fullmatch(r'[A-Z]{2}', alpha2 or '')
+            or not re.fullmatch(r'[A-Z]{3}', alpha3 or '')
+            or not re.fullmatch(r'[0-9]{3}', numeric or '')
+            or alpha2 in countries
+            or alpha3 in alpha3_codes
+            or numeric in numeric_codes
+            or None in row
+            or None in row.values()
+            or not row['Short Name'].strip()
+        ):
+            raise ValueError(f'Invalid or duplicate ISO 3166-1 assignment: {alpha2!r}.')
+        independent = row['Independent'].lower()
+        if independent not in ('true', 'false', ''):
+            raise ValueError(f'Invalid ISO 3166-1 independence value for {alpha2}.')
+        name = row['Short Name']
+        countries[alpha2] = ISO3166Country(
+            _alpha2_code=alpha2,
+            _alpha3_code=alpha3,
+            _numeric_code=numeric,
+            _short_name=name.upper(),
+            _short_name_lower_case=name,
+            _full_name=row['Full Name'] or None,
+            _remarks=row['Remarks'] or None,
+            _independent=(independent == 'true') if independent else None,
+            _status='Officially assigned',
+        )
+        alpha3_codes.add(alpha3)
+        numeric_codes.add(numeric)
+    if not countries:
+        raise ValueError('No ISO 3166-1 assignments found.')
+    return countries
+
+
 def load_countries(
     path: Path = DEFAULT_PATH,
     fallback_path: Path | None = None,
 ) -> dict[str, ISO3166Country]:
     """
-    Build assigned countries from the details and fallback snapshots.
+    Load assignments from the CSV or an explicit legacy JSON snapshot.
     """
+    if path.suffix == '.csv':
+        return parse_assignments(path.read_bytes())
     records = json.loads(path.read_text(encoding='utf-8'))['countries']
-    if path == DEFAULT_PATH:
-        fallback_path = fallback_path or FALLBACK_PATH
     if fallback_path is not None:
         with fallback_path.open(encoding='utf-8', newline='') as source:
             fallbacks = list(csv.DictReader(source))

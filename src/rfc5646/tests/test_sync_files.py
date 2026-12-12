@@ -127,10 +127,13 @@ class LocaleSyncFilesTests(TestCase):
                 b'"short_name_lower_case":"Australia",'
                 b'"status":"Officially assigned","subdivisions":[]},'
                 b'{"alpha2_code":"GF","alpha3_code":"ASC",'
-                b'"short_name":"Ascension Island","status":"Exceptionally reserved"}]}'
+                b'"short_name":"Ascension Island","status":"Exceptionally reserved"},'
+                b'{"alpha2_code":"DD","alpha3_code":"DDR",'
+                b'"short_name":"German Democratic Republic","status":"Formerly used"}]}'
             ),
             f'{data.ISO_COUNTRY_NAMES_URL}-EN.csv': (
-                b'Alpha-2,Alpha-3,Numeric,Independent,Remarks\nAU,AUS,036,false,\n'
+                b'Alpha-2,Alpha-3,Numeric,Short Name,Full Name,Independent,Remarks\n'
+                b'AU,AUS,036,Australia,,true,\n'
             ),
             data.M49_URL: (
                 f'<table id="downloadTableEN"><tr>{m49_header}</tr><tr>'
@@ -205,21 +208,22 @@ class LocaleSyncFilesTests(TestCase):
         )
         for dataset in DATASETS[:-1]:
             self.assertTrue((self.output / dataset.filename).is_file())
-        country_records = self.read_json('country_iso-3166-1_details.json')['countries']
-        country = next(row for row in country_records if row['alpha2_code'] == 'AU')
-        self.assertEqual(str(country['numeric_code']).zfill(3), '036')
-        self.assertEqual(country['short_name_lower_case'], 'Australia')
-        self.assertNotIn('short_name_fr', country)
+        primary = self.output / 'country_iso-3166-1.csv'
         self.assertEqual(
-            (self.output / 'country_iso-3166-1_fallback.csv').read_text(
-                encoding='utf-8'
-            ),
-            'Alpha-2,Alpha-3,Numeric,Name,Independent,Remarks\n',
+            primary.read_bytes(), self.sources[f'{data.ISO_COUNTRY_NAMES_URL}-EN.csv']
         )
-        self.assertFalse((self.output / 'country_iso-3166-1_reserved.json').exists())
-        reservations = iso3166_1._load_reserved_codes(
-            self.output / 'country_iso-3166-1_details.json'
+        country = iso3166_1.load_countries(primary)['AU']
+        self.assertEqual(country._numeric_code, '036')
+        self.assertEqual(country.name, 'Australia')
+        self.assertEqual(country._status, 'Officially assigned')
+        self.assertIsNone(country._change_history)
+        supplemental = self.output / 'country_iso-3166-1_reserved.csv'
+        supplemental_text = supplemental.read_text(encoding='utf-8')
+        self.assertNotIn('GF', supplemental_text)
+        self.assertIn(
+            'DD,DDR,,German Democratic Republic,Formerly used', supplemental_text
         )
+        reservations = iso3166_1._load_reserved_codes(supplemental)
         self.assertEqual(len(reservations), 1)
         self.assertEqual(reservations['AC'].alpha3_code, 'ASC')
         self.assertEqual(reservations['AC'].name, 'Ascension Island')
@@ -322,8 +326,7 @@ class LocaleSyncFilesTests(TestCase):
         self.assertEqual(fetch.call_count, len(self.sources))
         generated_readme = self.readme_path.read_text(encoding='utf-8')
         self.assertIn(
-            '[country_iso-3166-1_details.json]'
-            '(../src/rfc5646/data/country_iso-3166-1_details.json) |',
+            '[country_iso-3166-1.csv](../src/rfc5646/data/country_iso-3166-1.csv) |',
             generated_readme,
         )
         self.assertIn(
@@ -344,6 +347,24 @@ class LocaleSyncFilesTests(TestCase):
             (self.output / 'language_unicode-cldr-groups.xml').read_bytes(),
             self.sources[data.CLDR_LANGUAGE_GROUPS_URL],
         )
+
+    def test_disagreeing_assignments_preserve_both_snapshots(self) -> None:
+        """
+        Reject a code disagreement before replacing either ISO 3166-1 snapshot.
+        """
+        with patch.object(data, 'download_with_metadata', side_effect=self._download):
+            call_command('locale_sync_files', stdout=StringIO())
+            primary = self.output / 'country_iso-3166-1.csv'
+            reserved = self.output / 'country_iso-3166-1_reserved.csv'
+            old_primary = primary.read_bytes()
+            old_reserved = reserved.read_bytes()
+            self.sources[data.ISO_COUNTRY_ASSIGNMENTS_URL] = self.sources[
+                data.ISO_COUNTRY_ASSIGNMENTS_URL
+            ].replace(b'036', b'037')
+            with self.assertRaisesRegex(ValueError, 'Conflicting assignments.*AU'):
+                call_command('locale_sync_files', stdout=StringIO())
+        self.assertEqual(primary.read_bytes(), old_primary)
+        self.assertEqual(reserved.read_bytes(), old_reserved)
 
     def test_refresh_only_replaces_changed_files(self) -> None:
         """

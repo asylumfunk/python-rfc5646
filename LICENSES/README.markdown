@@ -28,8 +28,8 @@ Dates are shown in UTC.
 
 | Bundled file | Data source | Format | Encoding | Snapshot | Status | Remote Date | Last Synced |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [country_iso-3166-1_details.json](../src/rfc5646/data/country_iso-3166-1_details.json) | [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json) | JSON | UTF-8 | Copy<sup><a href="#snapshot-note-1">1</a></sup> | Cleared | 2026-12-03<a href="#remote-date-note">*</a> | 2026-12-03 |
-| [country_iso-3166-1_fallback.csv](../src/rfc5646/data/country_iso-3166-1_fallback.csv) | [ISO 3166-1 assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json), [country details and reservations](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [English country names](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv) | CSV | UTF-8 | Derived<sup><a href="#snapshot-note-2">2</a></sup> | Cleared | 2026-12-03<a href="#remote-date-note">*</a> | 2026-12-03 |
+| [country_iso-3166-1.csv](../src/rfc5646/data/country_iso-3166-1.csv) | [inwebo English country data](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv), [Debian assignment comparison](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json) | CSV | UTF-8 | Copy<sup><a href="#snapshot-note-1">1</a></sup> | Cleared | 2026-12-12<a href="#remote-date-note">*</a> | 2026-12-12 |
+| [country_iso-3166-1_reserved.csv](../src/rfc5646/data/country_iso-3166-1_reserved.csv) | [ISO 3166 scraper](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json), [inwebo English country data](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv), [Debian assignment comparison](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json) | CSV | UTF-8 | Derived<sup><a href="#snapshot-note-2">2</a></sup> | Cleared | 2026-12-12<a href="#remote-date-note">*</a> | 2026-12-12 |
 | [country_iso-3166-2.json](../src/rfc5646/data/country_iso-3166-2.json) | [ISO 3166-2 subdivisions](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-2.json) | JSON | UTF-8 | Copy<sup><a href="#snapshot-note-3">3</a></sup> | Cleared | 2026-11-30<a href="#remote-date-note">*</a> | 2026-11-30 |
 | [country_iso-3166-3.json](../src/rfc5646/data/country_iso-3166-3.json) | [ISO 3166-3 former countries](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-3.json) | JSON | UTF-8 | Copy<sup><a href="#snapshot-note-4">4</a></sup> | Cleared | 2026-11-30<a href="#remote-date-note">*</a> | 2026-11-30 |
 | [country_un-m-49.csv](../src/rfc5646/data/country_un-m-49.csv) | [UN M49 overview](https://unstats.un.org/unsd/methodology/m49/overview/) | CSV | UTF-8 | Derived<sup><a href="#snapshot-note-5">5</a></sup> | Cleared | 2026-12-04<a href="#remote-date-note">*</a> | 2026-12-04 |
@@ -58,28 +58,21 @@ necessarily the last date the command checked it.
 
 ### Snapshot Notes
 
-1. <a id="snapshot-note-1"></a>[country_iso-3166-1_details.json](../src/rfc5646/data/country_iso-3166-1_details.json):
+1. <a id="snapshot-note-1"></a>[country_iso-3166-1.csv](../src/rfc5646/data/country_iso-3166-1.csv):
     - Snapshot: Copy
-        - Includes assignments, reservations, names, remarks, and other detailed fields.
-    - License: MIT
-2. <a id="snapshot-note-2"></a>[country_iso-3166-1_fallback.csv](../src/rfc5646/data/country_iso-3166-1_fallback.csv):
+        - Includes assignments, names, remarks, and other detailed
+          fields.
+        - [Debian assignments](#debian-iso-codes) verify the country codes during refresh
+    - License: [GPLv3](GPL-3.0-only)
+        - See the [inwebo notice](#inwebo-iso-3166-dataset)
+2. <a id="snapshot-note-2"></a>[country_iso-3166-1_reserved.csv](../src/rfc5646/data/country_iso-3166-1_reserved.csv):
     - Snapshot: Derived
-        - Keeps only assigned countries missing from Country details.
-          Combines their ISO codes and English name with the English
-          table's `Independent` and `Remarks` values.
-        - Omits all other assignment and English-table rows and fields.
-        - Combines:
-            - [Debian assignments](https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json):
-              for codes and names
-            - [scraper output](https://raw.githubusercontent.com/lbajada/iso3166-scraper/main/countries/countries.json):
-              to determine missing codes
-            - [inwebo's English CSV](https://raw.githubusercontent.com/inwebo/iso-3166-dataset/master/iso-3166-dataset-EN.csv):
-              for independence and remarks
-    - License:
-        - See the [Debian notice](#debian-iso-codes),
-        - the [scraper attribution](#iso-3166-scraper),
-            - License: MIT
-        - and the [inwebo dataset notice](#inwebo-iso-3166-dataset).
+        - from the [scraper](#iso-3166-scraper)
+        - Keeps reserved and formerly used codes absent from the
+          official lists
+        - Excludes the erroneous `GF`/`ASC` row and adds the documented
+          Ascension Island reservation, `AC`/`ASC`
+            - [ISO 3166 maintenance agency decoding table](https://gtldresult.icann.org/applicationstatus/applicationdetails%3Adownloadattachment/99237?t%3Aac=1481#page=2)
 3. <a id="snapshot-note-3"></a>[country_iso-3166-2.json](../src/rfc5646/data/country_iso-3166-2.json):
     - Snapshot: Copy
     - License: LGPL-2.1-or-later
@@ -167,11 +160,8 @@ necessarily the last date the command checked it.
 
 [lbajada’s iso3166-scraper](https://github.com/lbajada/iso3166-scraper):
 
-- Publishes the ISO 3166-1 code list
-    - Bundled as [`country_iso-3166-1_details.json`](../src/rfc5646/data/country_iso-3166-1_details.json)
-
-`rfc5646-refresh` uses its assignment records to select rows for
-[`country_iso-3166-1_fallback.csv`](../src/rfc5646/data/country_iso-3166-1_fallback.csv).
+- Publishes the ISO 3166-1 source records for reserved/former codes
+    - Bundled as [`country_iso-3166-1_reserved.csv`](../src/rfc5646/data/country_iso-3166-1_reserved.csv)
 
 #### License, Terms, and/or Copyright
 
@@ -187,8 +177,8 @@ Debian's [iso-codes project](https://salsa.debian.org/iso-codes-team/iso-codes):
 - Publishes the ISO 3166-3 code list
     - Bundled as [`country_iso-3166-3.json`](../src/rfc5646/data/country_iso-3166-3.json)
 
-`rfc5646-refresh` uses its country codes and names to help create
-[`country_iso-3166-1_fallback.csv`](../src/rfc5646/data/country_iso-3166-1_fallback.csv).
+`rfc5646-refresh` compares official assignment codes against
+[`country_iso-3166-1.csv`](../src/rfc5646/data/country_iso-3166-1.csv).
 
 #### License, Terms, and/or Copyright
 
@@ -249,10 +239,8 @@ The Library of Congress:
 
 The [inwebo ISO 3166 dataset](https://github.com/inwebo/iso-3166-dataset#license):
 
-- Supplies the `Independent` and `Remarks` fields from its English CSV
-    - Joined with fields from the Debian assignments for codes missing
-      from the scraper's official assignments
-    - Bundled into [`country_iso-3166-1_fallback.csv`](../src/rfc5646/data/country_iso-3166-1_fallback.csv)
+- Publishes the English country list
+    - Bundled as [`country_iso-3166-1.csv`](../src/rfc5646/data/country_iso-3166-1.csv)
 
 #### License, Terms, and/or Copyright
 
