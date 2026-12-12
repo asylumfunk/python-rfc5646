@@ -27,7 +27,6 @@ rfc5646/
 ├── requirements-dev.txt
 ├── .gitignore
 └── src/
-    ├── manage.py
     ├── rfc5646/
     │   ├── __init__.py
     │   ├── README.markdown
