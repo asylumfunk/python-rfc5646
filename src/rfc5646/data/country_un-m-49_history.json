@@ -1,0 +1,957 @@
+{
+  "history": [
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "514"
+      ],
+      "country_or_area": "Developed regions",
+      "date_of_change": "2021",
+      "note": "The distinction of “Developed regions” and “Developing regions” has been removed from the Other groupings of M49. For further information, please see Questions & Answers"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "515"
+      ],
+      "country_or_area": "Developing regions",
+      "date_of_change": "2021",
+      "note": "The distinction of “Developed regions” and “Developing regions” has been removed from the Other groupings of M49. For further information, please see Questions & Answers"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "202"
+      ],
+      "country_or_area": "Sub-Saharan Africa",
+      "date_of_change": "2017",
+      "note": ""
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "728"
+      ],
+      "country_or_area": "South Sudan",
+      "date_of_change": "2011",
+      "note": "Formerly part of Sudan (numerical code 736). See footnote 9/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "729"
+      ],
+      "country_or_area": "Sudan",
+      "date_of_change": "2011",
+      "note": "Formerly part of Sudan (numerical code 736). See footnote 9/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "680"
+      ],
+      "country_or_area": "Sark",
+      "date_of_change": "2011",
+      "note": "Part of the Channel Islands (numerical code 830), issued a separate numerical code in 2011. See footnotes 13/ and 14/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "531"
+      ],
+      "country_or_area": "Curaçao",
+      "date_of_change": "2010",
+      "note": "Formerly part of the Netherlands Antilles (numerical code 530). See footnote 4/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "534"
+      ],
+      "country_or_area": "Sint Maarten (Dutch part)",
+      "date_of_change": "2010",
+      "note": "Formerly part of the Netherlands Antilles (numerical code 530). See footnote 4/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "535"
+      ],
+      "country_or_area": "Bonaire, Sint Eustatius and Saba",
+      "date_of_change": "2010",
+      "note": "Formerly part of the Netherlands Antilles (numerical code 530). See footnote 4/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "652"
+      ],
+      "country_or_area": "Saint-Barthélemy",
+      "date_of_change": "2007",
+      "note": "Issued a numerical code in 2007"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "663"
+      ],
+      "country_or_area": "Saint-Martin (French part)",
+      "date_of_change": "2007",
+      "note": "Issued a numerical code in 2007"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "499"
+      ],
+      "country_or_area": "Montenegro",
+      "date_of_change": "2006",
+      "note": "Formerly part of Serbia and Montenegro (numerical code 891). See footnotes 1/ and 7/."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "688"
+      ],
+      "country_or_area": "Serbia",
+      "date_of_change": "2006",
+      "note": "Formerly part of Serbia and Montenegro (numerical code 891). See footnotes 1/ and 7/."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "034"
+      ],
+      "country_or_area": "Southern Asia",
+      "date_of_change": "2005",
+      "note": "Formerly part of South-Central Asia (numerical code 062)."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "143"
+      ],
+      "country_or_area": "Central Asia",
+      "date_of_change": "2005",
+      "note": "Formerly part of South-Central Asia (numerical code 062)."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "831"
+      ],
+      "country_or_area": "Guernsey",
+      "date_of_change": "2005",
+      "note": "Part of the Channel Islands (numerical code 830), issued a separate numerical code in 2005. See footnote 13/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "832"
+      ],
+      "country_or_area": "Jersey",
+      "date_of_change": "2005",
+      "note": "Part of the Channel Islands (numerical code 830), issued a separate numerical code in 2005. See footnote 13/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "248"
+      ],
+      "country_or_area": "Åland Islands",
+      "date_of_change": "2003",
+      "note": "Issued a numerical code in 2003"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "175"
+      ],
+      "country_or_area": "Mayotte",
+      "date_of_change": "2002",
+      "note": "Issued a numerical code in 2002"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "275"
+      ],
+      "country_or_area": "Occupied Palestinian Territory",
+      "date_of_change": "1999",
+      "note": "Issued a numerical code in 1999"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "585"
+      ],
+      "country_or_area": "Palau",
+      "date_of_change": "1994",
+      "note": "Formerly part of Pacific Islands (Trust Territory) (numerical code 582)."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "232"
+      ],
+      "country_or_area": "Eritrea",
+      "date_of_change": "1993",
+      "note": "Formerly part of Ethiopia (numerical code 230)."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "203"
+      ],
+      "country_or_area": "Czech Republic",
+      "date_of_change": "1993",
+      "note": "Formerly part of Czechoslovakia (numerical code 200)."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "703"
+      ],
+      "country_or_area": "Slovakia",
+      "date_of_change": "1993",
+      "note": "Formerly part of Czechoslovakia (numerical code 200)."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "231"
+      ],
+      "country_or_area": "Ethiopia",
+      "date_of_change": "1993",
+      "note": "Formerly part of Ethiopia (numerical code 230)."
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "191"
+      ],
+      "country_or_area": "Croatia",
+      "date_of_change": "1992",
+      "note": "Formerly part of the Socialist Federal Republic of Yugoslavia (numerical code 890). See footnote 7/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "070"
+      ],
+      "country_or_area": "Bosnia and Herzegovina",
+      "date_of_change": "1992",
+      "note": "Formerly part of the Socialist Federal Republic of Yugoslavia (numerical code 890).See footnote 7/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "807"
+      ],
+      "country_or_area": "The former Yugoslav Republic of Macedonia",
+      "date_of_change": "1992",
+      "note": "Formerly part of the Socialist Federal Republic of Yugoslavia (numerical code 890).See footnote 7/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "705"
+      ],
+      "country_or_area": "Slovenia",
+      "date_of_change": "1992",
+      "note": "Formerly part of the Socialist Federal Republic of Yugoslavia (numerical code 890).See footnote 7/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "398"
+      ],
+      "country_or_area": "Kazakhstan",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "417"
+      ],
+      "country_or_area": "Kyrgyzstan",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "428"
+      ],
+      "country_or_area": "Latvia",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "440"
+      ],
+      "country_or_area": "Lithuania",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "584"
+      ],
+      "country_or_area": "Marshall Islands",
+      "date_of_change": "1991",
+      "note": "Formerly part of Pacific Islands (Trust Territory) (numerical code 582)"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "583"
+      ],
+      "country_or_area": "Micronesia, Federated States of",
+      "date_of_change": "1991",
+      "note": "Formerly part of Pacific Islands (Trust Territory) (numerical code 582)"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "031"
+      ],
+      "country_or_area": "Azerbaijan",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "268"
+      ],
+      "country_or_area": "Georgia",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "580"
+      ],
+      "country_or_area": "Northern Mariana Islands",
+      "date_of_change": "1991",
+      "note": "Formerly part of Pacific Islands (Trust Territory) (numerical code 582)"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "233"
+      ],
+      "country_or_area": "Estonia",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "498"
+      ],
+      "country_or_area": "Moldova",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "643"
+      ],
+      "country_or_area": "Russian Federation",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "860"
+      ],
+      "country_or_area": "Uzbekistan",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "795"
+      ],
+      "country_or_area": "Turkmenistan",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "051"
+      ],
+      "country_or_area": "Armenia",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "762"
+      ],
+      "country_or_area": "Tajikistan",
+      "date_of_change": "1991",
+      "note": "Formerly part of the Union of Soviet Socialist Republics (numerical code 810). See footnote 8/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "276"
+      ],
+      "country_or_area": "Germany",
+      "date_of_change": "1990",
+      "note": "See footnote 2/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "887"
+      ],
+      "country_or_area": "Yemen",
+      "date_of_change": "1990",
+      "note": "See footnote 3/"
+    },
+    {
+      "change_type": "code_change",
+      "m49_codes": [
+        "533"
+      ],
+      "country_or_area": "Aruba",
+      "date_of_change": "1986",
+      "note": "Formerly included in Netherlands Antilles (previous numerical code 532). See footnote 4/"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "028"
+      ],
+      "country_or_area": "Antigua and Barbuda",
+      "date_of_change": null,
+      "note": "Previously listed as Antigua"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "112"
+      ],
+      "country_or_area": "Belarus",
+      "date_of_change": null,
+      "note": "Previously listed as Byelorussian Soviet Socialist Republic"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "068"
+      ],
+      "country_or_area": "Bolivia (Plurinational State of)",
+      "date_of_change": null,
+      "note": "Previously listed as Bolivia"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "096"
+      ],
+      "country_or_area": "Brunei Darussalam",
+      "date_of_change": null,
+      "note": "Previously listed as Brunei"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "854"
+      ],
+      "country_or_area": "Burkina Faso",
+      "date_of_change": null,
+      "note": "Previously listed as Upper Volta"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "132"
+      ],
+      "country_or_area": "Cabo Verde",
+      "date_of_change": null,
+      "note": "Previously listed as Cape Verde"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "116"
+      ],
+      "country_or_area": "Cambodia",
+      "date_of_change": null,
+      "note": "Previously listed as Democratic Kampuchea"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "120"
+      ],
+      "country_or_area": "Cameroon",
+      "date_of_change": null,
+      "note": "Previously listed as United Republic of Cameroon"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "344"
+      ],
+      "country_or_area": "China, Hong Kong Special Administrative Region",
+      "date_of_change": null,
+      "note": "See footnote 5/"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "446"
+      ],
+      "country_or_area": "China, Macao Special Administrative Region",
+      "date_of_change": null,
+      "note": "See footnote 6/"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "384"
+      ],
+      "country_or_area": "Côte d'Ivoire",
+      "date_of_change": null,
+      "note": "Previously listed as Ivory Coast"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "203"
+      ],
+      "country_or_area": "Czechia",
+      "date_of_change": null,
+      "note": "Previously listed as Czech Republic"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "748"
+      ],
+      "country_or_area": "Eswatini",
+      "date_of_change": null,
+      "note": "Previously listed as Swaziland"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "180"
+      ],
+      "country_or_area": "Democratic Republic of the Congo",
+      "date_of_change": null,
+      "note": "Previously listed as Zaire"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "364"
+      ],
+      "country_or_area": "Iran (Islamic Republic of)",
+      "date_of_change": null,
+      "note": "Previously listed as Iran"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "434"
+      ],
+      "country_or_area": "Libya",
+      "date_of_change": null,
+      "note": "Previously listed as Libyan Arab Jamahiriya"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "104"
+      ],
+      "country_or_area": "Myanmar",
+      "date_of_change": null,
+      "note": "Previously listed as Burma"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "528"
+      ],
+      "country_or_area": "Netherlands (Kingdom of the)",
+      "date_of_change": null,
+      "note": "Previously listed as Netherlands"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "807"
+      ],
+      "country_or_area": "North Macedonia",
+      "date_of_change": null,
+      "note": "Previously listed as the former Yugoslav Republic of Macedonia"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "612"
+      ],
+      "country_or_area": "Pitcairn",
+      "date_of_change": null,
+      "note": "Previously listed as Pitcairn Island"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "498"
+      ],
+      "country_or_area": "Republic of Moldova",
+      "date_of_change": null,
+      "note": "Previously listed as Moldova"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "275"
+      ],
+      "country_or_area": "State of Palestine",
+      "date_of_change": null,
+      "note": "Previously listed as Occupied Palestinian Territory"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "626"
+      ],
+      "country_or_area": "Timor-Leste",
+      "date_of_change": null,
+      "note": "Previously listed as East Timor"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "792"
+      ],
+      "country_or_area": "Türkiye",
+      "date_of_change": null,
+      "note": "Previously listed as Turkey"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "804"
+      ],
+      "country_or_area": "Ukraine",
+      "date_of_change": null,
+      "note": "Previously listed as Ukrainian Soviet Socialist Republic"
+    },
+    {
+      "change_type": "name_change",
+      "m49_codes": [
+        "862"
+      ],
+      "country_or_area": "Venezuela (Bolivarian Republic of)",
+      "date_of_change": null,
+      "note": "Previously Venezuela"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "736"
+      ],
+      "country_or_area": "Sudan (now 729)",
+      "date_of_change": null,
+      "note": "See footnote 9/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "530",
+        "532"
+      ],
+      "country_or_area": "Netherlands Antilles",
+      "date_of_change": null,
+      "note": "See footnote 4/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "200"
+      ],
+      "country_or_area": "Czechoslovakia",
+      "date_of_change": null,
+      "note": "As of 1 January 1993, refer to the Czech Republic (code 203) and Slovakia (code 703)"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "720"
+      ],
+      "country_or_area": "Democratic Yemen",
+      "date_of_change": null,
+      "note": "See footnote 3/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "230"
+      ],
+      "country_or_area": "Ethiopia (now 231)",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "280"
+      ],
+      "country_or_area": "Federal Republic of Germany",
+      "date_of_change": null,
+      "note": "See footnote 2/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "278"
+      ],
+      "country_or_area": "German Democratic Republic",
+      "date_of_change": null,
+      "note": "See footnote 2/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "582"
+      ],
+      "country_or_area": "Pacific Islands (Trust Territory)",
+      "date_of_change": null,
+      "note": "See footnote 10/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "891"
+      ],
+      "country_or_area": "Serbia and Montenegro",
+      "date_of_change": null,
+      "note": "See footnote 1/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "890"
+      ],
+      "country_or_area": "Socialist Federal Republic of Yugoslavia",
+      "date_of_change": null,
+      "note": "See footnote 7/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "062"
+      ],
+      "country_or_area": "South-Central Asia",
+      "date_of_change": null,
+      "note": "As of 2005, refer to Southern Asia (code 034) and Central Asia (code 143)."
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "810"
+      ],
+      "country_or_area": "USSR",
+      "date_of_change": null,
+      "note": "See footnote 8/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "886"
+      ],
+      "country_or_area": "Yemen",
+      "date_of_change": null,
+      "note": "See footnote 3/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "128"
+      ],
+      "country_or_area": "Canton and Enderbury Islands",
+      "date_of_change": null,
+      "note": "Merged with Kiribati (numerical code 296)."
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "396"
+      ],
+      "country_or_area": "Johnston Island",
+      "date_of_change": null,
+      "note": "See footnote 11/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "488"
+      ],
+      "country_or_area": "Midway Islands",
+      "date_of_change": null,
+      "note": "See footnote 11/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "849"
+      ],
+      "country_or_area": "United States miscellaneous Pacific Islands",
+      "date_of_change": null,
+      "note": "See footnote 11/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "872"
+      ],
+      "country_or_area": "Wake Island",
+      "date_of_change": null,
+      "note": "See footnote 11/"
+    },
+    {
+      "change_type": "code_no_longer_in_use",
+      "m49_codes": [
+        "274"
+      ],
+      "country_or_area": "Gaza Strip",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "010"
+      ],
+      "country_or_area": "Antarctica",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "074"
+      ],
+      "country_or_area": "Bouvet Island",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "086"
+      ],
+      "country_or_area": "British Indian Ocean Territory",
+      "date_of_change": null,
+      "note": "See footnote 12/"
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "162"
+      ],
+      "country_or_area": "Christmas Island",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "166"
+      ],
+      "country_or_area": "Cocos (Keeling) Islands",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "239"
+      ],
+      "country_or_area": "South Georgia and the South Sandwich Islands",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "260"
+      ],
+      "country_or_area": "French Southern and Antarctic Territories",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "334"
+      ],
+      "country_or_area": "Heard Island and McDonald Islands",
+      "date_of_change": null,
+      "note": ""
+    },
+    {
+      "change_type": "code_reintroduced",
+      "m49_codes": [
+        "581"
+      ],
+      "country_or_area": "United States Minor Outlying Islands",
+      "date_of_change": null,
+      "note": "See footnote 11/"
+    },
+    {
+      "change_type": "code_removed",
+      "m49_codes": [
+        "830"
+      ],
+      "country_or_area": "Channel Islands",
+      "date_of_change": null,
+      "note": "See footnote 13/"
+    },
+    {
+      "change_type": "code_removed",
+      "m49_codes": [
+        "680"
+      ],
+      "country_or_area": "Sark",
+      "date_of_change": null,
+      "note": "See footnote 14/"
+    }
+  ],
+  "notes": {
+    "ftn1": "On 3 June 2006, Serbia and Montenegro (numerical code 891) formally dissolved into 2 independent countries: Montenegro (numerical code 499) and Serbia (numerical code 688).",
+    "ftn2": "Through accession of the German Democratic Republic (numerical code 278) to the Federal Republic of Germany (numerical code 280), with effect from 3 October 1990, the two German States have united to form one sovereign State. As from the date of unification, the Federal Republic of Germany acts in the United Nations under the designation \"Germany\" (numerical code 276).",
+    "ftn3": "On 22 May 1990, Democratic Yemen (numerical code 720) and Yemen (numerical code 886) merged to form a single sovereign State. Since that date, they have been represented as one member of the United Nations with the name \"Yemen\" (numerical code 887).",
+    "ftn4": "The federation of the Netherlands Antilles was originally assigned code 532, which included data for Aruba. In 1986, Aruba became an autonomous country within the Kingdom of the Netherlands, and was given its own code - 533 - while the code for the Netherlands Antilles was changed to 530. The federation of the Netherlands Antilles was formally dissolved on 10 October 2010. The former Dutch Caribbean dependency ceased to exist with a change of the five islands' constitutional status. Under the new political structure, Curaçao and Sint Maarten (Dutch part) became autonomous countries within the Kingdom of the Netherlands.",
+    "ftn5": "Pursuant to a Joint Declaration signed on 19 December 1984, the United Kingdom of Great Britain and Northern Ireland restored Hong Kong to the People's Republic of China with effect from 1 July 1997; the People's Republic of China resumed the exercise of sovereignty over the territory with effect from that date.",
+    "ftn6": "Pursuant to a Joint Declaration signed on 13 April 1987, Portugal restored Macao to the People's Republic of China with effect from 20 December 1999; the People's Republic of China resumed the exercise of sovereignty over the territory with effect from that date.",
+    "ftn7": "Prior to 1 January 1992, referred to the Socialist Federal Republic of Yugoslavia, which was composed of six republics.",
+    "ftn8": "In 1991, the Union of Soviet Socialist Republics formally dissolved into 15 independent countries: Armenia, Azerbaijan, Belarus, Estonia, Georgia, Kazakhstan, Kyrgyzstan, Latvia, Lithuania, Republic of Moldova, Russian Federation, Tajikistan, Turkmenistan, Ukraine and Uzbekistan.",
+    "ftn9": "On 9 July 2011, South Sudan (numerical code 728) became independent from Sudan (numerical code 736).",
+    "ftn10": "On 22 December 1990, a Security Council Resolution dissolved the Pacific Islands (Trust Territory) (numerical code 582) which lead to the creation of the Northern Mariana Islands (numerical code 580), the Federated States of Micronesia (numerical code 583), the Marshall Islands (numerical code 584) and Palau (numerical code 585).",
+    "ftn11": "United States Minor Outlying Islands (numerical code 581) formed by merging Johnston Island (numerical code 396), Midway Islands (numerical code 488), United States Miscellaneous Pacific Islands (numerical code 849), and Wake Island (numerical code 872).",
+    "ftn12": "The position of the United Nations concerning the Chagos Archipelago and the ‘British Indian Ocean Territory’ is contained in General Assembly resolution 73/295 of 22 May 2019, entitled ‘Advisory opinion of the International Court of Justice on the legal consequences of the separation of the Chagos Archipelago from Mauritius in 1965’.",
+    "ftn13": "Channel Islands (numerical code 830) has been removed from the list of geographic regions as it does not follow the scheme of regional groupings of M49 which is based on six continental regions, further subdivided into 22 sub-regions and 2 intermediary regions (Sub-Saharan Africa and Latin America and the Caribbean). It will be included in an extended code list that should become available by end of 2023 and that contains additional groupings of countries or areas.",
+    "ftn14": "Sark (numerical code 680) has been removed from the list of countries or areas. It will be included in an extended code list that should become available by end of 2023 and that contains other areas that can be considered as part of larger statistical areas."
+  }
+}
