@@ -1,18 +1,35 @@
 [build-system]
 requires = [
-    'setuptools>=68',
+    'setuptools>=77.0.3',
 ]
 build-backend = 'setuptools.build_meta'
 
 [project]
-name = 'django-media-tracker'
+name = 'rfc5646'
 version = '0.1.0'
-description = 'A Django application for tracking media collections'
+description = 'Language tags and locale reference data for Python'
 requires-python = '>=3.11'
-dependencies = [
-    'Django>=5.2,<6.0',
-    'djangorestframework>=3.16,<4.0',
+dependencies = []
+license-files = [
+    'LICENSE',
+    'LICENSES/AGPL-3.0-only',
+    'LICENSES/CC0-1.0.txt',
+    'LICENSES/GPL-3.0-only',
+    'LICENSES/LGPL-2.1-or-later.txt',
+    'LICENSES/README.markdown',
+    'LICENSES/Unicode-3.0.txt',
+    'LICENSES/Unicode-3.0_CLDR.txt',
+    'LICENSES/MIT-iso3166-scraper.txt',
 ]
+
+[project.urls]
+Repository = 'https://github.com/asylumfunk/python-rfc5646'
+Documentation = 'https://github.com/asylumfunk/python-rfc5646/blob/main/src/rfc5646/README.markdown'
+Issues = 'https://github.com/asylumfunk/python-rfc5646/issues'
+
+[project.scripts]
+rfc5646-corpus = 'rfc5646.bin.refresh_corpus:main'
+rfc5646-refresh = 'rfc5646.bin.refresh_data:main'
 
 [project.readme]
 file = 'README.markdown'
@@ -22,7 +39,11 @@ content-type = 'text/markdown'
 dev = [
     'build',
     'ruff',
+    'twine',
 ]
+
+[tool.setuptools]
+include-package-data = false
 
 [tool.setuptools.package-dir]
 '' = 'src'
@@ -32,13 +53,38 @@ where = [
     'src',
 ]
 include = [
-    'django_media_tracker*',
+    'rfc5646*',
 ]
 exclude = [
-    'django_media_tracker.tests*',
-    'django_media_tracker.*.tests*',
+    'rfc5646.tests*',
 ]
 namespaces = false
+
+[tool.setuptools.package-data]
+'rfc5646' = [
+    'README.markdown',
+    'geography/README.markdown',
+    'language/README.markdown',
+    'script/README.markdown',
+    'subtag/README.markdown',
+    'data/country_iso-3166-1.csv',
+    'data/country_iso-3166-1_reserved.csv',
+    'data/country_iso-3166-2.json',
+    'data/country_iso-3166-3.json',
+    'data/country_un-m-49.csv',
+    'data/country_un-m-49_history.json',
+    'data/language_iana-subtag-registry.txt',
+    'data/language_iso-639-2.txt',
+    'data/language_iso-639-2_changes.csv',
+    'data/language_iso-639-3-macrolanguages.tab',
+    'data/language_iso-639-3-retirements.tab',
+    'data/language_iso-639-3.tab',
+    'data/language_iso-639-5.csv',
+    'data/language_unicode-cldr-groups.xml',
+    'data/scripts_iso-15924.txt',
+    'data/sil-sha256.json',
+    'data/scripts_unicode-cldr-metadata.csv',
+]
 
 [tool.ruff.lint]
 select = [

@@ -1,75 +1,60 @@
-# Django Media Tracker
+# rfc5646
 
-A starter Django project with Django REST Framework, SQLite, and Django admin.
-The media app is registered and ready for collection models.
+Python language tags and locale reference data. The standalone library
+validates and canonicalizes RFC 5646 tags and provides file-backed IANA,
+ISO, UN M49, and CLDR lookups.
 
-## Local development
-
-Use Python 3.11 or newer. Run these commands from the repository root.
-
-```sh
-make venv.install
-make data.migrate
-make run
-```
-
-`make run` starts Django at `http://127.0.0.1:8000/` using the project
-virtual environment. It enables debug mode and generates a temporary
-secret key by default. Set `DJANGO_DEBUG` or `DJANGO_SECRET_KEY` to
-override those defaults.
-
-`make data.migrate` applies pending migrations to the local SQLite database
-at `src/db.sqlite3`. It generates a temporary secret key if
-`DJANGO_SECRET_KEY` is unset. Set `DJANGO_DATABASE_PATH` to use another
-local database file. Keep the database out of source control.
-
-After changing models, run `make data.migrations` to generate migration
-files. Review the generated files before applying them with
-`make data.migrate`.
-
-`make venv` creates `.venv` if needed. `make venv.install` also installs
-the runtime and development dependencies into it. The Django commands
-above run the application directly from `src/`. Set `BOOTSTRAP_PYTHON`
-when creating the environment to choose a Python other than `python3`.
-
-Send a GET request to `http://127.0.0.1:8000/api/health/` for
-`{"status": "ok"}`. The endpoint checks that the API responds and does not
-query the database. To create an account for
-`http://127.0.0.1:8000/admin/`, run these commands after applying migrations.
+## Installation
 
 ```sh
-source .venv/bin/activate
-export DJANGO_SECRET_KEY="$(python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())')"
-python src/manage.py createsuperuser
+python -m pip install rfc5646
 ```
 
-`DJANGO_SECRET_KEY` is required for direct Django commands. Django settings
-enable debug mode when `DJANGO_DEBUG=1`.
-Set `DJANGO_ALLOWED_HOSTS` to a space-separated list of hostnames when
-running with debug mode off.
+```python
+from rfc5646.subtag.iana import LanguageTag
 
-## Development data
+tag = LanguageTag('en-Latn-US')
+assert tag.is_valid
+assert tag.components.script == 'Latn'
+assert str(tag) == 'en-US'
+```
 
-- `make data.export` exports the development database as a Django JSON
-  fixture at `var/django-db.json`, creating `var/` as needed.
-- `make data.import` loads that fixture into the development database.
-  It first copies the existing SQLite file to `var/django-db.sqlite3`.
-  Run `make data.migrate` first and stop the development server before
-  importing so the file is idle during the copy. For a clean restore, use
-  a fresh database because importing can update matching records and
-  leaves unrelated records in place.
+See the [locale reference guide](https://github.com/asylumfunk/python-rfc5646/blob/main/src/rfc5646/README.markdown) for
+snapshots, the corpus command, and reference refresh options.
 
-Both targets honor `DJANGO_DATABASE_PATH`. The fixture can contain user data
-and password hashes and is kept out of source control.
+## Repository development
 
-## Checks
+- Run `make venv.install` to install development dependencies.
+- Run `make test` for formatting, lint, and tests.
+- Run `make test.python` for just the Python test suite.
 
-Run `make test` from the repository root after `make venv.install`.
-It uses `.venv` directly to format Python files, run Ruff lint checks,
-and run the Django test suite. The suite uses an in-memory SQLite database
-and a temporary secret key by default.
-Run `make test.format`, `make test.lint`, or `make test.python` to run a
-single step.
+## Licensing
 
-GitHub Actions runs the same Make targets on pull requests across the
-supported Python, Debian, and Ubuntu versions.
+Project code is licensed under AGPL-3.0-only.
+
+Bundled datasets retain their own terms.
+See the [data licensing audit](https://github.com/asylumfunk/python-rfc5646/blob/main/LICENSES/README.markdown)
+for sources and notices.
+
+## Release preparation
+
+- Build from a clean checkout of the release commit.
+- Run `make test`, then build and check the wheel and source
+  distribution.
+
+```sh
+.venv/bin/python -m build --outdir var/release
+.venv/bin/python -m twine check --strict var/release/*.whl var/release/*.tar.gz
+```
+
+- Use an empty output directory for each candidate.
+- Test each archive in a fresh virtual environment outside the checkout.
+- Upload the checked artifacts to TestPyPI with Twine and verify
+  installation before publishing them to PyPI.
+- Use a separate API token for each index and keep the tokens outside
+  the repository.
+
+`rfc5646-refresh` is for maintaining reference snapshots. Its default paths
+point to the package's data directory. Use the per-dataset output options
+shown by `rfc5646-refresh --help` to direct writes elsewhere. Use
+`rfc5646-corpus --help` for the corpus export options.

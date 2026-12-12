@@ -2,41 +2,13 @@
 
 ## Project Overview
 
-This project is a Python web application built with Django and Django REST
-Framework (DRF).
-
-The Django project is named `django_media_tracker`.
-
-The root Makefile must provide a phony `run` target that starts Django's
-development server through `$(PYTHON)` on Django's default address and
-port. Use `make run` in development instructions. Supply debug mode and
-a temporary secret key by default while honoring environment overrides.
-
-The root Makefile must provide a phony `data.migrations` target that runs
-Django's `makemigrations` through `$(PYTHON)` to generate migration files
-for pending model changes. Use `make data.migrations` after changing models.
-
-The root Makefile must provide a phony `data.migrate` target that applies
-pending Django migrations to the local development database through
-`$(PYTHON)`. Use `make data.migrate` in development instructions. The default
-database is `src/db.sqlite3`, with `DJANGO_DATABASE_PATH` available as an
-override.
-
-The root Makefile must provide phony `data.export` and `data.import`
-targets that use `$(PYTHON)` to export and load a Django JSON fixture
-at `var/django-db.json`. Create the root `var/` directory on export.
-Both targets use the local development database and honor
-`DJANGO_DATABASE_PATH`.
-Before loading the fixture, `make data.import` must copy the local SQLite
-database file to `var/django-db.sqlite3` if the source file exists. Stop
-the import if the copy fails.
+This project is the standalone `rfc5646` Python library.
 
 ## Project Structure
 
 ### High-level
 
-- By default, follow established Python, Django, and Django REST Framework
-  conventions.
+- By default, follow established Python conventions.
 - Otherwise, follow existing project conventions unless they conflict with
   these instructions.
 - Prioritize readability, maintainability, security, testability, and
@@ -47,7 +19,7 @@ the import if the copy fails.
 Use the following project structure as the architectural convention:
 
 ```text
-django-media-tracker/
+rfc5646/
 ├── AGENTS.md
 ├── README.markdown
 ├── pyproject.toml
@@ -55,31 +27,9 @@ django-media-tracker/
 ├── requirements-dev.txt
 ├── .gitignore
 └── src/
-    ├── manage.py
-    ├── django_media_tracker/
+    ├── rfc5646/
     │   ├── __init__.py
-    │   ├── settings.py
-    │   ├── urls.py
-    │   ├── asgi.py
-    │   ├── wsgi.py
-    │   ├── apps/
-    │   │   ├── __init__.py
-    │   │   ├── media/
-    │   │   │   ├── __init__.py
-    │   │   │   ├── apps.py
-    │   │   │   ├── models.py
-    │   │   │   ├── admin.py
-    │   │   │   ├── serializers.py
-    │   │   │   ├── views.py
-    │   │   │   ├── urls.py
-    │   │   │   ├── tests/
-    │   │   │   │   ├── __init__.py
-    │   │   │   │   ├── test_models.py
-    │   │   │   │   ├── test_serializers.py
-    │   │   │   │   └── test_views.py
-    │   │   │   └── migrations/
-    │   │   │       └── __init__.py
-    │   │   └── ...
+    │   ├── README.markdown
     │   ├── common/
     │   │   ├── __init__.py
     │   │   └── ...
@@ -90,27 +40,15 @@ django-media-tracker/
 
 ### Source Code Organization
 
-- All Python files must be located under `src/`.
-- Do not create Python modules or packages in the repository root.
-- The Django project configuration package must be named
-  `django_media_tracker`.
-- Django project configuration belongs in `src/django_media_tracker/`.
-- All Django applications must reside in `src/django_media_tracker/apps/`.
-- Register applications using their complete Python package paths, such as
-  `django_media_tracker.apps.media`.
-- Keep shared application-independent functionality in
-  `src/django_media_tracker/common/`.
-- Avoid unnecessary packages or abstraction layers.
-- Keep each Django application focused on a clearly defined responsibility.
-- Avoid circular dependencies between applications.
+Keep all Python files under `src/`. The core package and bundled data
+live in `src/rfc5646/`.
 
 ### Tests
 
 - Tests must be stored under `src/`.
     - Do not create a top-level `tests/` directory outside `src/`.
 - Place tests alongside the code they exercise.
-- Prefer a `tests/` subdirectory within each Django application.
-- Place project-level tests in `src/django_media_tracker/tests/`.
+- Place project-level tests in `src/rfc5646/tests/`.
 - Name test modules using the `test_*.py` convention.
 - Organize tests by the component being tested.
 - Keep tests independent, deterministic, and repeatable.
@@ -213,7 +151,7 @@ Configure formatting and linting tools to respect these conventions.
 - Put docstring opening and closing double quotes on their own lines.
     - Start the summary on the line after the opening quotes.
 - Ruff checks the quotes and summary placement for multiline docstrings.
-- The Django test suite also checks for single-line docstrings in Python
+- The test suite also checks for single-line docstrings in Python
   files listed by Git.
 
 Examples:
@@ -224,107 +162,12 @@ Format docstrings to always be multiple lines.
 """
 ```
 
-
-## Django Best Practices
-
-### Architecture
-
-- Follow Django's established project and application conventions.
-- Keep views focused on HTTP request and response handling.
-- Put complex business logic in appropriate service or domain modules.
-- Keep model methods focused on model-related behavior.
-- Use custom managers and QuerySets for reusable database queries.
-- Avoid putting substantial business logic in model `save()` methods.
-- Avoid unnecessary signals.
-- Prefer explicit dependencies over hidden application coupling.
-- Keep applications loosely coupled.
-
-### Models and Database
-
-- Use Django's ORM whenever practical.
-- Define explicit model relationships and appropriate database constraints.
-- Use meaningful `related_name` values.
-- Add database indexes when justified by query patterns.
-- Avoid N+1 queries using `select_related()` and `prefetch_related()`.
-- Use transactions for operations that must be atomic.
-- Use `DecimalField` rather than floating-point fields for exact decimal
-  values.
-- Define appropriate `on_delete` behavior for relationships.
-- Generate migrations whenever model definitions change.
-- Review generated migrations before committing them.
-- Never modify migrations that have already been applied in shared
-  environments.
-- Avoid raw SQL unless there is a demonstrated need.
-
-### Django Settings
+## Settings
 
 - Keep environment-specific configuration out of source code.
 - Read secrets and sensitive configuration from environment variables.
 - Never commit passwords, API keys, tokens, or credentials.
-- Keep `DEBUG = False` in production.
-- Configure `ALLOWED_HOSTS` appropriately.
-- Separate development, testing, and production configuration where
-  appropriate.
 - Avoid hardcoding environment-specific URLs, paths, and credentials.
-
-### Security
-
-- Use Django's built-in authentication and authorization facilities.
-- Apply CSRF protection where applicable.
-- Validate all user-supplied input.
-- Use Django's ORM to avoid SQL injection.
-- Never disable security middleware without a documented reason.
-- Avoid unsafe use of `mark_safe`, `eval`, and `exec`.
-- Protect sensitive data in logs and API responses.
-- Apply appropriate permissions to all protected functionality.
-
-## Django REST Framework
-
-Use Django REST Framework (DRF) for all API endpoints.
-
-### API Architecture
-
-- Use serializers for request validation and response serialization.
-- Use DRF views, APIView, or ViewSets as appropriate.
-- Prefer ModelViewSet or ReadOnlyModelViewSet when appropriate.
-- Use routers for registering ViewSets.
-- Keep views thin and move complex business logic into appropriate service
-  modules.
-- Use explicit serializers rather than exposing model fields indiscriminately.
-- Define permissions explicitly.
-- Use authentication classes appropriate to the application.
-- Apply pagination to collection endpoints.
-- Use filtering and ordering consistently.
-- Follow REST conventions for HTTP methods and status codes.
-
-### Serializers
-
-- Validate all incoming data through serializers.
-- Use explicit field definitions where appropriate.
-- Implement custom validation in serializer validation methods.
-- Avoid putting substantial business logic in serializers.
-- Use read-only fields for values that clients must not modify.
-- Avoid exposing sensitive model attributes.
-
-### API Security
-
-- Never assume that authentication alone provides authorization.
-- Apply object-level permissions when necessary.
-- Validate ownership and access rights before modifying resources.
-- Avoid exposing internal database identifiers or sensitive information
-  unnecessarily.
-- Use appropriate throttling for endpoints that require it.
-- Return consistent and meaningful API error responses.
-
-### API Testing
-
-- Use DRF's APIClient or APITestCase for API tests.
-- Test successful and unsuccessful requests.
-- Test authentication and permission enforcement.
-- Test input validation.
-- Test HTTP status codes and response structures.
-- Test object-level authorization.
-- Test pagination, filtering, and ordering where implemented.
 
 ## Dependency Management and Packaging
 
@@ -357,19 +200,15 @@ requires = [
 build-backend = 'setuptools.build_meta'
 
 [project]
-name = 'django-media-tracker'
+name = 'rfc5646'
 version = '0.1.0'
-description = 'A Django application for tracking media collections'
+description = 'Language tags and locale reference data for Python'
 requires-python = '>=3.11'
-dependencies = [
-    'Django>=5.2,<6.0',
-    'djangorestframework>=3.16,<4.0',
-]
+dependencies = []
 
 [project.optional-dependencies]
 dev = [
     'pytest',
-    'pytest-django',
     'coverage',
     'ruff',
     'mypy',
@@ -383,12 +222,11 @@ where = [
     'src',
 ]
 include = [
-    'django_media_tracker*',
+    'rfc5646*',
 ]
 ```
 
-Adjust dependency versions to the project's actual supported Python and Django
-versions.
+Adjust dependency versions to the project's supported Python versions.
 
 ### pip Usage
 
@@ -419,7 +257,7 @@ dependencies declared in `pyproject.toml`.
 
 ## Testing Strategy
 
-- Use Django's testing framework or pytest with pytest-django.
+- Use Python's unittest framework.
 - Place tests alongside the code they exercise.
 - Use descriptive test names that explain the expected behavior.
 - Test both successful and unsuccessful execution paths.
@@ -450,7 +288,7 @@ adding a formatter, linter, or Python test suite.
   setup and checks. Give the test suite local defaults in the Makefile.
 - Test every combination of supported Python minor versions and Linux
   releases. Use maintained stable Python releases supported by both the
-  project and its Django version. Include Debian stable and Debian LTS
+  project. Include Debian stable and Debian LTS
   releases, plus Ubuntu releases in standard support, including interim
   releases. Update the matrix as support changes.
 
@@ -480,7 +318,6 @@ strings to ensure they use double quotes.
 ## Logging
 
 - Use Python's standard `logging` module.
-- Configure logging through Django settings.
 - Never use `print()` for application logging.
 - Include useful contextual information in log messages.
 - Never log passwords, authentication tokens, or other sensitive information.
@@ -508,10 +345,6 @@ inaccessible.
 
 The repository-root `.venv` may be created, updated, and used for project
 development commands and dependency installation.
-
-The default local SQLite database at `src/db.sqlite3` may be created,
-read, and modified for project development, including migrations. Keep it
-ignored and never commit it to source control.
 
 The repository-root `var/` directory may be created, read, and written
 for project development. Keep it and its contents ignored and never
@@ -561,20 +394,17 @@ Do not use `git clean` or other destructive cleanup commands.
 When working on this project:
 
 1. Read this `AGENTS.md` before making changes.
-2. Inspect the repository structure while respecting `.gitignore`.
-3. Read relevant source files and tests before modifying them.
-4. Keep all Python code under `src/`.
-5. Place all Django applications under `src/django_media_tracker/apps/`.
-6. Place tests alongside the code they test.
-7. Follow the established Python and Django conventions.
-8. Use Django REST Framework for API functionality.
-9. Use pip and setuptools for dependency management and packaging.
-10. Update or create tests for behavioral changes.
-11. Generate and review migrations when modifying models.
-12. Update documentation when changing application behavior or configuration.
-13. Run relevant tests and quality checks after making changes.
-14. Follow the ignored-file protection and its documented exceptions.
-15. Report any tests or checks that could not be executed.
+1. Inspect the repository structure while respecting `.gitignore`.
+1. Read relevant source files and tests before modifying them.
+1. Keep all Python code under `src/`.
+1. Place tests alongside the code they test.
+1. Follow established Python conventions.
+1. Use pip and setuptools for dependency management and packaging.
+1. Update or create tests for behavioral changes.
+1. Update documentation when changing application behavior or configuration.
+1. Run relevant tests and quality checks after making changes.
+1. Follow the ignored-file protection and its documented exceptions.
+1. Report any tests or checks that could not be executed.
 
 When implementing a feature, prefer the smallest maintainable change that
 satisfies the requirements.

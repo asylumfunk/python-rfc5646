@@ -1,0 +1,59 @@
+# BCP 47 language tags
+
+Use `LanguageTag` to parse a tag string or build a tag from its components.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('en-Latn')
+assert tag.is_valid
+assert str(tag) == 'en'
+
+tag = LanguageTag(language='sr', script='Latn', region='RS')
+assert str(tag) == 'sr-Latn-RS'
+```
+
+Pass variants and private-use subtags as ordered sequences and extensions as
+ordered `(singleton, payload)` pairs, such as `('u', 'ca-gregory')`.
+`is_valid` checks syntax, registration, and extlang and variant prefixes.
+Rendering raises `ValueError` for invalid tags and canonicalizes valid tags by
+default. Set `canonicalize=False` to retain the supplied subtags with
+conventional casing. Extensions `t` and `u` are checked for registration and
+structure. Payload-specific validation is outside the validator's scope.
+[RFC 5646](https://www.rfc-editor.org/rfc/rfc5646.html)
+
+## Registry lookups
+
+`rfc5646.subtag.iana` exposes `LANGUAGES`, `EXTLANGS`, `SCRIPTS`,
+`REGIONS`, `VARIANTS`, `GRANDFATHERED`, and `REDUNDANT` as read-only,
+case-insensitive mappings. For example, look up `iana.REGIONS['us']`.
+Private-use ranges are available as individual entries in the language, script,
+and region collections.
+
+Language, script, and region records link to their reference entries through
+`.language`, `.iso_script`, and `.region`, respectively. See the
+[language](../language/README.markdown), [script](../script/README.markdown),
+and [geography](../geography/README.markdown) guides for related lookups.
+[IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
+
+## Observed language tags
+
+From the repository root, extract tags from saved UTF-8 HTML with:
+
+```sh
+make refresh.corpus CORPUS_ARGS='var/page.html var/observations.csv --source https://www.wikipedia.org/ --capture-date 2026-12-08'
+```
+
+Pass the input path, output CSV path, original URL, and capture date.
+Use `--format cldr` for CLDR's `availableLocales.json` or `--format firefox`
+for Firefox's `all-locales`. CLDR uses the `full` list. Exports retain
+observed values, including legacy source identifiers such as Firefox's
+`ja-JP-mac`. The validation results are diagnostic.
+[CLDR locale list](https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-core/availableLocales.json) ·
+[Firefox locale list](https://raw.githubusercontent.com/mozilla-firefox/firefox/main/browser/locales/all-locales)
+
+The HTTP Archive markup and hreflang analyses provide queries for larger
+samples. Preserve original values when adapting those queries. The HTML
+command also accepts individual UTF-8 captures extracted from Common Crawl.
+[HTTP Archive markup analysis](https://almanac.httparchive.org/en/2024/markup#document-language) ·
+[HTTP Archive hreflang analysis](https://almanac.httparchive.org/en/2024/seo#hreflang-implementation)
