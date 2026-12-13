@@ -39,7 +39,7 @@ content-type = 'text/markdown'
 dev = [
     'build',
     'ruff',
-    'twine',
+    'twine>=7',
 ]
 
 [tool.setuptools]
