@@ -44,6 +44,7 @@ class SnapshotRefresh:
 
         fetch = data.DownloadCache()
         failures: list[str] = []
+        changed_paths: set[Path] = set()
         sil_checksums: dict[str, str] = {}
         for dataset in data.DATASETS:
             destination = paths[dataset.name]
@@ -56,6 +57,7 @@ class SnapshotRefresh:
                 changed = existing_contents != contents
                 if changed:
                     self._replace_file(destination, contents)
+                    changed_paths.add(destination.resolve())
                 if (
                     dataset.filename in data.SIL_SNAPSHOT_FILENAMES
                     and destination.resolve()
@@ -85,7 +87,9 @@ class SnapshotRefresh:
 
         try:
             if README_PATH.is_file():
-                self._update_readme(paths, fetch.last_modified, fetch.contents)
+                self._update_readme(
+                    paths, fetch.last_modified, fetch.contents, changed_paths
+                )
         except (OSError, ValueError) as error:
             failures.append(f'licensing README: {error}')
         if failures:
@@ -115,6 +119,7 @@ class SnapshotRefresh:
         paths: dict[str, Path],
         remote_dates: dict[str, str | None],
         source_contents: dict[str, bytes],
+        changed_paths: set[Path],
     ) -> None:
         """
         Regenerate the marked data-source table from the dataset registry.
@@ -128,11 +133,13 @@ class SnapshotRefresh:
             raise ValueError('locale data-source markers are out of order')
 
         statuses = {}
+        sync_dates = {}
         for row in readme[start:end].splitlines():
-            columns = row.split(' | ')
+            columns = row.strip('| ').split(' | ')
             match = re.match(r'^\| \[([^\]]+)\]\(', row)
             if match and len(columns) == 8:
                 statuses[match.group(1)] = columns[5]
+                sync_dates[match.group(1)] = columns[7]
 
         notes = {
             filename: number
@@ -161,10 +168,14 @@ class SnapshotRefresh:
             # only when no bundled copy exists (as in isolated command tests).
             bundled = data.REFERENCE_DIRECTORY / dataset.filename
             timestamp_path = bundled if bundled.exists() else path
+            local_time = ''
+            if timestamp_path.resolve() not in changed_paths:
+                local_time = sync_dates.get(dataset.filename, '')
+            if not local_time:
+                local_time = self._local_timestamp(timestamp_path)
             modified = self._remote_date(
-                dataset, remote_dates, source_contents, timestamp_path
+                dataset, remote_dates, source_contents, local_time
             )
-            local_time = self._local_timestamp(timestamp_path)
             file_format, encoding = dataset.format.rsplit(', ', 1)
             sources = ', '.join(
                 f'[{html.escape(label)}]({url})' for label, url in dataset.sources
@@ -189,7 +200,7 @@ class SnapshotRefresh:
         dataset: data.Dataset,
         remote_dates: dict[str, str | None],
         source_contents: dict[str, bytes],
-        path: Path,
+        local_date: str,
     ) -> str:
         """
         Return the earliest known source date or a marked local fallback.
@@ -209,9 +220,8 @@ class SnapshotRefresh:
                     dates.append(match.group(1))
         if dates:
             return min(dates)
-        if path.exists():
-            timestamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
-            return f'{timestamp:%Y-%m-%d}<a href="#remote-date-note">*</a>'
+        if local_date:
+            return f'{local_date}<a href="#remote-date-note">*</a>'
         return ''
 
     @staticmethod
