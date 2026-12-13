@@ -2,8 +2,12 @@
 set -eu
 
 snapshot_dir=src/rfc5646/data/
-branch=automation/refresh-data
+branch=chore/data/refresh
 ref="refs/heads/$branch"
+commit_message='chore(data): refresh reference data'
+pr_title="${commit_message}"
+# shellcheck disable=SC2016
+pr_body='Update tracked reference snapshots using `make refresh.data`.'
 
 if ! git diff --cached --quiet; then
     echo 'The snapshot publisher requires an empty staging area.' >&2
@@ -50,13 +54,13 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
 else
     set --
 fi
-git "$@" commit -m 'chore: refresh reference data'
+git "$@" commit -m "${commit_message}"
 remote_git push --force-with-lease="$ref:$previous_commit" origin "HEAD:$ref"
 
 if [ -z "$open_pr" ]; then
     gh pr create --repo "$GH_REPO" --base "$BASE_BRANCH" --head "$branch" \
-        --title 'Refresh reference data' \
-        --body 'Update tracked reference snapshots using `make refresh.data`.'
+        --title "${pr_title}" \
+        --body "${pr_body}"
 else
     echo "Updated $open_pr"
 fi

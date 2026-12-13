@@ -89,7 +89,7 @@ class RefreshDataPullRequestTests(TestCase):
         """
         Update a single open PR and create a new one after closure.
         """
-        branch = 'automation/refresh-data'
+        branch = 'chore/data/refresh'
         self.snapshot.write_text('first update\n', encoding='utf-8')
         self.license_table.write_text('new metadata\n', encoding='utf-8')
         (self.repo / 'unrelated').write_text('unrelated edit\n', encoding='utf-8')

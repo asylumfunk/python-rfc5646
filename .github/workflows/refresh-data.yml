@@ -1,15 +1,31 @@
+# About
+# =====
+# This workflow runs monthly.
+# It opens or updates a pull request when tracked snapshots change.
+# Reserve branch `chore/data/refresh` for the workflow.
+#
+# Setup
+# =====
+# In the repository’s Actions settings, enable
+# **Allow GitHub Actions to create and approve pull requests**.
+# A collaborator with write access can approve the PR's workflow runs
+# from the pull request page.
+#
+# Submit
+# ======
+# For local publication after `make refresh.data`, run
+# `make refresh.data.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
+# from a checkout of the default branch with an empty staging area.
+# Git uses your configured credentials for `origin` and your commit identity.
+# The GitHub CLI uses your local authentication to manage the pull request.
 name: Refresh reference data
-
 on:
   schedule:
     - cron: '17 4 1 * *'
   workflow_dispatch:
-
 permissions: {}
-
 concurrency:
   group: refresh-reference-data
-
 jobs:
   refresh:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
