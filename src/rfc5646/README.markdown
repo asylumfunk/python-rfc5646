@@ -1,4 +1,4 @@
-# Locales
+# rfc5646
 
 Use `rfc5646` to validate and canonicalize BCP 47 language tags and look up
 language, script, country, and region codes.
