@@ -1,0 +1,133 @@
+"""
+Exercise the refresh publisher against a local Git remote.
+"""
+
+from os import environ
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+
+class RefreshDataPullRequestTests(TestCase):
+    """
+    Verify branch updates and PR creation with a fake GitHub CLI.
+    """
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.repo = self.root / 'repo'
+        self.repo.mkdir()
+        self.remote = self.root / 'remote'
+        self.script = Path(__file__).resolve().parents[3] / 'bin/refresh_data_pr.sh'
+        self.gh = self.root / 'gh'
+        self.gh.write_text(
+            '#!/bin/sh\n'
+            'echo "$2" >> "$GH_LOG"\n'
+            'if [ "$2" = list ]; then printf "%s" "$OPEN_PR"; fi\n',
+            encoding='utf-8',
+        )
+        self.gh.chmod(0o755)
+        self.log = self.root / 'gh.log'
+        self.snapshot = self.repo / 'src/rfc5646/data/snapshot.txt'
+        self.license_table = self.repo / 'LICENSES/README.markdown'
+        for path in (self.snapshot, self.license_table, self.repo / 'unrelated'):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('original\n', encoding='utf-8')
+        self.git('init', '-b', 'main')
+        self.git('config', 'user.name', 'Test')
+        self.git('config', 'user.email', 'test@example.com')
+        self.git('init', '--bare', str(self.remote))
+        self.git('remote', 'add', 'origin', str(self.remote))
+        self.git('add', '.')
+        self.git('commit', '-m', 'Initial data')
+        self.git('push', 'origin', 'main')
+        self.git('checkout', '--detach', 'main')
+
+    def git(self, *args: str) -> str:
+        """
+        Run Git in the temporary checkout.
+        """
+        return run(
+            ('git', *args), cwd=self.repo, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    def publish(self, open_pr: str = '', *, actions: bool = False) -> int:
+        """
+        Run the publisher and return its exit status.
+        """
+        result = run(
+            ('sh', str(self.script)),
+            cwd=self.repo,
+            env={
+                **environ,
+                'PATH': f'{self.root}:{environ["PATH"]}',
+                'BASE_BRANCH': 'main',
+                'GH_REPO': 'test/repo',
+                'GITHUB_ACTIONS': 'true' if actions else 'false',
+                'GH_LOG': str(self.log),
+                'OPEN_PR': open_pr,
+            },
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode:
+            self.last_error = result.stderr
+        return result.returncode
+
+    def test_metadata_only_change_skips_github(self) -> None:
+        """
+        Skip GitHub when tracked snapshot contents are unchanged.
+        """
+        self.license_table.write_text('metadata only\n', encoding='utf-8')
+        self.snapshot.with_name('untracked.txt').touch()
+        self.assertEqual(self.publish(), 0)
+        self.assertFalse(self.log.exists())
+
+    def test_create_update_and_recreate_refresh_pr(self) -> None:
+        """
+        Update a single open PR and create a new one after closure.
+        """
+        branch = 'chore/data/refresh'
+        self.snapshot.write_text('first update\n', encoding='utf-8')
+        self.license_table.write_text('new metadata\n', encoding='utf-8')
+        (self.repo / 'unrelated').write_text('unrelated edit\n', encoding='utf-8')
+        self.assertEqual(self.publish(), 0)
+        first_tip = self.git('rev-parse', f'origin/{branch}')
+        self.assertEqual(
+            self.git('show', '-s', '--format=%ae', first_tip), 'test@example.com'
+        )
+        changed = self.git('diff', '--name-only', 'main', first_tip)
+        self.assertEqual(
+            changed.splitlines(),
+            [
+                'LICENSES/README.markdown',
+                'src/rfc5646/data/snapshot.txt',
+            ],
+        )
+        self.git('reset', '--hard', 'main')
+        self.snapshot.write_text('first update\n', encoding='utf-8')
+        self.assertEqual(self.publish('https://example.com/pull/1'), 0)
+        self.assertEqual(self.git('rev-parse', f'origin/{branch}'), first_tip)
+
+        self.snapshot.write_text('second update\n', encoding='utf-8')
+        self.assertEqual(self.publish('https://example.com/pull/1'), 0)
+        self.assertNotEqual(self.git('rev-parse', f'origin/{branch}'), first_tip)
+
+        self.git('reset', '--hard', 'main')
+        self.snapshot.write_text('third update\n', encoding='utf-8')
+        self.assertEqual(self.publish(), 0)
+        self.assertEqual(self.log.read_text(encoding='utf-8').count('create\n'), 2)
+
+    def test_failed_push_does_not_create_pr(self) -> None:
+        """
+        Stop before creating a PR if the remote rejects the branch.
+        """
+        hook = self.remote / 'hooks/pre-receive'
+        hook.write_text('#!/bin/sh\nexit 1\n', encoding='utf-8')
+        hook.chmod(0o755)
+        self.snapshot.write_text('new data\n', encoding='utf-8')
+        self.assertNotEqual(self.publish(), 0)
+        self.assertIn('pre-receive hook declined', self.last_error)
+        self.assertEqual(self.log.read_text(encoding='utf-8'), 'list\n')

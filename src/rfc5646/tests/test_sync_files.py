@@ -375,6 +375,21 @@ class LocaleSyncFilesTests(TestCase):
             unchanged = self.output / 'country_un-m-49.csv'
             utime(unchanged, (1, 1))
             original_mtime = unchanged.stat().st_mtime_ns
+            readme = self.readme_path.read_text(encoding='utf-8')
+            original_row = next(
+                row
+                for row in readme.splitlines()
+                if row.startswith('| [country_un-m-49.csv]')
+            )
+            registry_row = next(
+                row
+                for row in readme.splitlines()
+                if row.startswith('| [language_iana-subtag-registry.txt]')
+            )
+            old_registry_row = registry_row.rsplit(' | ', 1)[0] + ' | 1970-01-01 |'
+            self.readme_path.write_text(
+                readme.replace(registry_row, old_registry_row), encoding='utf-8'
+            )
 
             registry = self.registry.replace(b'2026-11-18', b'2026-11-19')
             self.sources[data.IANA_URL] = registry
@@ -387,6 +402,9 @@ class LocaleSyncFilesTests(TestCase):
         )
         self.assertIn('Unchanged un-m-49 at ', output.getvalue())
         self.assertIn('Saved iana to ', output.getvalue())
+        updated_readme = self.readme_path.read_text(encoding='utf-8')
+        self.assertIn(original_row, updated_readme)
+        self.assertIn(registry_row.replace('2026-11-18', '2026-11-19'), updated_readme)
 
     def test_refresh_records_sil_download_checksums(self) -> None:
         """

@@ -58,6 +58,10 @@ for more details.
     - Run `refresh.data` for just the reference snapshots.
         - or `make refresh.data DATA_ARGS=--help` to see options.
 
+`make refresh.data` is run automatically monthly;
+any changes create a pull request.
+
+
 ## Releases
 
 See the [release guide](https://github.com/asylumfunk/python-rfc5646/blob/main/.github/workflows/RELEASE.markdown)
