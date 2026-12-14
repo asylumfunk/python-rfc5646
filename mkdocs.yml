@@ -1,0 +1,44 @@
+site_name: rfc5646
+site_url: https://asylumfunk.github.io/python-rfc5646/
+repo_url: https://github.com/asylumfunk/python-rfc5646
+site_dir: var/docs/site
+strict: true
+
+validation:
+  links:
+    anchors: warn
+
+hooks:
+  - src/docs_hooks.py
+
+nav:
+  - Home: README.markdown
+  - Guides:
+      - Overview: reference/README.markdown
+      - Language tags: reference/subtag/README.markdown
+      - Languages: reference/language/README.markdown
+      - Scripts: reference/script/README.markdown
+      - Geography: reference/geography/README.markdown
+  - API reference:
+      - Language tags: api/subtag.markdown
+      - Languages: api/language.markdown
+      - Scripts: api/script.markdown
+      - Geography: api/geography.markdown
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths:
+            - src
+          options:
+            allow_inspection: false
+            docstring_style: null
+            show_root_heading: true
+            heading_level: 2
+
+theme:
+  name: mkdocs
+  color_mode: auto
+  user_color_mode_toggle: true

@@ -1,0 +1,101 @@
+"""
+Verify that MkDocs publishes the repository guides at their navigation paths.
+"""
+
+import unittest
+from pathlib import Path
+
+from mkdocs.config import load_config
+from mkdocs.structure.files import Files
+from mkdocs.structure.pages import Page
+
+
+class DocsHooksTests(unittest.TestCase):
+    """
+    Check the source and destination of each registered guide.
+    """
+
+    def test_registers_repository_guides_at_site_paths(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        config = load_config(config_file=str(root / 'mkdocs.yml'))
+        files = Files([])
+        self.assertIs(config.plugins.on_files(files, config=config), files)
+
+        sources = {
+            file.src_uri: Path(file.abs_src_path).relative_to(root).as_posix()
+            for file in files
+        }
+        self.assertEqual(
+            sources,
+            {
+                'README.markdown': 'README.markdown',
+                'reference/README.markdown': 'src/rfc5646/README.markdown',
+                'reference/subtag/README.markdown': (
+                    'src/rfc5646/subtag/README.markdown'
+                ),
+                'reference/language/README.markdown': (
+                    'src/rfc5646/language/README.markdown'
+                ),
+                'reference/script/README.markdown': (
+                    'src/rfc5646/script/README.markdown'
+                ),
+                'reference/geography/README.markdown': (
+                    'src/rfc5646/geography/README.markdown'
+                ),
+            },
+        )
+
+    def test_resolves_file_links_for_published_guides(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        config = load_config(config_file=str(root / 'mkdocs.yml'))
+        files = config.plugins.on_files(Files([]), config=config)
+        github = f'{config.repo_url}/blob/main/'
+        cases = (
+            (
+                'README.markdown',
+                'src/rfc5646/README.markdown',
+                'reference/README.markdown',
+            ),
+            (
+                'reference/subtag/README.markdown',
+                '../geography/README.markdown',
+                '../geography/README.markdown',
+            ),
+            (
+                'reference/script/README.markdown',
+                'iso15924.py',
+                f'{github}src/rfc5646/script/iso15924.py',
+            ),
+            (
+                'reference/script/README.markdown',
+                '../data/scripts_iso-15924.txt',
+                f'{github}src/rfc5646/data/scripts_iso-15924.txt',
+            ),
+            (
+                'reference/README.markdown',
+                '../../LICENSES/README.markdown?view=1#data-sources',
+                f'{github}LICENSES/README.markdown?view=1#data-sources',
+            ),
+            (
+                'reference/README.markdown',
+                'missing.markdown',
+                'missing.markdown',
+            ),
+            (
+                'reference/README.markdown',
+                '#locale-reference-files',
+                '#locale-reference-files',
+            ),
+            (
+                'reference/README.markdown',
+                'https://example.org/guide',
+                'https://example.org/guide',
+            ),
+        )
+        for source, target, expected in cases:
+            with self.subTest(source=source, target=target):
+                page = Page(None, files.get_file_from_path(source), config)
+                markdown = config.plugins.on_page_markdown(
+                    f'[Link]({target})', page=page, config=config, files=files
+                )
+                self.assertEqual(markdown, f'[Link]({expected})')

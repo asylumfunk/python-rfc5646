@@ -1,0 +1,66 @@
+# Update
+# ======
+# Edit the repository guides (`docs/**/*.markdown`)
+# or Python docstrings to update the published content.
+
+# Build
+# =====
+# Run `make docs.build` to build the site in `var/docs/site/`.
+#
+# Deploy
+# ======
+# GitHub Actions checks the documentation on pull requests
+# and deploys it on pushes to `main`.
+#
+# Enable
+# ======
+# To enable the first deployment,
+# select **GitHub Actions** as the publishing source
+# under **Settings → # Pages**.
+name: Documentation
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: documentation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Build documentation
+        run: make docs.build
+      - name: Upload Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: var/docs/site
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

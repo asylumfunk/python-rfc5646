@@ -5,7 +5,7 @@ PYTHON := $(VENV)/bin/python
 BOOTSTRAP_PYTHON ?= python3
 PUBLISH_CHECK_ONLY ?= 1
 export PUBLISH_CHECK_ONLY RELEASE_TAG
-.PHONY: venv venv.install refresh refresh.data refresh.data.pr refresh.corpus test test.lint test.format test.python publish.pypi
+.PHONY: venv venv.install refresh refresh.data refresh.data.pr refresh.corpus test test.lint test.format test.python docs.build publish.pypi
 
 venv:
 	@if [ ! -x "$(PYTHON)" ]; then $(BOOTSTRAP_PYTHON) -m venv "$(VENV)"; fi
@@ -39,6 +39,9 @@ test.format: venv.install
 
 test.python: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
+
+docs.build: venv.install
+	PYTHONDONTWRITEBYTECODE=1 "$(PYTHON)" -B -m mkdocs build --strict
 
 publish.pypi: venv.install
 	"$(PYTHON)" -B src/release.py
