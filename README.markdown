@@ -42,7 +42,8 @@ assert str(tag) == 'en-US'
 ```
 
 See the [rfc5646 reference guide](https://github.com/asylumfunk/python-rfc5646/blob/main/src/rfc5646/README.markdown)
-for more details.
+and the [published documentation](https://asylumfunk.github.io/python-rfc5646/)
+for usage guides and an API reference.
 
 ## Development
 

@@ -24,7 +24,7 @@ license-files = [
 
 [project.urls]
 Repository = 'https://github.com/asylumfunk/python-rfc5646'
-Documentation = 'https://github.com/asylumfunk/python-rfc5646/blob/main/src/rfc5646/README.markdown'
+Documentation = 'https://asylumfunk.github.io/python-rfc5646/'
 Issues = 'https://github.com/asylumfunk/python-rfc5646/issues'
 
 [project.scripts]
@@ -38,6 +38,8 @@ content-type = 'text/markdown'
 [project.optional-dependencies]
 dev = [
     'build',
+    'mkdocs>=1.6,<2',
+    'mkdocstrings[python]>=0.29',
     'ruff',
     'twine>=7',
 ]
