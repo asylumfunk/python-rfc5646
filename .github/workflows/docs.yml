@@ -1,3 +1,22 @@
+# Update
+# ======
+# Edit the repository guides (`docs/**/*.markdown`)
+# or Python docstrings to update the published content.
+
+# Build
+# =====
+# Run `make docs.build` to build the site in `var/docs/site/`.
+#
+# Deploy
+# ======
+# GitHub Actions checks the documentation on pull requests
+# and deploys it on pushes to `main`.
+#
+# Enable
+# ======
+# To enable the first deployment,
+# select **GitHub Actions** as the publishing source
+# under **Settings → # Pages**.
 name: Documentation
 
 on:
