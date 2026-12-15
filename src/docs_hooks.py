@@ -60,7 +60,7 @@ def on_page_markdown(
     published = {
         Path(file.abs_src_path): file.src_uri
         for file in files
-        if file.generated_by == page.file.generated_by
+        if file.abs_src_path is not None and not file.inclusion.is_excluded()
     }
 
     def replace_link(match: re.Match[str]) -> str:
