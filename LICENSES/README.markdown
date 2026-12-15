@@ -297,3 +297,16 @@ The Unicode Consortium’s
 ##### License, Terms, and/or Copyright
 
 - [Unicode v3 CLDR License](Unicode-3.0_CLDR.txt)
+
+
+## Standards & Specifications
+
+### RFC 5646
+
+The [local plain-text copy](../docs/reference/rfc5646.txt) is an unmodified
+copy of the [RFC Editor publication](https://www.rfc-editor.org/rfc/rfc5646.txt).
+
+#### License, Terms, and/or Copyright
+
+It retains the original copyright notice and is redistributed under the
+[IETF Trust Legal Provisions](https://trustee.ietf.org/documents/trust-legal-provisions/).

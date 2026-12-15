@@ -20,7 +20,6 @@ Rendering raises `ValueError` for invalid tags and canonicalizes valid tags by
 default. Set `canonicalize=False` to retain the supplied subtags with
 conventional casing. Extensions `t` and `u` are checked for registration and
 structure. Payload-specific validation is outside the validator's scope.
-[RFC 5646](https://www.rfc-editor.org/rfc/rfc5646.html)
 
 ## Registry lookups
 
