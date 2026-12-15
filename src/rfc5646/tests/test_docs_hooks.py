@@ -7,6 +7,7 @@ from pathlib import Path
 
 from mkdocs.config import load_config
 from mkdocs.structure.files import Files
+from mkdocs.structure.files import get_files
 from mkdocs.structure.pages import Page
 
 
@@ -48,9 +49,14 @@ class DocsHooksTests(unittest.TestCase):
     def test_resolves_file_links_for_published_guides(self) -> None:
         root = Path(__file__).resolve().parents[3]
         config = load_config(config_file=str(root / 'mkdocs.yml'))
-        files = config.plugins.on_files(Files([]), config=config)
+        files = config.plugins.on_files(get_files(config), config=config)
         github = f'{config.repo_url}/blob/main/'
         cases = (
+            (
+                'reference/subtag/README.markdown',
+                '../../../docs/reference/rfc5646.txt',
+                '../rfc5646.txt',
+            ),
             (
                 'README.markdown',
                 'src/rfc5646/README.markdown',
