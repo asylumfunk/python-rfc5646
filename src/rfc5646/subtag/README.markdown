@@ -56,3 +56,15 @@ samples. Preserve original values when adapting those queries. The HTML
 command also accepts individual UTF-8 captures extracted from Common Crawl.
 [HTTP Archive markup analysis](https://almanac.httparchive.org/en/2024/markup#document-language) ·
 [HTTP Archive hreflang analysis](https://almanac.httparchive.org/en/2024/seo#hreflang-implementation)
+
+### Transformed content
+
+`LanguageTag('und-t-und-latn-m0-ungegn')` exposes its source and fields
+through `.transformed_extension`. The extension checks field registrations
+against bundled CLDR data. Canonicalization resolves eligible aliases,
+lowercases the extension, and sorts fields by key. Deprecated source
+subtags can canonicalize to their preferred forms. Aliases must fit the
+tag grammar, and `x0` accepts open-ended values.
+
+See [RFC 6497](../../../docs/reference/rfc6497.txt) and
+[UTS #35](https://unicode.org/reports/tr35/#t_Extension).

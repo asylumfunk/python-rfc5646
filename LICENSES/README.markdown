@@ -8,6 +8,10 @@
   transformations used to build derived files.
 - A local write date does not establish an upstream revision.
 
+The [local RFC 6497 text](../docs/reference/rfc6497.txt) is an unmodified
+copy of the [RFC Editor publication](https://www.rfc-editor.org/rfc/rfc6497.txt)
+and retains its original copyright notice.
+
 ## Release Status
 
 - Hold public uploads while the package includes restricted or
@@ -44,6 +48,14 @@ Dates are shown in UTC.
 | [language_unicode-cldr-groups.xml](../src/rfc5646/data/language_unicode-cldr-groups.xml) | [CLDR language containment](https://raw.githubusercontent.com/unicode-org/cldr/main/common/supplemental/languageGroup.xml) | XML | UTF-8 | Copy<sup><a href="#snapshot-note-14">14</a></sup> | Cleared | 2026-12-01<a href="#remote-date-note">*</a> | 2026-12-01 |
 | [scripts_iso-15924.txt](../src/rfc5646/data/scripts_iso-15924.txt) | [ISO 15924 code list](https://www.unicode.org/iso15924/iso15924.txt) | Semicolon-delimited text | UTF-8 | Copy<sup><a href="#snapshot-note-15">15</a></sup> | Cleared | 2025-04-25 | 2026-11-30 |
 | [scripts_unicode-cldr-metadata.csv](../src/rfc5646/data/scripts_unicode-cldr-metadata.csv) | [CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv) | CSV | UTF-8 | Copy<sup><a href="#snapshot-note-16">16</a></sup> | Cleared | 2026-11-30<a href="#remote-date-note">*</a> | 2026-11-30 |
+
+| [cldr/common/bcp47/transform-destination.xml](../src/rfc5646/data/cldr/common/bcp47/transform-destination.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform-destination.xml) | XML | UTF-8 | Copy | Cleared | | |
+| [cldr/common/bcp47/transform.xml](../src/rfc5646/data/cldr/common/bcp47/transform.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform.xml) | XML | UTF-8 | Copy | Cleared | | |
+| [cldr/common/bcp47/transform_hybrid.xml](../src/rfc5646/data/cldr/common/bcp47/transform_hybrid.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_hybrid.xml) | XML | UTF-8 | Copy | Cleared | | |
+| [cldr/common/bcp47/transform_ime.xml](../src/rfc5646/data/cldr/common/bcp47/transform_ime.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_ime.xml) | XML | UTF-8 | Copy | Cleared | | |
+| [cldr/common/bcp47/transform_keyboard.xml](../src/rfc5646/data/cldr/common/bcp47/transform_keyboard.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_keyboard.xml) | XML | UTF-8 | Copy | Cleared | | |
+| [cldr/common/bcp47/transform_mt.xml](../src/rfc5646/data/cldr/common/bcp47/transform_mt.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_mt.xml) | XML | UTF-8 | Copy | Cleared | | |
+| [cldr/common/bcp47/transform_private_use.xml](../src/rfc5646/data/cldr/common/bcp47/transform_private_use.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_private_use.xml) | XML | UTF-8 | Copy | Cleared | | |
 
 <!-- locale-data-sources:end -->
 
@@ -310,3 +322,6 @@ copy of the [RFC Editor publication](https://www.rfc-editor.org/rfc/rfc5646.txt)
 
 It retains the original copyright notice and is redistributed under the
 [IETF Trust Legal Provisions](https://trustee.ietf.org/documents/trust-legal-provisions/).
+
+The bundled CLDR transform XML files retain their upstream copyright notices
+and use the Unicode License V3 listed above.

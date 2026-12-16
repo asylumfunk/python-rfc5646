@@ -26,6 +26,7 @@ from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import unicode_cldr
 from rfc5646.script import iso15924
+from rfc5646.subtag.extension import t
 
 ISO_COUNTRY_ASSIGNMENTS_URL = (
     'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json'
@@ -637,6 +638,39 @@ def load_iana_registry(fetch: Download) -> bytes:
     return contents
 
 
+CLDR_BCP47_INDEX = 'https://api.github.com/repos/unicode-org/cldr/contents/common/bcp47'
+CLDR_BCP47_BASE = 'https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47'
+
+
+def _transform_dataset(filename: str) -> Dataset:
+    url = f'{CLDR_BCP47_BASE}/{filename}'
+
+    def load(fetch: Download) -> bytes:
+        listing = json.loads(fetch(CLDR_BCP47_INDEX))
+        unexpected = {
+            entry['name']
+            for entry in listing
+            if entry['name'].endswith('.xml')
+            and entry['name'].startswith(('transform', 'test_'))
+        }.difference(t.SNAPSHOT_NAMES)
+        if unexpected:
+            raise ValueError(
+                f'Unsupported CLDR BCP 47 files: {", ".join(sorted(unexpected))}.'
+            )
+        contents = fetch(url)
+        t.read_snapshot(contents)
+        return contents
+
+    return Dataset(
+        f'cldr-{filename.removesuffix(".xml").replace("_", "-")}',
+        f'cldr/common/bcp47/{filename}',
+        load,
+        (('CLDR transform registry', url),),
+        'XML, UTF-8',
+        'Copy',
+    )
+
+
 DATASETS = (
     Dataset(
         'iso-3166-1',
@@ -775,6 +809,7 @@ DATASETS = (
         'XML, UTF-8',
         'Copy',
     ),
+    *(_transform_dataset(filename) for filename in t.SNAPSHOT_NAMES),
     Dataset(
         'iana',
         'language_iana-subtag-registry.txt',
