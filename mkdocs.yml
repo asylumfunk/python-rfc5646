@@ -20,7 +20,9 @@ nav:
       - Scripts: reference/script/README.markdown
       - Geography: reference/geography/README.markdown
   - API reference:
-      - Language tags: api/subtag.markdown
+      - Language tags:
+          - IANA: api/subtag.markdown
+          - Extensions: api/subtag-extension.markdown
       - Languages: api/language.markdown
       - Scripts: api/script.markdown
       - Geography: api/geography.markdown
