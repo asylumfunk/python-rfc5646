@@ -342,6 +342,21 @@ strings to ensure they use double quotes.
 - Review changes for accidental debugging statements and credentials.
 - Keep documentation synchronized with application behavior.
 
+### Changelog
+
+- Maintain `CHANGELOG.markdown` at the repository root using
+  [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+  [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- Record notable changes since the latest release tag under `Unreleased`.
+  Group entries under applicable headings such as `Added`, `Changed`, and
+  `Fixed`.
+- At release time, move those entries into a section headed by the version
+  and its publication date (`YYYY-MM-DD`). Keep releases in reverse
+  chronological order below `Unreleased`.
+- Link `Unreleased` to the comparison from the latest release tag to `HEAD`.
+  Link each version to its release page or to the comparison with the
+  previous release tag.
+
 ### .gitignore Protection — Critical
 
 The `.gitignore` file defines files and directories that must be treated as
