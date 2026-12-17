@@ -2,21 +2,22 @@
 set -eu
 
 snapshot_dir=src/rfc5646/data/
+license_table=LICENSES/README.markdown
 branch=chore/data/refresh
 ref="refs/heads/$branch"
 commit_message='chore(data): refresh reference data'
 pr_title="${commit_message}"
 # shellcheck disable=SC2016
-pr_body='Update tracked reference snapshots using `make refresh.data`.'
+pr_body='Update tracked reference snapshots and licensing metadata using `make refresh.data`.'
 
 if ! git diff --cached --quiet; then
     echo 'The snapshot publisher requires an empty staging area.' >&2
     exit 1
 fi
 
-git add -u -- "$snapshot_dir"
+git add -u -- "$snapshot_dir" "$license_table"
 if git diff --cached --quiet; then
-    echo 'Tracked snapshots are unchanged.'
+    echo 'Tracked snapshots and licensing metadata are unchanged.'
     exit 0
 fi
 
@@ -40,14 +41,13 @@ open_pr=$(gh pr list --repo "$GH_REPO" --base "$BASE_BRANCH" --head "$branch" \
 
 if [ -n "$open_pr" ] && [ -n "$previous_commit" ]; then
     remote_git fetch --no-tags --depth=1 origin "$previous_commit"
-    if git diff --cached --quiet "$previous_commit" -- "$snapshot_dir"; then
-        git restore --staged -- "$snapshot_dir"
-        echo "The open refresh pull request already contains these snapshots: $open_pr"
+    if git diff --cached --quiet "$previous_commit" -- "$snapshot_dir" "$license_table"; then
+        git restore --staged -- "$snapshot_dir" "$license_table"
+        echo "The open refresh pull request already contains these changes: $open_pr"
         exit 0
     fi
 fi
 
-git add -u -- LICENSES/README.markdown
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
     set -- -c user.name='github-actions[bot]' \
         -c user.email='41898282+github-actions[bot]@users.noreply.github.com'

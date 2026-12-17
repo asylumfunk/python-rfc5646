@@ -76,11 +76,10 @@ class RefreshDataPullRequestTests(TestCase):
             self.last_error = result.stderr
         return result.returncode
 
-    def test_metadata_only_change_skips_github(self) -> None:
+    def test_unchanged_files_skip_github(self) -> None:
         """
-        Skip GitHub when tracked snapshot contents are unchanged.
+        Skip GitHub when snapshots and licensing metadata are unchanged.
         """
-        self.license_table.write_text('metadata only\n', encoding='utf-8')
         self.snapshot.with_name('untracked.txt').touch()
         self.assertEqual(self.publish(), 0)
         self.assertFalse(self.log.exists())
@@ -108,6 +107,7 @@ class RefreshDataPullRequestTests(TestCase):
         )
         self.git('reset', '--hard', 'main')
         self.snapshot.write_text('first update\n', encoding='utf-8')
+        self.license_table.write_text('new metadata\n', encoding='utf-8')
         self.assertEqual(self.publish('https://example.com/pull/1'), 0)
         self.assertEqual(self.git('rev-parse', f'origin/{branch}'), first_tip)
 
@@ -119,6 +119,18 @@ class RefreshDataPullRequestTests(TestCase):
         self.snapshot.write_text('third update\n', encoding='utf-8')
         self.assertEqual(self.publish(), 0)
         self.assertEqual(self.log.read_text(encoding='utf-8').count('create\n'), 2)
+
+    def test_publish_updates_licensing_metadata_only(self) -> None:
+        """
+        Publish date changes even when the snapshots are identical.
+        """
+        self.license_table.write_text('updated dates\n', encoding='utf-8')
+        self.assertEqual(self.publish(), 0)
+        branch = 'origin/chore/data/refresh'
+        self.assertEqual(
+            self.git('diff', '--name-only', 'main', branch),
+            'LICENSES/README.markdown',
+        )
 
     def test_failed_push_does_not_create_pr(self) -> None:
         """

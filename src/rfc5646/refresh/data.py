@@ -8,6 +8,7 @@ import re
 from argparse import ArgumentParser
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from datetime import timezone
 from email.utils import parsedate_to_datetime
 from functools import partial
@@ -15,6 +16,7 @@ from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
 from threading import RLock
+from urllib.parse import urlencode
 from urllib.request import Request
 from urllib.request import urlopen
 
@@ -86,6 +88,7 @@ class Dataset:
     format: str
     snapshot: str
     embedded_date_pattern: str | None = None
+    commit_history_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -642,8 +645,27 @@ CLDR_BCP47_INDEX = 'https://api.github.com/repos/unicode-org/cldr/contents/commo
 CLDR_BCP47_BASE = 'https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47'
 
 
+def github_file_revision(contents: bytes) -> tuple[str, str]:
+    """
+    Return the SHA and UTC committer date from a file history response.
+    """
+    commits = json.loads(contents)
+    if not isinstance(commits, list) or not commits:
+        raise ValueError('Missing upstream file history.')
+    revision = commits[0]
+    sha = revision['sha']
+    timestamp = revision['commit']['committer']['date']
+    if not re.fullmatch(r'[0-9a-f]{40}', sha) or not re.fullmatch(
+        r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z', timestamp
+    ):
+        raise ValueError('Invalid upstream file revision.')
+    return sha, date.fromisoformat(timestamp[:10]).isoformat()
+
+
 def _transform_dataset(filename: str) -> Dataset:
     url = f'{CLDR_BCP47_BASE}/{filename}'
+    query = urlencode(dict(sha='main', path=f'common/bcp47/{filename}', per_page=1))
+    history_url = f'https://api.github.com/repos/unicode-org/cldr/commits?{query}'
 
     def load(fetch: Download) -> bytes:
         listing = json.loads(fetch(CLDR_BCP47_INDEX))
@@ -657,7 +679,8 @@ def _transform_dataset(filename: str) -> Dataset:
             raise ValueError(
                 f'Unsupported CLDR BCP 47 files: {", ".join(sorted(unexpected))}.'
             )
-        contents = fetch(url)
+        sha, _ = github_file_revision(fetch(history_url))
+        contents = fetch(url.replace('/main/', f'/{sha}/', 1))
         t.read_snapshot(contents)
         return contents
 
@@ -668,6 +691,7 @@ def _transform_dataset(filename: str) -> Dataset:
         (('CLDR transform registry', url),),
         'XML, UTF-8',
         'Copy',
+        commit_history_url=history_url,
     )
 
 
