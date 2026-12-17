@@ -21,6 +21,7 @@ Use the following project structure as the architectural convention:
 ```text
 rfc5646/
 ├── AGENTS.md
+├── CHANGELOG.markdown
 ├── README.markdown
 ├── pyproject.toml
 ├── requirements.txt
