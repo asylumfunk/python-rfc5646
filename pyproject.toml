@@ -69,6 +69,7 @@ namespaces = false
     'language/README.markdown',
     'script/README.markdown',
     'subtag/README.markdown',
+    'data/cldr/common/bcp47/transform*.xml',
     'data/country_iso-3166-1.csv',
     'data/country_iso-3166-1_reserved.csv',
     'data/country_iso-3166-2.json',

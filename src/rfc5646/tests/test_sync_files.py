@@ -187,6 +187,25 @@ class LocaleSyncFilesTests(TestCase):
             data.IANA_URL: self.registry,
         }
 
+        self.sources[data.CLDR_BCP47_INDEX] = json.dumps(
+            [dict(name=name) for name in data.t.SNAPSHOT_NAMES]
+        ).encode()
+        self.cldr_sha = 'a' * 40
+        for dataset in DATASETS:
+            if dataset.commit_history_url is None:
+                continue
+            name = Path(dataset.filename).name
+            self.sources[dataset.commit_history_url] = json.dumps(
+                [
+                    dict(
+                        sha=self.cldr_sha,
+                        commit=dict(committer=dict(date='2026-11-20T12:00:00Z')),
+                    ),
+                ]
+            ).encode()
+            url = dataset.sources[0][1].replace('/main/', f'/{self.cldr_sha}/', 1)
+            self.sources[url] = (data.t.SNAPSHOT_DIRECTORY / name).read_bytes()
+
     def _download(self, url: str) -> data.DownloadedSource:
         return data.DownloadedSource(self.sources[url], '2026-12-01')
 
@@ -325,6 +344,14 @@ class LocaleSyncFilesTests(TestCase):
         self.assertFalse((self.output / 'scripts_iso-15924.json').exists())
         self.assertEqual(fetch.call_count, len(self.sources))
         generated_readme = self.readme_path.read_text(encoding='utf-8')
+        for name in data.t.SNAPSHOT_NAMES:
+            row = next(
+                line
+                for line in generated_readme.splitlines()
+                if line.startswith(f'| [cldr/common/bcp47/{name}]')
+            )
+            self.assertIn('| 2026-11-20 |', row)
+
         self.assertIn(
             '[country_iso-3166-1.csv](../src/rfc5646/data/country_iso-3166-1.csv) |',
             generated_readme,
@@ -554,6 +581,21 @@ class LocaleSyncFilesTests(TestCase):
             (self.output / 'language_iana-subtag-registry.txt').read_bytes(),
             self.registry,
         )
+
+    def test_invalid_transform_xml_preserves_snapshot(self) -> None:
+        """
+        Keep the previous transform file if its replacement is malformed.
+        """
+        self.enterContext(patch.object(data, 'download_with_metadata', self._download))
+        call_command('rfc5646-refresh', stdout=StringIO())
+        name = 'transform.xml'
+        path = self.output / 'cldr/common/bcp47' / name
+        previous = path.read_bytes()
+        pinned_base = data.CLDR_BCP47_BASE.replace('/main/', f'/{self.cldr_sha}/', 1)
+        self.sources[f'{pinned_base}/{name}'] = b'<broken'
+        with self.assertRaisesRegex(ValueError, 'Invalid CLDR transform XML'):
+            call_command('rfc5646-refresh', stdout=StringIO())
+        self.assertEqual(path.read_bytes(), previous)
 
     def read_json(self, filename: str) -> dict[str, list[dict[str, object]]]:
         """

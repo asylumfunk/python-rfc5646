@@ -46,6 +46,7 @@ class SnapshotRefresh:
         failures: list[str] = []
         changed_paths: set[Path] = set()
         sil_checksums: dict[str, str] = {}
+        commit_dates: dict[str, str] = {}
         for dataset in data.DATASETS:
             destination = paths[dataset.name]
             try:
@@ -74,6 +75,10 @@ class SnapshotRefresh:
             ) as error:
                 failures.append(f'{dataset.name}: {error}')
             else:
+                if dataset.commit_history_url:
+                    _, commit_dates[dataset.name] = data.github_file_revision(
+                        fetch.contents[dataset.commit_history_url]
+                    )
                 if changed:
                     report(f'Saved {dataset.name} to {destination}')
                 else:
@@ -88,7 +93,11 @@ class SnapshotRefresh:
         try:
             if README_PATH.is_file():
                 self._update_readme(
-                    paths, fetch.last_modified, fetch.contents, changed_paths
+                    paths,
+                    fetch.last_modified,
+                    fetch.contents,
+                    changed_paths,
+                    commit_dates,
                 )
         except (OSError, ValueError) as error:
             failures.append(f'licensing README: {error}')
@@ -120,6 +129,7 @@ class SnapshotRefresh:
         remote_dates: dict[str, str | None],
         source_contents: dict[str, bytes],
         changed_paths: set[Path],
+        commit_dates: dict[str, str],
     ) -> None:
         """
         Regenerate the marked data-source table from the dataset registry.
@@ -134,12 +144,14 @@ class SnapshotRefresh:
 
         statuses = {}
         sync_dates = {}
+        previous_remote_dates = {}
         for row in readme[start:end].splitlines():
             columns = row.strip('| ').split(' | ')
             match = re.match(r'^\| \[([^\]]+)\]\(', row)
             if match and len(columns) == 8:
                 statuses[match.group(1)] = columns[5]
                 sync_dates[match.group(1)] = columns[7]
+                previous_remote_dates[match.group(1)] = columns[6]
 
         notes = {
             filename: number
@@ -176,6 +188,15 @@ class SnapshotRefresh:
             modified = self._remote_date(
                 dataset, remote_dates, source_contents, local_time
             )
+            if dataset.commit_history_url:
+                commit_date = None
+                if timestamp_path.resolve() == path.resolve():
+                    commit_date = commit_dates.get(dataset.name)
+                modified = (
+                    commit_date
+                    or previous_remote_dates.get(dataset.filename)
+                    or modified
+                )
             file_format, encoding = dataset.format.rsplit(', ', 1)
             sources = ', '.join(
                 f'[{html.escape(label)}]({url})' for label, url in dataset.sources

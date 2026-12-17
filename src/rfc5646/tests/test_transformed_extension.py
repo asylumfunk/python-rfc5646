@@ -1,0 +1,85 @@
+"""
+Exercise the RFC 6497 grammar and bundled transform registry.
+"""
+
+import json
+from unittest import TestCase
+
+from rfc5646.refresh import data
+from rfc5646.subtag.extension import t
+from rfc5646.subtag.iana import LanguageTag
+
+
+class TransformedExtensionTests(TestCase):
+    """
+    Verify standalone extensions, integrated tags, and snapshot validation.
+    """
+
+    def test_canonicalizes_combined_extension(self) -> None:
+        tag = LanguageTag('EN-u-ca-gregory-T-de-Latn-DE-X0-FOO-FOO-M0-names-x-local')
+        self.assertTrue(tag.is_valid)
+        self.assertEqual(
+            str(tag), 'en-t-de-de-m0-prprname-x0-foo-foo-u-ca-gregory-x-local'
+        )
+        self.assertEqual(str(LanguageTag(str(tag))), str(tag))
+        self.assertEqual(str(tag.transformed_extension.source), 'de-DE')
+
+    def test_component_input_preserves_order_without_canonicalization(self) -> None:
+        tag = LanguageTag(
+            language='en',
+            extensions=[
+                ('t', 'x0-foo-m0-names'),
+            ],
+            canonicalize=False,
+        )
+        self.assertEqual(str(tag), 'en-t-x0-foo-m0-names')
+        self.assertEqual(str(LanguageTag('en-t-de')), 'en-t-de')
+
+    def test_bundled_values_and_wire_compatible_aliases(self) -> None:
+        for key in t.allowed_keys().values():
+            for value in key._allowed.values():
+                for code in (value.code, *value._alias):
+                    with self.subTest(key=key.code, code=code):
+                        extension = t.TransformedExtension(f't-{key.code}-{code}')
+                        self.assertEqual(
+                            extension.is_valid, bool(t._VALUE.fullmatch(code))
+                        )
+                        if extension.is_valid:
+                            self.assertEqual(
+                                str(extension),
+                                f't-{key.code}-{value.preferred or value.code}',
+                            )
+
+    def test_syntax_and_registration_failures(self) -> None:
+        cases = (
+            ('t', False),
+            ('t-m0', False),
+            ('t-m0-ab', False),
+            ('t-m0-names-M0-ungegn', False),
+            ('t-de-1901-1901', False),
+            ('t-de_DE', False),
+            ('t-dé', False),
+            ('t-i-klingon', False),
+            ('t-de-x-private', False),
+            ('t-z0-abc', True),
+            ('t-m0-abc', True),
+            ('t-de-m0-names-ungegn', True),
+        )
+        for value, well_formed in cases:
+            with self.subTest(value=value):
+                extension = t.TransformedExtension(value)
+                self.assertEqual(extension.is_well_formed, well_formed)
+                self.assertFalse(extension.is_valid)
+        self.assertFalse(LanguageTag('en-t-de-t-fr').is_valid)
+        self.assertFalse(LanguageTag('en-t-z0-abc').is_valid)
+
+    def test_unexpected_files_and_bad_snapshots_fail(self) -> None:
+        dataset = next(item for item in data.DATASETS if item.name == 'cldr-transform')
+
+        def fetch(url: str) -> bytes:
+            return json.dumps([dict(name='test_new.xml')]).encode()
+
+        with self.assertRaisesRegex(ValueError, 'test_new.xml'):
+            dataset.load(fetch)
+        with self.assertRaises(ValueError):
+            t.read_snapshot(b'<ldmlBCP47/>')

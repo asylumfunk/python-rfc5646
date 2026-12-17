@@ -26,6 +26,8 @@ nav:
       - Geography: api/geography.markdown
   - RFCs:
       - RFC 5646: reference/rfc5646.txt
+      - Extensions:
+          - RFC 6497: reference/rfc6497.txt
 
 plugins:
   - search
