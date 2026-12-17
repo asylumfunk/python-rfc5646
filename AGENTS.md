@@ -164,8 +164,9 @@ Format docstrings to always be multiple lines.
 
 ## Shell Scripting
 
-- Write new shell scripts for POSIX `sh` by default. Use `#!/bin/sh` for
-  executable scripts and avoid shell-specific extensions.
+- Write new shell scripts for POSIX `sh` by default.
+    - Use `#!/bin/sh` for executable scripts and avoid shell-specific
+      extensions.
 
 ## Settings
 
