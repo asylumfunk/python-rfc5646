@@ -8,10 +8,6 @@
   transformations used to build derived files.
 - A local write date does not establish an upstream revision.
 
-The [local RFC 6497 text](../docs/reference/rfc6497.txt) is an unmodified
-copy of the [RFC Editor publication](https://www.rfc-editor.org/rfc/rfc6497.txt)
-and retains its original copyright notice.
-
 ## Release Status
 
 - Hold public uploads while the package includes restricted or
@@ -322,6 +318,18 @@ copy of the [RFC Editor publication](https://www.rfc-editor.org/rfc/rfc5646.txt)
 
 It retains the original copyright notice and is redistributed under the
 [IETF Trust Legal Provisions](https://trustee.ietf.org/documents/trust-legal-provisions/).
+
+### RFC 6497
+
+The [local plain-text copy](../docs/reference/rfc6497.txt) is an unmodified
+copy of the [RFC Editor publication](https://www.rfc-editor.org/rfc/rfc6497.txt).
+
+#### License, Terms, and/or Copyright
+
+It retains the original copyright notice and is redistributed under the
+[IETF Trust Legal Provisions](https://trustee.ietf.org/documents/trust-legal-provisions/).
+
+# UTS35 Transform Extension
 
 The bundled CLDR transform XML files retain their upstream copyright notices
 and use the Unicode License V3 listed above.
