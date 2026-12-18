@@ -55,12 +55,13 @@ next version without modifying files. Use `VERSION_BUMP=minor` (or `major` or
 calculate from a different Git ref.
 
 After `make venv.install`, individual operations are available through
-`.venv/bin/python -B src/version.py` with the following subcommands:
+`.venv/bin/python -B src/release.py` with the following subcommands:
 
 - `bump [mode] [--ref REF]`
 - `change VERSION`
 - `log VERSION`
 - `make [mode] [--minimum-version VERSION]`
+- `publish` (uses `RELEASE_TAG` and `PUBLISH_CHECK_ONLY`)
 Automatic calculation scans every reachable commit after the highest stable
 release tag, using major for breaking changes, minor for features, and patch
 for fixes. Other commits leave the version unchanged.

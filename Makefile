@@ -45,15 +45,15 @@ docs.build: venv.install
 	PYTHONDONTWRITEBYTECODE=1 "$(PYTHON)" -B -m mkdocs build --strict
 
 release.pypi: venv.install
-	"$(PYTHON)" -B src/release.py
+	"$(PYTHON)" -B src/release.py publish
 
 VERSION_BUMP ?= auto
 .PHONY: release release.number release.candidate release.candidate.pr test.build
 release: venv.install
-	"$(PYTHON)" -B src/version.py make $(VERSION_BUMP) $(VERSION_ARGS)
+	"$(PYTHON)" -B src/release.py make $(VERSION_BUMP) $(VERSION_ARGS)
 
 release.number: venv
-	@"$(PYTHON)" -B src/version.py bump $(VERSION_BUMP) $(VERSION_ARGS)
+	@"$(PYTHON)" -B src/release.py bump $(VERSION_BUMP) $(VERSION_ARGS)
 
 release.candidate: venv
 	PYTHON="$(PYTHON)" VERSION_BUMP="$(VERSION_BUMP)" sh bin/version_pr.sh prepare
