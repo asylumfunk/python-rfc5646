@@ -58,7 +58,10 @@ for fixes. Other commits leave the version unchanged.
 
 The candidate preparation workflow runs daily and can be dispatched manually.
 It maintains a pull request on `build/release-candidate`, preserving a higher
-pending version. Enable Actions to create pull requests in repository settings.
+pending version. To use the same two steps locally, run
+`make version.prepare BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`,
+then `make version.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`.
+Enable Actions to create pull requests in repository settings.
 Review the candidate's changelog date before merging and tagging the release.
 Validated distributions are written under `var/release/`. If preparation fails,
 correct the error and rerun the command; version and changelog edits are restored.

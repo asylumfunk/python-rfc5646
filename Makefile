@@ -48,9 +48,15 @@ publish.pypi: venv.install
 	"$(PYTHON)" -B src/release.py
 
 VERSION_BUMP ?= auto
-.PHONY: version test.build
+.PHONY: version version.prepare version.pr test.build
 version: venv.install
 	PYTHON="$(PYTHON)" bin/version-make $(VERSION_BUMP) $(VERSION_ARGS)
+
+version.prepare: venv
+	PYTHON="$(PYTHON)" VERSION_BUMP="$(VERSION_BUMP)" sh bin/version_pr.sh prepare
+
+version.pr:
+	sh bin/version_pr.sh publish
 
 test.build: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests

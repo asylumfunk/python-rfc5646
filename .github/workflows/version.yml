@@ -1,3 +1,17 @@
+# About
+# =====
+# Runs daily and opens or updates a release candidate pull request.
+# Reserve branch `build/release-candidate` for this workflow.
+#
+# Setup
+# =====
+# Enable GitHub Actions to create and approve pull requests in repository settings.
+#
+# Submit
+# ======
+# Locally, use `make version.prepare BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
+# followed by `make version.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
+# from the default branch with an empty staging area.
 name: Prepare release candidate
 on:
   schedule:
@@ -25,34 +39,23 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - name: Prepare and submit candidate
+      - name: Prepare release candidate
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
-          BUMP: ${{ inputs.bump || 'auto' }}
-        run: |
-          set -eu
-          branch=build/release-candidate
-          ref=refs/heads/$branch
-          previous=$(git ls-remote --refs origin "$ref" | cut -f1)
-          pr=$(gh pr list --base "$BASE_BRANCH" --head "$branch" --state open --json url --jq '.[0].url // empty')
-          minimum_args=
-          if [ -n "$pr" ] && [ -n "$previous" ]; then
-            git fetch origin "$previous"
-            minimum=$(git show "$previous:pyproject.toml" | python -c 'import sys,tomllib; print(tomllib.loads(sys.stdin.read())["project"]["version"])')
-            minimum_args="--minimum-version $minimum"
-          fi
-          make version VERSION_BUMP="$BUMP" VERSION_ARGS="$minimum_args"
-          if git diff --quiet -- pyproject.toml CHANGELOG.markdown; then
-            exit 0
-          fi
-          git add pyproject.toml CHANGELOG.markdown
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'build(release): prepare release candidate'
-          git push --force-with-lease="$ref:$previous" origin "HEAD:$ref"
-          if [ -z "$pr" ]; then
-            gh pr create --base "$BASE_BRANCH" --head "$branch" --title 'Prepare release candidate' --body 'Review the version and changelog before tagging the release.'
-          fi
+          VERSION_BUMP: ${{ inputs.bump || 'auto' }}
+        run: make version.prepare
+      - name: Publish release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          EXPECTED_RELEASE_COMMIT: ${{ steps.prepare.outputs.previous_commit }}
+        run: make version.pr
