@@ -48,9 +48,12 @@ release.pypi: venv.install
 	"$(PYTHON)" -B src/release.py
 
 VERSION_BUMP ?= auto
-.PHONY: release release.candidate release.candidate.pr test.build
+.PHONY: release release.number release.candidate release.candidate.pr test.build
 release: venv.install
-	PYTHON="$(PYTHON)" bin/version-make $(VERSION_BUMP) $(VERSION_ARGS)
+	"$(PYTHON)" -B src/version.py make $(VERSION_BUMP) $(VERSION_ARGS)
+
+release.number: venv
+	@"$(PYTHON)" -B src/version.py bump $(VERSION_BUMP) $(VERSION_ARGS)
 
 release.candidate: venv
 	PYTHON="$(PYTHON)" VERSION_BUMP="$(VERSION_BUMP)" sh bin/version_pr.sh prepare

@@ -49,9 +49,18 @@ once both files are on PyPI and the tag is on GitHub.
 
 Run `make release` from the repository root after committing the candidate's
 source changes. Use `make release VERSION_BUMP=major` (or `minor` or `patch`)
-to override automatic calculation. The commands `bin/version-bump [mode]
-[--ref REF]`, `bin/version-change VERSION`, `bin/version-log VERSION`, and
-`bin/version-make [mode]` can also be run individually after `make venv.install`.
+to override automatic calculation. Run `make release.number` to calculate the
+next version without modifying files. Use `VERSION_BUMP=minor` (or `major` or
+`patch`) to select an explicit increment, and `VERSION_ARGS='--ref main'` to
+calculate from a different Git ref.
+
+After `make venv.install`, individual operations are available through
+`.venv/bin/python -B src/version.py` with the following subcommands:
+
+- `bump [mode] [--ref REF]`
+- `change VERSION`
+- `log VERSION`
+- `make [mode] [--minimum-version VERSION]`
 Automatic calculation scans every reachable commit after the highest stable
 release tag, using major for breaking changes, minor for features, and patch
 for fixes. Other commits leave the version unchanged.
