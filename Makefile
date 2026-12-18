@@ -30,6 +30,7 @@ test:
 	$(MAKE) test.format
 	$(MAKE) test.lint
 	$(MAKE) test.python
+	$(MAKE) test.build
 
 test.lint: venv.install
 	"$(PYTHON)" -m ruff check --no-cache src/
@@ -45,3 +46,11 @@ docs.build: venv.install
 
 publish.pypi: venv.install
 	"$(PYTHON)" -B src/release.py
+
+VERSION_BUMP ?= auto
+.PHONY: version test.build
+version: venv.install
+	PYTHON="$(PYTHON)" bin/version-make $(VERSION_BUMP) $(VERSION_ARGS)
+
+test.build: venv.install
+	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests

@@ -44,3 +44,21 @@ only the missing checked artifact with Twine. For a failed GitHub Release
 job, rerun that job. After a manual or partial upload, create the GitHub
 Release with `gh release create v0.1.0 --verify-tag --generate-notes`
 once both files are on PyPI and the tag is on GitHub.
+
+## Release candidate preparation
+
+Run `make version` from the repository root after committing the candidate's
+source changes. Use `make version VERSION_BUMP=major` (or `minor` or `patch`)
+to override automatic calculation. The commands `bin/version-bump [mode]
+[--ref REF]`, `bin/version-change VERSION`, `bin/version-log VERSION`, and
+`bin/version-make [mode]` can also be run individually after `make venv.install`.
+Automatic calculation scans every reachable commit after the highest stable
+release tag, using major for breaking changes, minor for features, and patch
+for fixes. Other commits leave the version unchanged.
+
+The candidate preparation workflow runs daily and can be dispatched manually.
+It maintains a pull request on `build/release-candidate`, preserving a higher
+pending version. Enable Actions to create pull requests in repository settings.
+Review the candidate's changelog date before merging and tagging the release.
+Validated distributions are written under `var/release/`. If preparation fails,
+correct the error and rerun the command; version and changelog edits are restored.
