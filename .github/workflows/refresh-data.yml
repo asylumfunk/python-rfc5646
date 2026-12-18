@@ -8,8 +8,6 @@
 # =====
 # In the repository’s Actions settings, enable
 # **Allow GitHub Actions to create and approve pull requests**.
-# A collaborator with write access can approve the PR's workflow runs
-# from the pull request page.
 #
 # Submit
 # ======

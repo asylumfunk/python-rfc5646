@@ -1,0 +1,313 @@
+"""
+Test release versioning, candidate validation, and upload gating.
+"""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import chdir
+from contextlib import redirect_stderr
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
+
+import release
+
+
+class ReleaseTests(unittest.TestCase):
+    """
+    Exercise release validation without contacting PyPI.
+    """
+
+    def test_publish_requires_explicit_subcommand(self) -> None:
+        """
+        Reject a missing subcommand even when upload is enabled.
+        """
+        with (
+            patch('sys.argv', ['release.py']),
+            patch.dict(
+                'os.environ', {'RELEASE_TAG': 'v1.2.3', 'PUBLISH_CHECK_ONLY': '0'}
+            ),
+            patch('release.publish') as publish,
+            redirect_stderr(StringIO()),
+            self.assertRaises(SystemExit) as error,
+        ):
+            release.main()
+        self.assertEqual(error.exception.code, 2)
+        publish.assert_not_called()
+
+    def test_version_matches_head_tag(self) -> None:
+        with patch(
+            'release.git',
+            side_effect=[
+                b'commit\n',
+                b'commit\n',
+                b'[project]\nversion = "0.1.0"\n',
+            ],
+        ):
+            self.assertEqual(release.release_commit('v0.1.0'), 'commit')
+
+    def test_invalid_tags(self) -> None:
+        for tag in (
+            '0.1.0',
+            'v01.1.0',
+            'v0.1.0-rc.1',
+        ):
+            with (
+                self.subTest(tag=tag),
+                self.assertRaisesRegex(ValueError, 'stable tag'),
+            ):
+                release.release_commit(tag)
+
+    def test_tag_at_another_commit(self) -> None:
+        with patch(
+            'release.git',
+            side_effect=[
+                b'tag',
+                b'head',
+            ],
+        ):
+            with self.assertRaisesRegex(ValueError, 'point to HEAD'):
+                release.release_commit('v0.1.0')
+
+    def test_version_mismatch(self) -> None:
+        with patch(
+            'release.git',
+            side_effect=[
+                b'commit',
+                b'commit',
+                b'[project]\nversion = "0.2.0"\n',
+            ],
+        ):
+            with self.assertRaisesRegex(ValueError, 'must match'):
+                release.release_commit('v0.1.0')
+
+    def test_invalid_check_only_values(self) -> None:
+        for value in (
+            '',
+            'yes',
+        ):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(ValueError, '0 or 1'),
+            ):
+                release.publish('v0.1.0', value)
+
+    def test_upload_requires_opt_in_and_successful_checks(self) -> None:
+        for mode, failure, expected in (
+            ('1', None, False),
+            ('0', None, True),
+            ('0', 'build', False),
+            ('0', 'check', False),
+        ):
+            with self.subTest(mode=mode, failure=failure):
+                with tempfile.TemporaryDirectory() as temporary:
+                    output = Path(temporary)
+
+                    def run(args: tuple[str | Path, ...], **kwargs: object) -> None:
+                        if failure is not None and failure in args:
+                            raise subprocess.CalledProcessError(1, args)
+                        if 'build' in args:
+                            (Path(args[4]) / 'package.whl').touch()
+                            (Path(args[4]) / 'package.tar.gz').touch()
+
+                    with (
+                        patch('release.release_commit', return_value='commit'),
+                        patch(
+                            'release.Path',
+                            side_effect=lambda path: (
+                                output if path == 'var/release' else Path(path)
+                            ),
+                        ),
+                        patch('release.subprocess.run', side_effect=run) as command,
+                        patch('builtins.print'),
+                    ):
+                        if failure:
+                            with self.assertRaises(subprocess.CalledProcessError):
+                                release.publish('v0.1.0', mode)
+                        else:
+                            release.publish('v0.1.0', mode)
+                    uploads = [
+                        call.args[0][-2:]
+                        for call in command.call_args_list
+                        if 'upload' in call.args[0]
+                    ]
+                    self.assertEqual(len(uploads), int(expected))
+                    if expected:
+                        self.assertEqual(uploads[0][0].name, 'package.whl')
+                        self.assertEqual(uploads[0][1].name, 'package.tar.gz')
+
+    def test_candidate_build_overrides_and_install_checks(self) -> None:
+        """
+        Build the updated metadata and install both artifacts without uploading.
+        """
+        with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
+            release.METADATA.write_text('candidate metadata')
+            release.CHANGELOG.write_text('candidate notes')
+
+            def run(args: tuple[str | Path, ...], **kwargs: object) -> None:
+                if 'build' in args:
+                    source = Path(args[5])
+                    self.assertEqual(
+                        (source / release.METADATA).read_text(), 'candidate metadata'
+                    )
+                    self.assertEqual(
+                        (source / release.CHANGELOG).read_text(), 'candidate notes'
+                    )
+                    (Path(args[4]) / 'package.whl').touch()
+                    (Path(args[4]) / 'package.tar.gz').touch()
+
+            with patch('release.subprocess.run', side_effect=run) as command:
+                release.validate('1.2.3')
+            calls = [call.args[0] for call in command.call_args_list]
+            self.assertEqual(sum('check' in args for args in calls), 1)
+            self.assertEqual(sum('install' in args for args in calls), 2)
+            self.assertEqual(sum('-I' in args for args in calls), 2)
+            self.assertFalse(any('upload' in args for args in calls))
+
+    def test_candidate_failure_restores_metadata(self) -> None:
+        """
+        Restore version and changelog after a failed candidate validation.
+        """
+        with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
+            metadata = (
+                '[project]\nversion = "1.2.3"\n[project.urls]\n'
+                'Repository = "https://example.com/repo"\n'
+            )
+            notes = '# Changelog\n\n## [Unreleased]\n\n- New feature\n'
+            release.METADATA.write_text(metadata)
+            release.CHANGELOG.write_text(notes)
+            with (
+                patch('release.history', return_value=('1.2.3', ['feat: new'])),
+                patch('release.validate', side_effect=ValueError('build failed')),
+                self.assertRaisesRegex(ValueError, 'build failed'),
+            ):
+                release.prepare('auto')
+            self.assertEqual(release.METADATA.read_text(), metadata)
+            self.assertEqual(release.CHANGELOG.read_text(), notes)
+
+
+class VersionTests(unittest.TestCase):
+    """
+    Verify automatic and explicit increments.
+    """
+
+    def test_bumps(self) -> None:
+        for message, expected in (
+            ('docs: notes', '1.2.3'),
+            ('fix(parser): bug', '1.2.4'),
+            ('feat: new', '1.3.0'),
+            ('feat!: incompatible', '2.0.0'),
+            ('fix: change\n\nBREAKING CHANGE: old API', '2.0.0'),
+        ):
+            with (
+                self.subTest(message=message),
+                patch('release.history', return_value=('1.2.3', [message])),
+            ):
+                self.assertEqual(release.bump(), expected)
+
+    def test_explicit(self) -> None:
+        with patch('release.history', return_value=('1.2.3', [])):
+            self.assertEqual(release.bump('major'), '2.0.0')
+            self.assertEqual(release.bump('minor'), '1.3.0')
+            self.assertEqual(release.bump('patch'), '1.2.4')
+
+    def test_invalid_versions(self) -> None:
+        for value in ('1.0', '01.2.3', '1.2.3-rc1'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                release.version_tuple(value)
+
+    def release_repository(self) -> Path:
+        """
+        Create a known release history with the actual build entry points.
+        """
+        root = Path(__file__).resolve().parents[2]
+        repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (repo / 'src').mkdir()
+        for filename in ('Makefile', 'src/release.py'):
+            shutil.copyfile(root / filename, repo / filename)
+        for args in (
+            ('init', '-b', 'main'),
+            ('config', 'user.name', 'Test'),
+            ('config', 'user.email', 'test@example.com'),
+            ('add', '.'),
+            ('commit', '-m', 'Initial release'),
+            ('tag', 'v1.2.3'),
+            ('commit', '--allow-empty', '-m', 'feat: new feature'),
+        ):
+            subprocess.run(('git', *args), cwd=repo, check=True, capture_output=True)
+        return repo
+
+    def test_release_number_target(self) -> None:
+        """
+        Preserve version calculation and numeric-only output through Make.
+        """
+        root = self.release_repository()
+        for mode, current, previous in (
+            ('auto', '1.3.0', '1.2.3'),
+            ('major', '2.0.0', '2.0.0'),
+            ('minor', '1.3.0', '1.3.0'),
+            ('patch', '1.2.4', '1.2.4'),
+        ):
+            for ref, expected in (('HEAD', current), ('HEAD~1', previous)):
+                with self.subTest(mode=mode, ref=ref):
+                    output = subprocess.check_output(
+                        (
+                            'make',
+                            '--no-print-directory',
+                            'release.number',
+                            f'PYTHON={sys.executable}',
+                            f'VERSION_BUMP={mode}',
+                            f'VERSION_ARGS=--ref {ref}',
+                        ),
+                        cwd=root,
+                        text=True,
+                    )
+                    self.assertEqual(output, f'{expected}\n')
+
+    def test_release_number_rejects_invalid_arguments(self) -> None:
+        """
+        Report invalid bump modes and refs without printing a version.
+        """
+        root = self.release_repository()
+        for argument in ('VERSION_BUMP=invalid', 'VERSION_ARGS=--ref invalid-ref'):
+            with self.subTest(argument=argument):
+                result = subprocess.run(
+                    (
+                        'make',
+                        '--no-print-directory',
+                        'release.number',
+                        f'PYTHON={sys.executable}',
+                        argument,
+                    ),
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, '')
+
+    def test_candidate_target_uses_local_release_preparation(self) -> None:
+        """
+        Candidate preparation invokes the local release command with its arguments.
+        """
+        root = self.release_repository()
+        command = subprocess.check_output(
+            (
+                'make',
+                '--no-print-directory',
+                '-n',
+                '-o',
+                'venv.install',
+                'release.candidate',
+                f'PYTHON={sys.executable}',
+                'VERSION_BUMP=minor',
+                'VERSION_ARGS=--minimum-version 2.0.0',
+            ),
+            cwd=root,
+            text=True,
+        )
+        self.assertIn('src/release.py make minor --minimum-version 2.0.0', command)
+        self.assertNotIn('pull_request.py', command)

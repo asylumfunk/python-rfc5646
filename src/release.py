@@ -1,14 +1,23 @@
 """
-Build and publish distributions from a tagged Git snapshot.
+Prepare, validate, and publish stable releases.
 """
 
+import argparse
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import tomllib
+from datetime import UTC
+from datetime import datetime
 from pathlib import Path
+
+NUMBER = r'(0|[1-9][0-9]*)'
+VERSION = rf'{NUMBER}\.{NUMBER}\.{NUMBER}'
+MODES = ('auto', 'major', 'minor', 'patch')
+METADATA = Path('pyproject.toml')
+CHANGELOG = Path('CHANGELOG.markdown')
 
 
 def git(*args: str) -> bytes:
@@ -22,8 +31,7 @@ def release_commit(tag: str) -> str:
     """
     Resolve a stable release tag at HEAD and validate its package version.
     """
-    number = r'(0|[1-9][0-9]*)'
-    if not re.fullmatch(rf'v{number}\.{number}\.{number}', tag):
+    if not re.fullmatch(rf'v{VERSION}', tag):
         raise ValueError('Set RELEASE_TAG to a stable tag such as v0.1.0.')
 
     commit = git('rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}')
@@ -37,14 +45,144 @@ def release_commit(tag: str) -> str:
     return revision
 
 
-def publish(tag: str, check_only: str) -> None:
+def version_tuple(value: str) -> tuple[int, int, int]:
     """
-    Build and check tagged artifacts, uploading only on explicit opt-in.
+    Parse a stable semantic version.
     """
-    if check_only not in ('0', '1'):
-        raise ValueError('PUBLISH_CHECK_ONLY must be 0 or 1.')
-    commit = release_commit(tag)
+    match = re.fullmatch(VERSION, value)
+    if not match:
+        raise ValueError(f'Invalid stable version: {value}')
+    return int(match[1]), int(match[2]), int(match[3])
 
+
+def history(ref: str = 'HEAD') -> tuple[str, list[str]]:
+    """
+    Find the highest reachable stable tag and all commits after it.
+    """
+    revision = (
+        git('rev-parse', '--verify', '--end-of-options', f'{ref}^{{commit}}')
+        .decode()
+        .strip()
+    )
+    tags = git('tag', '--merged', revision).decode().splitlines()
+    stable = [tag for tag in tags if re.fullmatch(rf'v{VERSION}', tag)]
+    tag = max(stable, key=lambda item: version_tuple(item[1:]), default='')
+    selection = f'refs/tags/{tag}..{revision}' if tag else revision
+    messages = git('log', '-z', '--format=%B', selection).decode().split('\0')
+    return tag[1:] if tag else '0.0.0', [
+        message for message in messages if message.strip()
+    ]
+
+
+def bump(mode: str = 'auto', ref: str = 'HEAD') -> str:
+    """
+    Calculate the next stable version from commit messages or an explicit mode.
+    """
+    if mode not in MODES:
+        raise ValueError(f'Invalid bump mode: {mode}')
+    previous, messages = history(ref)
+    parts = list(version_tuple(previous))
+    if mode == 'auto':
+        level = 0
+        for message in messages:
+            subject = message.splitlines()[0]
+            if re.match(r'^[\w-]+(?:\([^\n]+\))?!: ', subject) or re.search(
+                r'^BREAKING[ -]CHANGE: ', message, re.MULTILINE
+            ):
+                level = 3
+            elif re.match(r'^feat(?:\([^\n]+\))?: ', subject):
+                level = max(level, 2)
+            elif re.match(r'^fix(?:\([^\n]+\))?: ', subject):
+                level = max(level, 1)
+    else:
+        level = 3 - MODES[1:].index(mode)
+    if level:
+        index = 3 - level
+        parts[index] += 1
+        parts[index + 1 :] = [0] * (2 - index)
+    return '.'.join(map(str, parts))
+
+
+def recorded_version() -> str:
+    """
+    Read the authoritative package version.
+    """
+    return tomllib.loads(METADATA.read_text())['project']['version']
+
+
+def change(value: str) -> None:
+    """
+    Increase the project version while preserving TOML formatting.
+    """
+    previous = recorded_version()
+    if version_tuple(value) <= version_tuple(previous):
+        raise ValueError(f'Version must increase from {previous}.')
+    text = METADATA.read_text()
+    section = re.search(r'^\[project\]\s*\n.*?(?=^\[|\Z)', text, re.M | re.S)
+    if section is None:
+        raise ValueError('Missing project table.')
+    updated, count = re.subn(
+        r'^(\s*version\s*=\s*)([\'\"])[^\n]*?\2',
+        lambda match: f'{match[1]}{match[2]}{value}{match[2]}',
+        section[0],
+        flags=re.M,
+    )
+    if (
+        count != 1
+        or tomllib.loads(text[: section.start()] + updated + text[section.end() :])[
+            'project'
+        ]['version']
+        != value
+    ):
+        raise ValueError('Cannot update project version.')
+    METADATA.write_text(text[: section.start()] + updated + text[section.end() :])
+
+
+def log(value: str) -> None:
+    """
+    Move Unreleased notes into a dated release and refresh comparison links.
+    """
+    version_tuple(value)
+    previous, messages = history()
+    text = CHANGELOG.read_text() if CHANGELOG.exists() else '# Changelog\n'
+    if re.search(rf'^## \[{re.escape(value)}\]', text, re.M):
+        raise ValueError(f'Changelog already contains {value}.')
+    links = re.findall(r'^\[[^\n]+?\]: .+$', text, re.M)
+    body = re.sub(r'^\[[^\n]+?\]: .+\n?', '', text, flags=re.M).rstrip()
+    unreleased = re.search(
+        r'^## \[Unreleased\][^\n]*\n(.*?)(?=^## |\Z)', body, re.M | re.S
+    )
+    notes = unreleased[1].strip() if unreleased else ''
+    if not re.search(r'^\s*[-*+] |^\s*\d+\. |^(?!\s*#)\S', notes, re.M):
+        notes = '\n'.join(f'- {message.splitlines()[0]}' for message in messages)
+    date = datetime.now(UTC).date().isoformat()
+    entry = f'## [Unreleased]\n\n## [{value}] - {date}\n\n{notes}\n\n'
+    if unreleased:
+        body = body[: unreleased.start()] + entry + body[unreleased.end() :]
+    else:
+        heading = re.search(r'^## ', body, re.M)
+        index = heading.start() if heading else len(body)
+        body = body[:index].rstrip() + '\n\n' + entry + body[index:]
+    repository = tomllib.loads(METADATA.read_text())['project']['urls']['Repository']
+    links = [link for link in links if not link.startswith('[Unreleased]:')]
+    release_url = (
+        f'{repository}/compare/v{previous}...v{value}'
+        if previous != '0.0.0'
+        else f'{repository}/releases/tag/v{value}'
+    )
+    links[:0] = [
+        f'[Unreleased]: {repository}/compare/v{value}...HEAD',
+        f'[{value}]: {release_url}',
+    ]
+    CHANGELOG.write_text(body.rstrip() + '\n\n' + '\n'.join(links) + '\n')
+
+
+def build_distributions(
+    commit: str, tag: str, overrides: tuple[Path, ...] = ()
+) -> tuple[Path, Path]:
+    """
+    Build and check a Git snapshot with optional candidate metadata updates.
+    """
     root = Path('var/release').resolve()
     root.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix=f'{tag}-', dir=root))
@@ -59,6 +197,8 @@ def publish(tag: str, check_only: str) -> None:
                 check=True,
             )
         subprocess.run(('tar', '-xf', archive, '-C', source), check=True)
+        for path in overrides:
+            (source / path).write_bytes(path.read_bytes())
         subprocess.run(
             (sys.executable, '-m', 'build', '--outdir', output, source),
             check=True,
@@ -69,11 +209,23 @@ def publish(tag: str, check_only: str) -> None:
     if len(wheels) != 1 or len(sdists) != 1:
         raise ValueError(f'Expected one wheel and one source distribution in {output}.')
 
-    artifacts = (*wheels, *sdists)
+    artifacts = (wheels[0], sdists[0])
     subprocess.run(
         (sys.executable, '-m', 'twine', 'check', '--strict', *artifacts),
         check=True,
     )
+    return artifacts
+
+
+def publish(tag: str, check_only: str) -> None:
+    """
+    Build and check tagged artifacts, uploading only on explicit opt-in.
+    """
+    if check_only not in ('0', '1'):
+        raise ValueError('PUBLISH_CHECK_ONLY must be 0 or 1.')
+    commit = release_commit(tag)
+
+    artifacts = build_distributions(commit, tag)
     for artifact in artifacts:
         print(artifact, flush=True)
     if check_only == '0':
@@ -91,10 +243,94 @@ def publish(tag: str, check_only: str) -> None:
         )
 
 
-if __name__ == '__main__':
+def validate(value: str) -> None:
+    """
+    Build and install both candidate archives from a tracked source snapshot.
+    """
+    artifacts = build_distributions('HEAD', f'v{value}', (METADATA, CHANGELOG))
+    output = artifacts[0].parent
+    with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+        for index, artifact in enumerate(artifacts):
+            environment = Path(temporary) / f'install-{index}'
+            subprocess.run((sys.executable, '-m', 'venv', environment), check=True)
+            python = environment / 'bin/python'
+            subprocess.run(
+                (python, '-m', 'pip', 'install', '--no-deps', artifact), check=True
+            )
+            subprocess.run(
+                (
+                    python,
+                    '-I',
+                    '-c',
+                    'import rfc5646; from importlib.metadata import version; '
+                    'import sys; assert version("rfc5646") == sys.argv[1]',
+                    value,
+                ),
+                check=True,
+            )
+    print(f'Validated distributions in {output}')
+
+
+def prepare(mode: str, minimum: str | None = None) -> None:
+    """
+    Prepare a candidate and restore metadata if any preparation step fails.
+    """
+    value = bump(mode)
+    if minimum and version_tuple(minimum) > version_tuple(value):
+        value = minimum
+    if version_tuple(value) <= version_tuple(recorded_version()):
+        print('No version increase required.')
+        return
+    originals = {
+        path: path.read_bytes() if path.exists() else None
+        for path in (METADATA, CHANGELOG)
+    }
     try:
-        publish(
-            os.environ.get('RELEASE_TAG', ''), os.environ.get('PUBLISH_CHECK_ONLY', '1')
-        )
-    except (ValueError, subprocess.CalledProcessError) as error:
+        change(value)
+        log(value)
+        validate(value)
+    except BaseException:
+        for path, content in originals.items():
+            if content is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(content)
+        raise
+
+
+def main() -> None:
+    """
+    Dispatch the local release commands.
+    """
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('publish')
+    calculate = commands.add_parser('bump')
+    calculate.add_argument('mode', nargs='?', choices=MODES, default='auto')
+    calculate.add_argument('--ref', default='HEAD')
+    for name in ('change', 'log'):
+        commands.add_parser(name).add_argument('version')
+    make = commands.add_parser('make')
+    make.add_argument('mode', nargs='?', choices=MODES, default='auto')
+    make.add_argument('--minimum-version')
+    arguments = parser.parse_args()
+    try:
+        if arguments.command == 'bump':
+            print(bump(arguments.mode, arguments.ref))
+        elif arguments.command == 'change':
+            change(arguments.version)
+        elif arguments.command == 'log':
+            log(arguments.version)
+        elif arguments.command == 'make':
+            prepare(arguments.mode, arguments.minimum_version)
+        elif arguments.command == 'publish':
+            publish(
+                os.environ.get('RELEASE_TAG', ''),
+                os.environ.get('PUBLISH_CHECK_ONLY', '1'),
+            )
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
+
+
+if __name__ == '__main__':
+    main()

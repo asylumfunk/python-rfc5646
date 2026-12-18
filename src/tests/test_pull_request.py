@@ -1,7 +1,8 @@
 """
-Exercise the refresh publisher against a local Git remote.
+Exercise pull request publishing against a local Git remote.
 """
 
+import sys
 from os import environ
 from pathlib import Path
 from subprocess import run
@@ -9,7 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 
-class RefreshDataPullRequestTests(TestCase):
+class PullRequestTests(TestCase):
     """
     Verify branch updates and PR creation with a fake GitHub CLI.
     """
@@ -19,7 +20,7 @@ class RefreshDataPullRequestTests(TestCase):
         self.repo = self.root / 'repo'
         self.repo.mkdir()
         self.remote = self.root / 'remote'
-        self.script = Path(__file__).resolve().parents[3] / 'bin/refresh_data_pr.sh'
+        self.script = Path(__file__).resolve().parents[2] / 'src/pull_request.py'
         self.gh = self.root / 'gh'
         self.gh.write_text(
             '#!/bin/sh\n'
@@ -34,6 +35,10 @@ class RefreshDataPullRequestTests(TestCase):
         for path in (self.snapshot, self.license_table, self.repo / 'unrelated'):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('original\n', encoding='utf-8')
+        self.metadata = self.repo / 'pyproject.toml'
+        self.metadata.write_text('[project]\nversion = "1.0.0"\n')
+        self.changelog = self.repo / 'CHANGELOG.markdown'
+        self.changelog.write_text('# Changelog\n')
         self.git('init', '-b', 'main')
         self.git('config', 'user.name', 'Test')
         self.git('config', 'user.email', 'test@example.com')
@@ -52,12 +57,18 @@ class RefreshDataPullRequestTests(TestCase):
             ('git', *args), cwd=self.repo, check=True, capture_output=True, text=True
         ).stdout.strip()
 
-    def publish(self, open_pr: str = '', *, actions: bool = False) -> int:
+    def publish(
+        self,
+        open_pr: str = '',
+        *,
+        operation: str = 'refresh.data',
+        actions: bool = False,
+    ) -> int:
         """
         Run the publisher and return its exit status.
         """
         result = run(
-            ('sh', str(self.script)),
+            (sys.executable, '-B', str(self.script), operation),
             cwd=self.repo,
             env={
                 **environ,
@@ -143,3 +154,51 @@ class RefreshDataPullRequestTests(TestCase):
         self.assertNotEqual(self.publish(), 0)
         self.assertIn('pre-receive hook declined', self.last_error)
         self.assertEqual(self.log.read_text(encoding='utf-8'), 'list\n')
+
+    def test_candidate_version_comparison(self) -> None:
+        """
+        Preserve higher candidates and publish changed equal or higher versions.
+        """
+        operation = 'release.candidate'
+        branch = 'origin/build/release-candidate'
+        open_pr = 'https://example.com/pull/1'
+        self.metadata.write_text('[project]\nversion = "2.0.0"\n')
+        self.assertEqual(self.publish(operation=operation), 0)
+        initial = self.git('rev-parse', branch)
+        for value, notes, should_update in (
+            ('1.1.0', '# Changelog\n', False),
+            ('2.0.0', '# Changelog\n', False),
+            ('2.0.0', '# Updated\n', True),
+            ('3.0.0', '# Higher\n', True),
+        ):
+            with self.subTest(value=value, notes=notes):
+                self.git('reset', '--hard', 'main')
+                self.metadata.write_text(f'[project]\nversion = "{value}"\n')
+                self.changelog.write_text(notes)
+                self.assertEqual(self.publish(open_pr, operation=operation), 0)
+                tip = self.git('rev-parse', branch)
+                self.assertEqual(tip != initial, should_update)
+                self.assertEqual(self.git('diff', '--cached', '--name-only'), '')
+                initial = tip
+        self.assertEqual(self.log.read_text().count('create\n'), 1)
+
+    def test_candidate_skips_unchanged_metadata(self) -> None:
+        """
+        Avoid GitHub operations when no release metadata was prepared.
+        """
+        self.assertEqual(self.publish(operation='release.candidate'), 0)
+        self.assertFalse(self.log.exists())
+
+    def test_publish_rejects_existing_staged_changes(self) -> None:
+        """
+        Preserve unrelated staged work for both publishers.
+        """
+        (self.repo / 'unrelated').write_text('staged change')
+        self.git('add', 'unrelated')
+        for operation in ('refresh.data', 'release.candidate'):
+            with self.subTest(operation=operation):
+                self.assertNotEqual(self.publish(operation=operation), 0)
+                self.assertEqual(
+                    self.git('diff', '--cached', '--name-only'), 'unrelated'
+                )
+                self.assertFalse(self.log.exists())
