@@ -47,9 +47,9 @@ once both files are on PyPI and the tag is on GitHub.
 
 ## Release candidate preparation
 
-- Run `make release` from the repository root after committing the
+- Run `make release.candidate` from the repository root after committing the
   candidate's source changes.
-    - Use `make release VERSION_BUMP=major` (or `minor` or `patch`) to
+    - Use `make release.candidate VERSION_BUMP=major` (or `minor` or `patch`) to
       override automatic calculation.
 - Run `make release.number` to calculate the next version without
   modifying files.
@@ -75,7 +75,7 @@ for fixes. Other commits leave the version unchanged.
     - It maintains a pull request on `build/release-candidate`,
       preserving a higher pending version.
     - To use the same two steps locally, run:
-        - `make release.candidate BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`, then
+        - `make release.candidate`, then
         - `make release.candidate.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`.
 - Enable Actions to create pull requests in repository settings.
 - Review the candidate's changelog date before merging and tagging the

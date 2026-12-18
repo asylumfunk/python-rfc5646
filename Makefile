@@ -20,8 +20,8 @@ refresh:
 refresh.data: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_data $(DATA_ARGS)
 
-refresh.data.pr:
-	sh bin/refresh_data_pr.sh
+refresh.data.pr: venv
+	"$(PYTHON)" -B src/pull_request.py refresh.data
 
 refresh.corpus: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_corpus $(CORPUS_ARGS)
@@ -48,18 +48,16 @@ release.pypi: venv.install
 	"$(PYTHON)" -B src/release.py publish
 
 VERSION_BUMP ?= auto
-.PHONY: release release.number release.candidate release.candidate.pr test.build
-release: venv.install
-	"$(PYTHON)" -B src/release.py make $(VERSION_BUMP) $(VERSION_ARGS)
+.PHONY: release.number release.candidate release.candidate.pr test.build
 
 release.number: venv
 	@"$(PYTHON)" -B src/release.py bump $(VERSION_BUMP) $(VERSION_ARGS)
 
-release.candidate: venv
-	PYTHON="$(PYTHON)" VERSION_BUMP="$(VERSION_BUMP)" sh bin/version_pr.sh prepare
+release.candidate: venv.install
+	"$(PYTHON)" -B src/release.py make $(VERSION_BUMP) $(VERSION_ARGS)
 
-release.candidate.pr:
-	sh bin/version_pr.sh publish
+release.candidate.pr: venv
+	"$(PYTHON)" -B src/pull_request.py release.candidate
 
 test.build: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests

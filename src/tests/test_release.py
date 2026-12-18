@@ -288,3 +288,26 @@ class VersionTests(unittest.TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, '')
+
+    def test_candidate_target_uses_local_release_preparation(self) -> None:
+        """
+        Candidate preparation invokes the local release command with its arguments.
+        """
+        root = self.release_repository()
+        command = subprocess.check_output(
+            (
+                'make',
+                '--no-print-directory',
+                '-n',
+                '-o',
+                'venv.install',
+                'release.candidate',
+                f'PYTHON={sys.executable}',
+                'VERSION_BUMP=minor',
+                'VERSION_ARGS=--minimum-version 2.0.0',
+            ),
+            cwd=root,
+            text=True,
+        )
+        self.assertIn('src/release.py make minor --minimum-version 2.0.0', command)
+        self.assertNotIn('pull_request.py', command)

@@ -17,7 +17,7 @@ class DocsHooksTests(unittest.TestCase):
     """
 
     def test_registers_repository_guides_at_site_paths(self) -> None:
-        root = Path(__file__).resolve().parents[3]
+        root = Path(__file__).resolve().parents[2]
         config = load_config(config_file=str(root / 'mkdocs.yml'))
         files = Files([])
         self.assertIs(config.plugins.on_files(files, config=config), files)
@@ -47,7 +47,7 @@ class DocsHooksTests(unittest.TestCase):
         )
 
     def test_resolves_file_links_for_published_guides(self) -> None:
-        root = Path(__file__).resolve().parents[3]
+        root = Path(__file__).resolve().parents[2]
         config = load_config(config_file=str(root / 'mkdocs.yml'))
         files = config.plugins.on_files(get_files(config), config=config)
         github = f'{config.repo_url}/blob/main/'
