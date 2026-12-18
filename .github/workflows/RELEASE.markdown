@@ -47,12 +47,15 @@ once both files are on PyPI and the tag is on GitHub.
 
 ## Release candidate preparation
 
-Run `make release` from the repository root after committing the candidate's
-source changes. Use `make release VERSION_BUMP=major` (or `minor` or `patch`)
-to override automatic calculation. Run `make release.number` to calculate the
-next version without modifying files. Use `VERSION_BUMP=minor` (or `major` or
-`patch`) to select an explicit increment, and `VERSION_ARGS='--ref main'` to
-calculate from a different Git ref.
+- Run `make release` from the repository root after committing the
+  candidate's source changes.
+    - Use `make release VERSION_BUMP=major` (or `minor` or `patch`) to
+      override automatic calculation.
+- Run `make release.number` to calculate the next version without
+  modifying files.
+    - Use `make release.number VERSION_BUMP=minor` (or `major` or
+      `patch`) to select an explicit increment, and
+      `VERSION_ARGS='--ref main'` to calculate from a different Git ref.
 
 After `make venv.install`, individual operations are available through
 `.venv/bin/python -B src/release.py` with the following subcommands:
@@ -62,16 +65,21 @@ After `make venv.install`, individual operations are available through
 - `log VERSION`
 - `make [mode] [--minimum-version VERSION]`
 - `publish` (uses `RELEASE_TAG` and `PUBLISH_CHECK_ONLY`)
+
 Automatic calculation scans every reachable commit after the highest stable
 release tag, using major for breaking changes, minor for features, and patch
 for fixes. Other commits leave the version unchanged.
 
-The candidate preparation workflow runs daily and can be dispatched manually.
-It maintains a pull request on `build/release-candidate`, preserving a higher
-pending version. To use the same two steps locally, run
-`make release.candidate BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`,
-then `make release.candidate.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`.
-Enable Actions to create pull requests in repository settings.
-Review the candidate's changelog date before merging and tagging the release.
-Validated distributions are written under `var/release/`. If preparation fails,
-correct the error and rerun the command; version and changelog edits are restored.
+- The candidate preparation workflow runs daily and can be dispatched
+  manually.
+    - It maintains a pull request on `build/release-candidate`,
+      preserving a higher pending version.
+    - To use the same two steps locally, run:
+        - `make release.candidate BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`, then
+        - `make release.candidate.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`.
+- Enable Actions to create pull requests in repository settings.
+- Review the candidate's changelog date before merging and tagging the
+  release.
+- Validated distributions are written under `var/release/`.
+- If preparation fails, correct the error and rerun the command; version
+  and changelog edits are restored.
