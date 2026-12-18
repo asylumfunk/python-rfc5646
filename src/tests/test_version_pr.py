@@ -85,9 +85,9 @@ class VersionPullRequestTests(unittest.TestCase):
         self.git('checkout', '--detach', 'main')
         result = self.step('prepare', OPEN_PR='https://example.com/pull/1')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(
-            'VERSION_ARGS=--minimum-version 2.0.0', (self.root / 'make.log').read_text()
-        )
+        make_args = (self.root / 'make.log').read_text().splitlines()
+        self.assertEqual(make_args[0], 'release')
+        self.assertIn('VERSION_ARGS=--minimum-version 2.0.0', make_args)
         self.assertEqual((self.root / 'output').read_text(), f'previous_commit={tip}\n')
         self.assertEqual(self.git('rev-parse', 'HEAD'), self.git('rev-parse', 'main'))
 

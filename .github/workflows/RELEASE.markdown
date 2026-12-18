@@ -21,7 +21,7 @@ If the package name is available and the project is new,
 2. Commit the version change and create a matching tag.
     - `git tag -a v0.1.0 -m 'Release v0.1.0'`.
 3. Build and check both distributions.
-    - `make publish.pypi RELEASE_TAG=v0.1.0`
+    - `make release.pypi RELEASE_TAG=v0.1.0`
     - To rehearse the upload, pass those files to `twine` using a
       TestPyPI token.
         - `python -m twine upload --repository testpypi`
@@ -34,7 +34,7 @@ If the package name is available and the project is new,
 ## Manual Releases
 
 For a manual PyPI upload, run
-`make publish.pypi RELEASE_TAG=v0.1.0 PUBLISH_CHECK_ONLY=0` from the tagged
+`make release.pypi RELEASE_TAG=v0.1.0 PUBLISH_CHECK_ONLY=0` from the tagged
 commit. Use `TWINE_USERNAME=__token__` and supply the PyPI token through
 Twine's password prompt, keyring, or `TWINE_PASSWORD`. Coordinate manual
 uploads with the tag workflow so only one publisher uploads the artifacts.
@@ -47,8 +47,8 @@ once both files are on PyPI and the tag is on GitHub.
 
 ## Release candidate preparation
 
-Run `make version` from the repository root after committing the candidate's
-source changes. Use `make version VERSION_BUMP=major` (or `minor` or `patch`)
+Run `make release` from the repository root after committing the candidate's
+source changes. Use `make release VERSION_BUMP=major` (or `minor` or `patch`)
 to override automatic calculation. The commands `bin/version-bump [mode]
 [--ref REF]`, `bin/version-change VERSION`, `bin/version-log VERSION`, and
 `bin/version-make [mode]` can also be run individually after `make venv.install`.
@@ -59,8 +59,8 @@ for fixes. Other commits leave the version unchanged.
 The candidate preparation workflow runs daily and can be dispatched manually.
 It maintains a pull request on `build/release-candidate`, preserving a higher
 pending version. To use the same two steps locally, run
-`make version.prepare BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`,
-then `make version.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`.
+`make release.candidate BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`,
+then `make release.candidate.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`.
 Enable Actions to create pull requests in repository settings.
 Review the candidate's changelog date before merging and tagging the release.
 Validated distributions are written under `var/release/`. If preparation fails,

@@ -42,7 +42,7 @@ prepare() {
             "$PYTHON" -B -c 'import sys,tomllib; print(tomllib.loads(sys.stdin.read())["project"]["version"])')
         minimum_args="--minimum-version $minimum"
     fi
-    "${MAKE:-make}" version VERSION_BUMP="${VERSION_BUMP:-auto}" VERSION_ARGS="$minimum_args"
+    "${MAKE:-make}" release VERSION_BUMP="${VERSION_BUMP:-auto}" VERSION_ARGS="$minimum_args"
     if [ -n "${GITHUB_OUTPUT:-}" ]; then
         printf 'previous_commit=%s\n' "$previous_commit" >> "$GITHUB_OUTPUT"
     fi

@@ -5,7 +5,7 @@ PYTHON := $(VENV)/bin/python
 BOOTSTRAP_PYTHON ?= python3
 PUBLISH_CHECK_ONLY ?= 1
 export PUBLISH_CHECK_ONLY RELEASE_TAG
-.PHONY: venv venv.install refresh refresh.data refresh.data.pr refresh.corpus test test.lint test.format test.python docs.build publish.pypi
+.PHONY: venv venv.install refresh refresh.data refresh.data.pr refresh.corpus test test.lint test.format test.python docs.build release.pypi
 
 venv:
 	@if [ ! -x "$(PYTHON)" ]; then $(BOOTSTRAP_PYTHON) -m venv "$(VENV)"; fi
@@ -44,18 +44,18 @@ test.python: venv.install
 docs.build: venv.install
 	PYTHONDONTWRITEBYTECODE=1 "$(PYTHON)" -B -m mkdocs build --strict
 
-publish.pypi: venv.install
+release.pypi: venv.install
 	"$(PYTHON)" -B src/release.py
 
 VERSION_BUMP ?= auto
-.PHONY: version version.prepare version.pr test.build
-version: venv.install
+.PHONY: release release.candidate release.candidate.pr test.build
+release: venv.install
 	PYTHON="$(PYTHON)" bin/version-make $(VERSION_BUMP) $(VERSION_ARGS)
 
-version.prepare: venv
+release.candidate: venv
 	PYTHON="$(PYTHON)" VERSION_BUMP="$(VERSION_BUMP)" sh bin/version_pr.sh prepare
 
-version.pr:
+release.candidate.pr:
 	sh bin/version_pr.sh publish
 
 test.build: venv.install

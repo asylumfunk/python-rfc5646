@@ -12,10 +12,10 @@
 # Submit
 # ======
 # Locally, to prepare a new release, run
-# `make version.prepare BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
+# `make release.candidate BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
 # from a checkout of the default branch with an empty staging area.
 # Then, to publish/PR the changes, run:
-# `make version.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
+# `make release.candidate.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
 # Git uses your configured credentials for `origin` and your commit identity.
 # The GitHub CLI uses your local authentication to manage the pull request.
 name: Prepare release candidate
@@ -57,11 +57,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
           VERSION_BUMP: ${{ inputs.bump || 'auto' }}
-        run: make version.prepare
+        run: make release.candidate
       - name: Publish release candidate
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
           EXPECTED_RELEASE_COMMIT: ${{ steps.prepare.outputs.previous_commit }}
-        run: make version.pr
+        run: make release.candidate.pr

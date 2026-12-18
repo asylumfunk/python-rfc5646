@@ -27,7 +27,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           TWINE_NON_INTERACTIVE: '1'
-        run: make publish.pypi PUBLISH_CHECK_ONLY=0
+        run: make release.pypi PUBLISH_CHECK_ONLY=0
 
   release:
     needs: publish
