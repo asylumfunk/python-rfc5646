@@ -1,17 +1,23 @@
 # About
 # =====
-# Runs daily and opens or updates a release candidate pull request.
-# Reserve branch `build/release-candidate` for this workflow.
+# This workflow runs daily.
+# It opens or updates a pull request when a release candidate version changes.
+# Reserve branch `build/release-candidate` for the workflow.
 #
 # Setup
 # =====
-# Enable GitHub Actions to create and approve pull requests in repository settings.
+# In the repository’s Actions settings, enable
+# **Allow GitHub Actions to create and approve pull requests**.
 #
 # Submit
 # ======
-# Locally, use `make version.prepare BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
-# followed by `make version.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
-# from the default branch with an empty staging area.
+# Locally, to prepare a new release, run
+# `make version.prepare BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
+# from a checkout of the default branch with an empty staging area.
+# Then, to publish/PR the changes, run:
+# `make version.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
+# Git uses your configured credentials for `origin` and your commit identity.
+# The GitHub CLI uses your local authentication to manage the pull request.
 name: Prepare release candidate
 on:
   schedule:
