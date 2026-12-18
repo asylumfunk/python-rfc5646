@@ -14,6 +14,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   RFC 5646 and RFC 6497.
 - A monthly reference-data refresh workflow that opens a pull request when
   snapshots change.
+- Automated release candidate preparation based on Conventional Commits,
+  with distribution validation and a daily workflow that opens or updates
+  a release candidate pull request.
 - This changelog.
 
 ## [0.1.0] - 2026-12-13
