@@ -4,6 +4,8 @@ set -eu
 branch=build/release-candidate
 ref="refs/heads/$branch"
 commit_message='build(release): prepare release candidate'
+pr_title="${commit_message}"
+pr_body='Nominate a release candidate.'
 
 : "${BASE_BRANCH:?Set BASE_BRANCH to the repository default branch}"
 : "${GH_REPO:?Set GH_REPO to the target repository}"
@@ -73,8 +75,8 @@ publish() {
     remote_git push --force-with-lease="$ref:$previous_commit" origin "HEAD:$ref"
     if [ -z "$open_pr" ]; then
         gh pr create --repo "$GH_REPO" --base "$BASE_BRANCH" --head "$branch" \
-            --title 'Prepare release candidate' \
-            --body 'Review the version and changelog before tagging the release.'
+            --title "${pr_title}" \
+            --body "${pr_body}"
     else
         echo "Updated $open_pr"
     fi
