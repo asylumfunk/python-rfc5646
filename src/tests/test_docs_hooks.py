@@ -30,6 +30,7 @@ class DocsHooksTests(unittest.TestCase):
             sources,
             {
                 'README.markdown': 'README.markdown',
+                'CHANGELOG.markdown': 'CHANGELOG.markdown',
                 'reference/README.markdown': 'src/rfc5646/README.markdown',
                 'reference/subtag/README.markdown': (
                     'src/rfc5646/subtag/README.markdown'
@@ -52,6 +53,26 @@ class DocsHooksTests(unittest.TestCase):
         files = config.plugins.on_files(get_files(config), config=config)
         github = f'{config.repo_url}/blob/main/'
         cases = (
+            (
+                'README.markdown',
+                f'{github}CHANGELOG.markdown',
+                'CHANGELOG.markdown',
+            ),
+            (
+                'README.markdown',
+                f'{github}CHANGELOG.markdown?view=1#unreleased',
+                'CHANGELOG.markdown?view=1#unreleased',
+            ),
+            (
+                'README.markdown',
+                f'{github}.github/workflows/README.markdown',
+                f'{github}.github/workflows/README.markdown',
+            ),
+            (
+                'README.markdown',
+                f'{config.repo_url}/blob/other/CHANGELOG.markdown',
+                f'{config.repo_url}/blob/other/CHANGELOG.markdown',
+            ),
             (
                 'reference/subtag/README.markdown',
                 '../../../docs/reference/rfc5646.txt',
