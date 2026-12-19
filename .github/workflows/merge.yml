@@ -1,0 +1,58 @@
+name: Merge pull request
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+jobs:
+  prepare:
+    if: |
+      github.event.issue.pull_request &&
+      (contains(github.event.comment.body, '🚀') ||
+       contains(github.event.comment.body, ':rocket:'))
+    runs-on: ubuntu-24.04
+    outputs:
+      eligible: ${{ steps.prepare.outputs.eligible }}
+      base: ${{ steps.prepare.outputs.base }}
+      head: ${{ steps.prepare.outputs.head }}
+      merge: ${{ steps.prepare.outputs.merge }}
+      reuse: ${{ steps.prepare.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -B src/pull_request.py merge.prepare
+  tests:
+    needs: prepare
+    if: needs.prepare.outputs.eligible == 'true' && needs.prepare.outputs.reuse != 'true'
+    uses: ./.github/workflows/test.yml
+    with:
+      merge_sha: ${{ needs.prepare.outputs.merge }}
+  merge:
+    needs: [prepare, tests]
+    if: |
+      always() && !cancelled() &&
+      needs.prepare.result == 'success' &&
+      needs.prepare.outputs.eligible == 'true' &&
+      (needs.tests.result == 'success' ||
+       (needs.tests.result == 'skipped' && needs.prepare.outputs.reuse == 'true'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TESTED_BASE: ${{ needs.prepare.outputs.base }}
+          TESTED_HEAD: ${{ needs.prepare.outputs.head }}
+          TESTED_MERGE: ${{ needs.prepare.outputs.merge }}
+        run: python3 -B src/pull_request.py merge

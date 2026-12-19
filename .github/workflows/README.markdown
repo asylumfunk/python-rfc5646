@@ -83,3 +83,22 @@ for fixes. Other commits leave the version unchanged.
 - Validated distributions are written under `var/release/`.
 - If preparation fails, correct the error and rerun the command; version
   and changelog edits are restored.
+
+## Rocket merges
+
+Configure a repository Actions secret named `MERGE_TOKEN` with a personal
+access token authorized to push to the default branch (including workflow
+changes). A token other than the built-in Actions token allows the push to
+trigger other workflows.
+
+A maintainer with write access can post a comment containing only 🚀 or
+`:rocket:`, with optional whitespace, on an open, non-draft PR targeting the default branch.
+Matching successful or running test runs are reused. Otherwise, the full
+test matrix runs against the proposed merge. Failed tests or changed
+revisions prevent the merge. After resolving the problem, post a new rocket
+comment. GitHub may create a skipped workflow run for other issue comments.
+
+The merge commit author is the user who posted the rocket comment.
+The committer is the owner of `MERGE_TOKEN`.
+Both are identified by their GitHub usernames and ID-based noreply email
+addresses.

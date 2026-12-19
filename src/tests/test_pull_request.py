@@ -8,6 +8,10 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
+
+from pull_request import merge_pull_request
+from pull_request import merge_request
 
 
 class PullRequestTests(TestCase):
@@ -202,3 +206,100 @@ class PullRequestTests(TestCase):
                     self.git('diff', '--cached', '--name-only'), 'unrelated'
                 )
                 self.assertFalse(self.log.exists())
+
+
+class MergeRequestTests(TestCase):
+    """
+    Verify rocket comment authorization.
+    """
+
+    def test_only_exact_rocket(self) -> None:
+        for body in (
+            '🚀🚀',
+            'go 🚀',
+            '🚀!',
+            ':rocket:!',
+            'go :rocket:',
+            ':rocket::rocket:',
+            '🚀 :rocket:',
+            ':ROCKET:',
+            '',
+        ):
+            event = {
+                'issue': {'pull_request': True},
+                'comment': {'body': body},
+            }
+            with patch('pull_request.api') as api:
+                self.assertIsNone(merge_request(event))
+                api.assert_not_called()
+
+    def test_authorized_comment(self) -> None:
+        event = {
+            'issue': {'pull_request': True, 'number': 23},
+            'comment': {'body': ' \n🚀 ', 'user': {'login': 'maintainer'}},
+            'repository': {'default_branch': 'main'},
+        }
+        pr = {
+            'state': 'open',
+            'draft': False,
+            'base': {'ref': 'main'},
+        }
+        with patch.dict(environ, {'GH_REPO': 'test/repo'}):
+            for body in ('🚀', ' \n🚀 ', ':rocket:', ' \n:rocket: '):
+                with self.subTest(body=body):
+                    event['comment']['body'] = body
+                    with patch(
+                        'pull_request.api', side_effect=({'permission': 'write'}, pr)
+                    ):
+                        self.assertEqual(merge_request(event), pr)
+                    with patch('pull_request.api', return_value={'permission': 'read'}):
+                        self.assertIsNone(merge_request(event))
+
+    def test_merge_attribution(self) -> None:
+        """
+        Attribute the merge to the commenter and authenticated token owner.
+        """
+        author = {'login': 'maintainer', 'id': 42}
+        event = {'comment': {'user': author}}
+        pr = {
+            'number': 23,
+            'base': {'ref': 'main', 'sha': 'base'},
+            'head': {'ref': 'feature', 'sha': 'head'},
+        }
+        variables = {
+            'TESTED_BASE': 'base',
+            'TESTED_HEAD': 'head',
+            'TESTED_MERGE': 'merge',
+        }
+        for committer in (author, {'login': 'token-owner', 'id': 84}):
+            with self.subTest(committer=committer):
+                with (
+                    patch.dict(environ, variables),
+                    patch('pull_request.merge_request', return_value=pr),
+                    patch('pull_request.api', return_value=committer) as api,
+                    patch('pull_request.git') as git,
+                ):
+                    git.side_effect = (
+                        '',
+                        'merge',
+                        'base head',
+                        '- change',
+                        '',
+                        '',
+                        'tree',
+                        'tree',
+                        '',
+                    )
+                    merge_pull_request(event)
+                    api.assert_called_once_with('user')
+                    args = git.call_args_list[5].args
+                    self.assertIn('author.name=maintainer', args)
+                    self.assertIn(
+                        'author.email=42+maintainer@users.noreply.github.com', args
+                    )
+                    self.assertIn(f'committer.name={committer["login"]}', args)
+                    self.assertIn(
+                        f'committer.email={committer["id"]}+'
+                        f'{committer["login"]}@users.noreply.github.com',
+                        args,
+                    )

@@ -18,6 +18,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   with distribution validation and a daily workflow that opens or updates
   a release candidate pull request.
 - This changelog.
+- Rocket-triggered pull request merges with test gating and custom merge
+  messages.
 
 ## [0.1.0] - 2026-12-13
 

@@ -3,10 +3,13 @@ Publish prepared reference data and release metadata through pull requests.
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
+import time
 import tomllib
+from pathlib import Path
 
 from release import recorded_version
 from release import version_tuple
@@ -146,14 +149,153 @@ def publish(operation: str) -> None:
         )
 
 
+def api(path: str) -> dict:
+    """
+    Read a GitHub API resource.
+    """
+    return json.loads(subprocess.check_output(('gh', 'api', path), text=True))
+
+
+def merge_request(event: dict) -> dict | None:
+    """
+    Resolve an authorized rocket comment to an eligible pull request.
+    """
+    if not event.get('issue', {}).get('pull_request') or event['comment'][
+        'body'
+    ].strip() not in ('🚀', ':rocket:'):
+        return None
+    repo = os.environ['GH_REPO']
+    actor = event['comment']['user']['login']
+    permission = api(f'repos/{repo}/collaborators/{actor}/permission')
+    if permission['permission'] not in ('write', 'admin'):
+        return None
+    number = event['issue']['number']
+    pr = api(f'repos/{repo}/pulls/{number}')
+    if (
+        pr['state'] != 'open'
+        or pr['draft']
+        or pr['base']['ref'] != event['repository']['default_branch']
+    ):
+        return None
+    return pr
+
+
+def prepare_merge(event: dict) -> None:
+    """
+    Pin the proposed merge and reuse a matching test run when available.
+    """
+    pr = merge_request(event)
+    if pr is None:
+        return
+    number = pr['number']
+    base = pr['base']['sha']
+    head = pr['head']['sha']
+    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
+    merge = git('rev-parse', 'FETCH_HEAD')
+    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
+        raise ValueError('The proposed merge changed. Post a new rocket comment.')
+    repo = os.environ['GH_REPO']
+    # Only reuse runs whose workflow definition matches the trusted base.
+    matching = None
+    if unchanged(base, merge, '--', '.github/workflows/test.yml'):
+        runs = api(
+            f'repos/{repo}/actions/workflows/test.yml/runs'
+            f'?event=pull_request&head_sha={head}&per_page=100'
+        )['workflow_runs']
+        matching = next(
+            (run for run in runs if run['display_title'] == f'Tests {merge}'),
+            None,
+        )
+    if matching:
+        deadline = time.monotonic() + 3600
+        while matching['status'] != 'completed':
+            if time.monotonic() >= deadline:
+                raise ValueError('Timed out waiting for tests.')
+            time.sleep(15)
+            matching = api(f'repos/{repo}/actions/runs/{matching["id"]}')
+        if matching['conclusion'] != 'success':
+            raise ValueError('Pull request tests did not pass.')
+    with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
+        output.write(
+            f'eligible=true\nbase={base}\nhead={head}\nmerge={merge}\n'
+            f'reuse={"true" if matching else "false"}\n'
+        )
+
+
+def merge_pull_request(event: dict) -> None:
+    """
+    Merge the approved revision and publish the tested tree.
+    """
+    pr = merge_request(event)
+    if pr is None:
+        raise ValueError('The pull request is no longer eligible.')
+    base = os.environ['TESTED_BASE']
+    head = os.environ['TESTED_HEAD']
+    merge = os.environ['TESTED_MERGE']
+    number = pr['number']
+    branch = pr['base']['ref']
+    if (pr['base']['sha'], pr['head']['sha']) != (base, head):
+        raise ValueError('The pull request changed. Post a new rocket comment.')
+    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
+    if git('rev-parse', 'FETCH_HEAD') != merge:
+        raise ValueError('The proposed merge changed.')
+    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
+        raise ValueError('Unexpected merge parents.')
+    subjects = git('log', f'{base}..{head}', '--pretty=format:- %<(80,trunc)%s')
+    message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
+    author = event['comment']['user']
+    committer = api('user')
+    git('checkout', '--detach', base)
+    git(
+        '-c',
+        f'author.name={author["login"]}',
+        '-c',
+        f'author.email={author["id"]}+{author["login"]}@users.noreply.github.com',
+        '-c',
+        f'committer.name={committer["login"]}',
+        '-c',
+        f'committer.email={committer["id"]}+{committer["login"]}@users.noreply.github.com',
+        '-c',
+        'core.hooksPath=/dev/null',
+        'merge',
+        '--no-ff',
+        '-m',
+        message,
+        head,
+    )
+    if git('rev-parse', 'HEAD^{tree}') != git('rev-parse', f'{merge}^{{tree}}'):
+        raise ValueError('The merge does not match the tested tree.')
+    current = merge_request(event)
+    if current is None or (current['base']['sha'], current['head']['sha']) != (
+        base,
+        head,
+    ):
+        raise ValueError('The pull request changed before publication.')
+    ref = f'refs/heads/{branch}'
+    git(
+        'push', f'--force-with-lease={ref}:{base}', 'origin', f'HEAD:{ref}', remote=True
+    )
+
+
 def main() -> None:
     """
     Publish an explicitly selected type of prepared change.
     """
     parser = argparse.ArgumentParser()
-    parser.add_argument('operation', choices=('refresh.data', 'release.candidate'))
+    parser.add_argument(
+        'operation',
+        choices=('refresh.data', 'release.candidate', 'merge.prepare', 'merge'),
+    )
     try:
-        publish(parser.parse_args().operation)
+        operation = parser.parse_args().operation
+        if operation in ('merge.prepare', 'merge'):
+            event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+            if operation == 'merge.prepare':
+                prepare_merge(event)
+            else:
+                merge_pull_request(event)
+        else:
+            publish(operation)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
 
