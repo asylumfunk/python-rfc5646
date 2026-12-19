@@ -97,5 +97,3 @@ Matching successful or running test runs are reused. Otherwise, the full
 test matrix runs against the proposed merge. Failed tests or changed
 revisions prevent the merge. After resolving the problem, post a new rocket
 comment. GitHub may create a skipped workflow run for other issue comments.
-
-The merge uses the commit-message format from `bin/git-merge-pr`.
