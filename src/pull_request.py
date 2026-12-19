@@ -160,10 +160,9 @@ def merge_request(event: dict) -> dict | None:
     """
     Resolve an authorized rocket comment to an eligible pull request.
     """
-    if (
-        not event.get('issue', {}).get('pull_request')
-        or event['comment']['body'].strip() != '🚀'
-    ):
+    if not event.get('issue', {}).get('pull_request') or event['comment'][
+        'body'
+    ].strip() not in ('🚀', ':rocket:'):
         return None
     repo = os.environ['GH_REPO']
     actor = event['comment']['user']['login']

@@ -91,8 +91,8 @@ access token authorized to push to the default branch (including workflow
 changes). A token other than the built-in Actions token allows the push to
 trigger other workflows.
 
-A maintainer with write access can post a comment containing only 🚀 and
-optional whitespace on an open, non-draft PR targeting the default branch.
+A maintainer with write access can post a comment containing only 🚀 or
+`:rocket:`, with optional whitespace, on an open, non-draft PR targeting the default branch.
 Matching successful or running test runs are reused. Otherwise, the full
 test matrix runs against the proposed merge. Failed tests or changed
 revisions prevent the merge. After resolving the problem, post a new rocket

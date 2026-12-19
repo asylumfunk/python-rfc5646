@@ -214,7 +214,17 @@ class MergeRequestTests(TestCase):
     """
 
     def test_only_exact_rocket(self) -> None:
-        for body in ('🚀🚀', 'go 🚀', '🚀!', ''):
+        for body in (
+            '🚀🚀',
+            'go 🚀',
+            '🚀!',
+            ':rocket:!',
+            'go :rocket:',
+            ':rocket::rocket:',
+            '🚀 :rocket:',
+            ':ROCKET:',
+            '',
+        ):
             event = {
                 'issue': {'pull_request': True},
                 'comment': {'body': body},
@@ -235,10 +245,15 @@ class MergeRequestTests(TestCase):
             'base': {'ref': 'main'},
         }
         with patch.dict(environ, {'GH_REPO': 'test/repo'}):
-            with patch('pull_request.api', side_effect=({'permission': 'write'}, pr)):
-                self.assertEqual(merge_request(event), pr)
-            with patch('pull_request.api', return_value={'permission': 'read'}):
-                self.assertIsNone(merge_request(event))
+            for body in ('🚀', ' \n🚀 ', ':rocket:', ' \n:rocket: '):
+                with self.subTest(body=body):
+                    event['comment']['body'] = body
+                    with patch(
+                        'pull_request.api', side_effect=({'permission': 'write'}, pr)
+                    ):
+                        self.assertEqual(merge_request(event), pr)
+                    with patch('pull_request.api', return_value={'permission': 'read'}):
+                        self.assertIsNone(merge_request(event))
 
     def test_merge_attribution(self) -> None:
         """

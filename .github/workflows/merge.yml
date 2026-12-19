@@ -8,7 +8,10 @@ permissions:
   actions: read
 jobs:
   prepare:
-    if: github.event.issue.pull_request && contains(github.event.comment.body, '🚀')
+    if: |
+      github.event.issue.pull_request &&
+      (contains(github.event.comment.body, '🚀') ||
+       contains(github.event.comment.body, ':rocket:'))
     runs-on: ubuntu-24.04
     outputs:
       eligible: ${{ steps.prepare.outputs.eligible }}
