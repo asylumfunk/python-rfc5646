@@ -18,7 +18,7 @@ from mkdocs.structure.pages import Page
 
 def on_files(files: Files, config: MkDocsConfig) -> Files:
     """
-    Add the project README and packaged guides to the site.
+    Add the project README, changelog, and packaged guides to the site.
     """
     root = Path(__file__).resolve().parents[1]
     files.append(
@@ -26,6 +26,13 @@ def on_files(files: Files, config: MkDocsConfig) -> Files:
             config,
             'README.markdown',
             abs_src_path=str(root / 'README.markdown'),
+        )
+    )
+    files.append(
+        File.generated(
+            config,
+            'CHANGELOG.markdown',
+            abs_src_path=str(root / 'CHANGELOG.markdown'),
         )
     )
     for section in (
@@ -66,10 +73,21 @@ def on_page_markdown(
     def replace_link(match: re.Match[str]) -> str:
         url = urlsplit(match['url'])
         path = unquote(url.path)
-        if url.scheme or url.netloc or not path or path.startswith('/'):
+        repository = urlsplit(config.repo_url)
+        prefix = f'{repository.path.rstrip("/")}/blob/main/'
+        if (
+            url.scheme == repository.scheme
+            and url.netloc == repository.netloc
+            and path.startswith(prefix)
+        ):
+            target = (root / path[len(prefix) :]).resolve()
+            if target not in published:
+                return match[0]
+            url = url._replace(scheme='', netloc='')
+        elif url.scheme or url.netloc or not path or path.startswith('/'):
             return match[0]
-
-        target = (source.parent / path).resolve()
+        else:
+            target = (source.parent / path).resolve()
         if target in published:
             site_path = relpath(published[target], Path(page.file.src_uri).parent)
             rewritten = url._replace(path=quote(site_path))

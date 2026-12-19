@@ -13,6 +13,7 @@ hooks:
 
 nav:
   - Home: README.markdown
+  - Changelog: CHANGELOG.markdown
   - Guides:
       - Overview: reference/README.markdown
       - Language tags: reference/subtag/README.markdown
