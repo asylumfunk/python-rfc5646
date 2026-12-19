@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from pull_request import merge_pull_request
 from pull_request import merge_request
 
 
@@ -238,3 +239,52 @@ class MergeRequestTests(TestCase):
                 self.assertEqual(merge_request(event), pr)
             with patch('pull_request.api', return_value={'permission': 'read'}):
                 self.assertIsNone(merge_request(event))
+
+    def test_merge_attribution(self) -> None:
+        """
+        Attribute the merge to the commenter and authenticated token owner.
+        """
+        author = {'login': 'maintainer', 'id': 42}
+        event = {'comment': {'user': author}}
+        pr = {
+            'number': 23,
+            'base': {'ref': 'main', 'sha': 'base'},
+            'head': {'ref': 'feature', 'sha': 'head'},
+        }
+        variables = {
+            'TESTED_BASE': 'base',
+            'TESTED_HEAD': 'head',
+            'TESTED_MERGE': 'merge',
+        }
+        for committer in (author, {'login': 'token-owner', 'id': 84}):
+            with self.subTest(committer=committer):
+                with (
+                    patch.dict(environ, variables),
+                    patch('pull_request.merge_request', return_value=pr),
+                    patch('pull_request.api', return_value=committer) as api,
+                    patch('pull_request.git') as git,
+                ):
+                    git.side_effect = (
+                        '',
+                        'merge',
+                        'base head',
+                        '- change',
+                        '',
+                        '',
+                        'tree',
+                        'tree',
+                        '',
+                    )
+                    merge_pull_request(event)
+                    api.assert_called_once_with('user')
+                    args = git.call_args_list[5].args
+                    self.assertIn('author.name=maintainer', args)
+                    self.assertIn(
+                        'author.email=42+maintainer@users.noreply.github.com', args
+                    )
+                    self.assertIn(f'committer.name={committer["login"]}', args)
+                    self.assertIn(
+                        f'committer.email={committer["id"]}+'
+                        f'{committer["login"]}@users.noreply.github.com',
+                        args,
+                    )

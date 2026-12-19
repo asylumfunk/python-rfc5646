@@ -244,12 +244,18 @@ def merge_pull_request(event: dict) -> None:
         raise ValueError('Unexpected merge parents.')
     subjects = git('log', f'{base}..{head}', '--pretty=format:- %<(80,trunc)%s')
     message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
+    author = event['comment']['user']
+    committer = api('user')
     git('checkout', '--detach', base)
     git(
         '-c',
-        'user.name=github-actions[bot]',
+        f'author.name={author["login"]}',
         '-c',
-        'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+        f'author.email={author["id"]}+{author["login"]}@users.noreply.github.com',
+        '-c',
+        f'committer.name={committer["login"]}',
+        '-c',
+        f'committer.email={committer["id"]}+{committer["login"]}@users.noreply.github.com',
         '-c',
         'core.hooksPath=/dev/null',
         'merge',
