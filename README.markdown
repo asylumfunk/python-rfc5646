@@ -68,7 +68,7 @@ any changes create a pull request.
 See the [changelog](https://github.com/asylumfunk/python-rfc5646/blob/main/CHANGELOG.markdown)
 for changes in each release.
 
-See the [release guide](https://github.com/asylumfunk/python-rfc5646/blob/main/.github/workflows/RELEASE.markdown)
+See the [release guide](https://github.com/asylumfunk/python-rfc5646/blob/main/.github/workflows/README.markdown)
 for local checks, manual uploads, and tag-triggered publishing.
 
 ## Licensing
