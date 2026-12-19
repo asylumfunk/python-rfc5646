@@ -6,6 +6,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
 
 - Support for the RFC 6497 transformed content extension (`t`), with bundled
@@ -33,5 +35,6 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   ISO 3166-3, and UN M49.
 - Bundled script reference data from ISO 15924 and Unicode CLDR.
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/asylumfunk/python-rfc5646/releases/tag/v0.1.0
