@@ -8,6 +8,9 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
+
+from pull_request import merge_request
 
 
 class PullRequestTests(TestCase):
@@ -202,3 +205,36 @@ class PullRequestTests(TestCase):
                     self.git('diff', '--cached', '--name-only'), 'unrelated'
                 )
                 self.assertFalse(self.log.exists())
+
+
+class MergeRequestTests(TestCase):
+    """
+    Verify rocket comment authorization.
+    """
+
+    def test_only_exact_rocket(self) -> None:
+        for body in ('🚀🚀', 'go 🚀', '🚀!', ''):
+            event = {
+                'issue': {'pull_request': True},
+                'comment': {'body': body},
+            }
+            with patch('pull_request.api') as api:
+                self.assertIsNone(merge_request(event))
+                api.assert_not_called()
+
+    def test_authorized_comment(self) -> None:
+        event = {
+            'issue': {'pull_request': True, 'number': 23},
+            'comment': {'body': ' \n🚀 ', 'user': {'login': 'maintainer'}},
+            'repository': {'default_branch': 'main'},
+        }
+        pr = {
+            'state': 'open',
+            'draft': False,
+            'base': {'ref': 'main'},
+        }
+        with patch.dict(environ, {'GH_REPO': 'test/repo'}):
+            with patch('pull_request.api', side_effect=({'permission': 'write'}, pr)):
+                self.assertEqual(merge_request(event), pr)
+            with patch('pull_request.api', return_value={'permission': 'read'}):
+                self.assertIsNone(merge_request(event))

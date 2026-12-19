@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Rocket-triggered pull request merges with test gating and custom merge messages.
+
 - Support for the RFC 6497 transformed content extension (`t`), with bundled
   Unicode CLDR transform data.
 - A published documentation site with an API reference and local copies of
