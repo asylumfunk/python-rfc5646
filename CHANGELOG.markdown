@@ -15,6 +15,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Protect hotfix preparation and escalation against concurrent release changes,
+  and recover escalation after pull request creation fails.
+
 - Allow retrying PyPI publication after a partial or completed upload.
 
 ## [0.2.0] - 2026-12-19

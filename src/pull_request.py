@@ -52,14 +52,7 @@ def publish(operation: str) -> None:
     if operation == 'release.candidate':
         hotfix = os.environ.get('HOTFIX_BRANCH', '')
         if hotfix:
-            previous = hotfix_eligibility(hotfix)
-            if previous is None:
-                return
-            if not unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
-                git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
-                bot_commit('build(release): prepare hotfix')
-                push_branch(hotfix, previous)
-            open_pr(hotfix, PRODUCTION, ReleaseTransition.HOTFIX.capitalize())
+            escalate(hotfix)
         else:
             nominate()
         return
@@ -222,7 +215,7 @@ def nomination_eligibility() -> tuple[str, str]:
     return 'ready', previous
 
 
-def hotfix_eligibility(hotfix: str) -> str | None:
+def hotfix_eligibility(hotfix: str) -> tuple[str, str, str] | None:
     """
     Check a hotfix independently of the current release candidate.
     """
@@ -230,20 +223,51 @@ def hotfix_eligibility(hotfix: str) -> str | None:
         raise ValueError('Invalid hotfix branch.')
     if not unchanged('--cached'):
         raise ValueError('The staging area must be empty.')
+    head = git('rev-parse', 'HEAD')
     production = remote_tip(PRODUCTION)
     if not production:
         raise ValueError('Initialize release branches from the latest published tag.')
     git('fetch', 'origin', production, remote=True)
-    if not ancestor(production, 'HEAD'):
+    if not ancestor(production, head):
         print('Integrate current production before preparing the hotfix.')
         return None
     previous = remote_tip(hotfix)
     if previous:
         git('fetch', 'origin', previous, remote=True)
-        if not ancestor(previous, 'HEAD'):
+        if not ancestor(previous, head):
             print('Include existing remote hotfix changes before preparation.')
             return None
-    return previous
+    return head, production, previous
+
+
+def escalate(hotfix: str) -> None:
+    """
+    Escalate prepared hotfix commits using the revisions observed in preflight.
+    """
+    expected = tuple(
+        os.environ.get(name)
+        for name in ('EXPECTED_HEAD', 'EXPECTED_PRODUCTION', 'EXPECTED_HOTFIX')
+    )
+    revisions = hotfix_eligibility(hotfix)
+    if any(value is not None for value in expected) and expected != revisions:
+        raise ValueError('Hotfix revisions changed since preflight. Retry preparation.')
+    if revisions is None:
+        return
+    head, production, previous = revisions
+    if not unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
+        git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
+        bot_commit('build(release): prepare hotfix')
+    if (
+        remote_tip(PRODUCTION) != production
+        or remote_tip(hotfix) != previous
+        or not ancestor(head, 'HEAD')
+    ):
+        raise ValueError(
+            'Hotfix revisions changed during escalation. Retry preparation.'
+        )
+    if git('rev-parse', 'HEAD') != previous:
+        push_branch(hotfix, previous)
+    open_pr(hotfix, PRODUCTION, ReleaseTransition.HOTFIX.capitalize())
 
 
 def preflight() -> None:
@@ -253,15 +277,21 @@ def preflight() -> None:
     if not os.environ.get('GH_REPO'):
         raise ValueError('Set GH_REPO to the target repository.')
     hotfix = os.environ.get('HOTFIX_BRANCH', '')
+    revisions = None
     if hotfix:
-        status = 'ready' if hotfix_eligibility(hotfix) is not None else 'blocked'
+        revisions = hotfix_eligibility(hotfix)
+        status = 'ready' if revisions is not None else 'blocked'
     else:
         status, _ = nomination_eligibility()
-    print(f'status={status}')
+    report = f'status={status}\n'
+    if revisions is not None:
+        head, production, previous = revisions
+        report += f'head={head}\nproduction={production}\nhotfix={previous}\n'
+    print(report, end='')
     output = os.environ.get('GITHUB_OUTPUT')
     if output:
         with Path(output).open('a') as stream:
-            stream.write(f'status={status}\n')
+            stream.write(report)
 
 
 def nominate() -> None:

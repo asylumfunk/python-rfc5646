@@ -191,7 +191,14 @@ check online eligibility before preparing locally. It reports `ready`,
 `recover`, or `blocked`. CI checks automatically and builds only when ready;
 a recovery opens the previously prepared nomination PR without rebuilding.
 Run `make release.candidate.pr GH_REPO=asylumfunk/python-rfc5646` to nominate.
-For a hotfix, set `HOTFIX_BRANCH` to its remote branch name when publishing.
+For a hotfix, set `HOTFIX_BRANCH` to its remote branch name when escalating. Candidate preparation and merge jobs share the queued
+`release-production` concurrency group. CI pins the checkout, production tip,
+and remote hotfix tip during preflight and rejects changes before escalation.
+The hotfix push uses a Git lease. If PR creation fails after the push, rerun
+preparation from the updated remote hotfix branch to recover the escalation.
+For local preparation, set `HOTFIX_BRANCH` for both preflight and escalation.
+To pin local revisions across commands, supply `EXPECTED_HEAD`,
+`EXPECTED_PRODUCTION`, and `EXPECTED_HOTFIX` from preflight output.
 Use `make release.pypi RELEASE_TAG=vX.Y.Z` to check tagged distributions.
 If publication fails, rerun the failed GitHub Actions jobs or repeat
 `make release.pypi RELEASE_TAG=vX.Y.Z PUBLISH_CHECK_ONLY=0` locally.

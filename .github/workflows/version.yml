@@ -33,10 +33,11 @@ on:
           - minor
           - major
 permissions: {}
-concurrency:
-  group: release-candidate
 jobs:
   prepare:
+    concurrency:
+      group: release-production
+      queue: max
     if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/hotfix/'))
     runs-on: ubuntu-24.04
     permissions:
@@ -71,10 +72,13 @@ jobs:
         env:
           VERSION_BUMP: ${{ startsWith(github.ref, 'refs/heads/release/hotfix/') && (inputs.bump == 'auto' && 'patch' || inputs.bump) || inputs.bump || 'auto' }}
         run: make release.candidate
-      - name: Publish release candidate
+      - name: Nominate or escalate release candidate
         if: steps.eligibility.outputs.status == 'ready' || steps.eligibility.outputs.status == 'recover'
         env:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          EXPECTED_HEAD: ${{ steps.eligibility.outputs.head }}
+          EXPECTED_PRODUCTION: ${{ steps.eligibility.outputs.production }}
+          EXPECTED_HOTFIX: ${{ steps.eligibility.outputs.hotfix }}
           BASE_BRANCH: main
         run: make release.candidate.pr

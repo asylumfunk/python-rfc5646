@@ -36,6 +36,9 @@ jobs:
     with:
       merge_sha: ${{ needs.prepare.outputs.merge }}
   merge:
+    concurrency:
+      group: release-production
+      queue: max
     needs: [prepare, tests]
     if: |
       always() && !cancelled() &&

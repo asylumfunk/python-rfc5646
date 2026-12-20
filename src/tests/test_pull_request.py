@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from pull_request import escalate
 from pull_request import fetch_merge
 from pull_request import hotfix_eligibility
 from pull_request import integrate
@@ -438,19 +439,131 @@ class MergeRequestTests(TestCase):
         for refs, ancestors, expected in (
             (('production',), (False,), None),
             (('production', 'remote'), (True, False), None),
-            (('production', 'remote'), (True, True), 'remote'),
-            (('production', ''), (True,), ''),
+            (('production', 'remote'), (True, True), ('head', 'production', 'remote')),
+            (('production', ''), (True,), ('head', 'production', '')),
         ):
             with (
                 self.subTest(refs=refs, ancestors=ancestors),
                 patch('pull_request.unchanged', return_value=True),
                 patch('pull_request.remote_tip', side_effect=refs),
-                patch('pull_request.git'),
+                patch('pull_request.git', return_value='head'),
                 patch('pull_request.ancestor', side_effect=ancestors),
                 patch('pull_request.nomination_eligibility') as regular,
             ):
                 self.assertEqual(hotfix_eligibility('release/hotfix/example'), expected)
                 regular.assert_not_called()
+
+    def test_release_workflows_share_queued_concurrency(self) -> None:
+        """
+        Serialize preparation and merge jobs across workflows.
+        """
+        workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (
+            ('version.yml', 'prepare'),
+            ('merge.yml', 'merge'),
+        ):
+            with self.subTest(filename=filename):
+                self.assertIn(
+                    f'  {job}:\n    concurrency:\n'
+                    '      group: release-production\n      queue: max\n',
+                    (workflows / filename).read_text(),
+                )
+
+    def test_escalation_rejects_changed_revisions(self) -> None:
+        """
+        Reject changes to any pinned revision before committing or pushing.
+        """
+        for revisions in (
+            ('new-head', 'production', 'remote'),
+            ('head', 'new-production', 'remote'),
+            ('head', 'production', 'new-remote'),
+            None,
+        ):
+            with (
+                self.subTest(revisions=revisions),
+                patch.dict(
+                    environ,
+                    {
+                        'EXPECTED_HEAD': 'head',
+                        'EXPECTED_PRODUCTION': 'production',
+                        'EXPECTED_HOTFIX': 'remote',
+                    },
+                ),
+                patch('pull_request.hotfix_eligibility', return_value=revisions),
+                patch('pull_request.bot_commit') as commit,
+                patch('pull_request.push_branch') as push,
+                patch('pull_request.open_pr') as create,
+            ):
+                with self.assertRaises(ValueError):
+                    escalate('release/hotfix/example')
+                commit.assert_not_called()
+                push.assert_not_called()
+                create.assert_not_called()
+
+    def test_escalation_pushes_prepared_commits_and_recovers_pr(self) -> None:
+        """
+        Push unchanged metadata commits and retry PR creation without another push.
+        """
+        branch = 'release/hotfix/example'
+        with (
+            patch.dict(environ, {}, clear=True),
+            patch(
+                'pull_request.hotfix_eligibility',
+                side_effect=(
+                    ('head', 'production', 'remote'),
+                    ('head', 'production', 'head'),
+                ),
+            ),
+            patch(
+                'pull_request.remote_tip',
+                side_effect=(
+                    'production',
+                    'remote',
+                    'production',
+                    'head',
+                ),
+            ),
+            patch('pull_request.ancestor', return_value=True),
+            patch('pull_request.unchanged', return_value=True),
+            patch('pull_request.git', return_value='head'),
+            patch('pull_request.push_branch') as push,
+            patch(
+                'pull_request.open_pr',
+                side_effect=(
+                    CalledProcessError(1, 'gh'),
+                    None,
+                ),
+            ) as create,
+        ):
+            with self.assertRaises(CalledProcessError):
+                escalate(branch)
+            escalate(branch)
+            push.assert_called_once_with(branch, 'remote')
+            self.assertEqual(create.call_count, 2)
+
+    def test_escalation_rechecks_remote_before_push(self) -> None:
+        """
+        Detect concurrent remote updates after initial eligibility.
+        """
+        with (
+            patch.dict(environ, {}, clear=True),
+            patch(
+                'pull_request.hotfix_eligibility',
+                return_value=(
+                    'head',
+                    'production',
+                    'remote',
+                ),
+            ),
+            patch('pull_request.unchanged', return_value=True),
+            patch('pull_request.remote_tip', side_effect=('production', 'changed')),
+            patch('pull_request.push_branch') as push,
+            patch('pull_request.open_pr') as create,
+        ):
+            with self.assertRaises(ValueError):
+                escalate('release/hotfix/example')
+            push.assert_not_called()
+            create.assert_not_called()
 
     def test_preflight_reports_workflow_status(self) -> None:
         """
