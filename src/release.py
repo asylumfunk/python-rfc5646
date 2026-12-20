@@ -364,6 +364,30 @@ def update_version(value: str) -> None:
     METADATA.write_text(replace_project_version(text, value))
 
 
+def changelog_sections(sections: list[re.Match[str]]) -> dict[str, re.Match[str]]:
+    """
+    Index version sections, rejecting ambiguous changelog history.
+    """
+    indexed = {}
+    for section in sections:
+        version = section['version']
+        if version in indexed:
+            raise ValueError(f'Changelog contains duplicate section {version}.')
+        indexed[version] = section
+    return indexed
+
+
+def insert_unreleased(body: str, section: re.Match[str] | None, entry: str) -> str:
+    """
+    Replace Unreleased or insert it above published history.
+    """
+    if section:
+        return body[: section.start()] + entry + body[section.end() :]
+    heading = re.search(r'^## ', body, re.M)
+    index = heading.start() if heading else len(body)
+    return body[:index].rstrip() + '\n\n' + entry + body[index:]
+
+
 def update_changelog(value: str, ref: str = 'HEAD') -> None:
     """
     Move Unreleased notes into a dated release and refresh comparison links.
@@ -372,23 +396,16 @@ def update_changelog(value: str, ref: str = 'HEAD') -> None:
     previous, messages = release_history(ref)
     text = CHANGELOG.read_text() if CHANGELOG.exists() else '# Changelog\n'
     body, links, sections = parse_changelog(text)
-    if any(section['version'] == value for section in sections):
+    indexed = changelog_sections(sections)
+    if value in indexed:
         raise ValueError(f'Changelog already contains {value}.')
-    unreleased = next(
-        (section for section in sections if section['version'] == 'Unreleased'),
-        None,
-    )
+    unreleased = indexed.get('Unreleased')
     notes = unreleased['notes'].strip() if unreleased else ''
     if not re.search(r'^\s*[-*+] |^\s*\d+\. |^(?!\s*#)\S', notes, re.M):
         notes = '\n'.join(f'- {message.splitlines()[0]}' for message in messages)
     date = datetime.now(UTC).date().isoformat()
     entry = f'## [Unreleased]\n\n## [{value}] - {date}\n\n{notes}\n\n'
-    if unreleased:
-        body = body[: unreleased.start()] + entry + body[unreleased.end() :]
-    else:
-        heading = re.search(r'^## ', body, re.M)
-        index = heading.start() if heading else len(body)
-        body = body[:index].rstrip() + '\n\n' + entry + body[index:]
+    body = insert_unreleased(body, unreleased, entry)
     repository = tomllib.loads(METADATA.read_text())['project']['urls']['Repository']
     links = [link for link in links if not link.startswith('[Unreleased]:')]
     release_url = (
@@ -451,20 +468,21 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
     pending = revision_version(target)
     body, links, published_entries = parse_changelog(published)
     _, _, target_entries = parse_changelog(destination)
-    production_sections = {
-        entry['version']: entry['notes'] for entry in published_entries
-    }
-    target_sections = {entry['version']: entry['notes'] for entry in target_entries}
-    notes = target_sections.get('Unreleased', '').strip()
-    if candidate:
-        notes = target_sections.get(pending, '').strip()
-    else:
+    production_sections = changelog_sections(published_entries)
+    target_sections = changelog_sections(target_entries)
+    section = target_sections.get(pending if candidate else 'Unreleased')
+    notes = section['notes'].strip() if section else ''
+    if not candidate:
         released = [
-            value
-            for key, value in production_sections.items()
+            section['notes']
+            for key, section in production_sections.items()
             if key != 'Unreleased' and version_tuple(key) > version_tuple(pending)
         ]
         notes = unreleased_notes(notes, released)
+    unreleased = production_sections.get('Unreleased')
+    heading = unreleased['heading'] if unreleased else '## [Unreleased]'
+    entry = f'{heading}\n\n{notes}'.rstrip() + '\n\n'
+    body = insert_unreleased(body, unreleased, entry)
     conflicts = git('diff', '--name-only', '--diff-filter=U').decode().splitlines()
     if str(METADATA) in conflicts:
         # Merge non-version changes normally after normalizing the version field.
@@ -489,16 +507,13 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
                 raise ValueError('Resolve non-version metadata conflicts manually.')
             if project_version(tomllib.loads(result.stdout)) != current:
                 raise ValueError('Merged metadata does not match production version.')
-            METADATA.write_text(result.stdout)
+            updated = result.stdout
     else:
-        text = METADATA.read_text()
-        updated = replace_project_version(text, current)
-        if updated != text:
-            METADATA.write_text(updated)
-    for entry in reversed(published_entries):
-        if entry['version'] == 'Unreleased':
-            updated = f'{entry["heading"]}\n\n{notes}\n\n'
-            body = body[: entry.start()] + updated + body[entry.end() :]
+        updated = replace_project_version(METADATA.read_text(), current)
+    if not any(link.startswith('[Unreleased]:') for link in links):
+        repository = tomllib.loads(updated)['project']['urls']['Repository']
+        links.insert(0, f'[Unreleased]: {repository}/compare/v{current}...HEAD')
+    METADATA.write_text(updated)
     CHANGELOG.write_text(format_changelog(body, links))
     if candidate:
         value = (

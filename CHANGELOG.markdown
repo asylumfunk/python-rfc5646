@@ -17,6 +17,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Restore missing Unreleased sections and comparison links during reconciliation,
+  preserving pending notes and rejecting duplicate version sections.
+
 - Validate project version updates consistently during release preparation and
   production reconciliation, preserving unrelated metadata.
 

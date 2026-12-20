@@ -621,11 +621,102 @@ class VersionTests(unittest.TestCase):
                 release.METADATA.read_text(), text.replace('1.2.3', '1.2.4')
             )
 
+    def test_reconcile_missing_unreleased(self) -> None:
+        """
+        Restore pending notes and links above production history.
+        """
+        metadata = (
+            '[project]\nversion = "1.2.0"\n[project.urls]\n'
+            'Repository = "https://example.com/repo"\n'
+        )
+        history = '## [1.1.0] - 2026-12-19\n\n### Fixed\n\n- Published.\n'
+        intro = '# Changelog\n\nIntroductory text.\n\n'
+        link = '[1.1.0]: https://example.com/releases/v1.1.0\n'
+        published = intro + history + '\n' + link
+        notes = '### Added\n\n- Pending\n  continuation.\n'
+        for candidate, pending in (
+            (False, notes),
+            (False, ''),
+            (True, notes),
+        ):
+            heading = '1.2.0' if candidate else 'Unreleased'
+            destination = f'{intro}## [{heading}]\n\n{pending}'
+            snapshots = {
+                'production:CHANGELOG.markdown': published.encode(),
+                'target:CHANGELOG.markdown': destination.encode(),
+            }
+            with (
+                self.subTest(candidate=candidate, pending=pending),
+                tempfile.TemporaryDirectory() as temporary,
+                chdir(temporary),
+                patch(
+                    'release.git',
+                    side_effect=lambda *args: (
+                        snapshots[args[1]] if args[0] == 'show' else b''
+                    ),
+                ),
+                patch(
+                    'release.revision_version',
+                    side_effect=(
+                        '1.1.0',
+                        '1.2.0' if candidate else '1.0.0',
+                    ),
+                ),
+                patch('release.release_history', return_value=('1.1.0', [])),
+            ):
+                release.METADATA.write_text(metadata)
+                release.CHANGELOG.write_text(destination)
+                release.reconcile_metadata('production', 'target', candidate)
+                result = release.CHANGELOG.read_text()
+                self.assertTrue(result.startswith(intro + '## [Unreleased]\n\n'))
+                self.assertIn(history, result)
+                self.assertTrue(result.endswith(link))
+                version = '1.2.0' if candidate else '1.1.0'
+                self.assertIn(
+                    f'[Unreleased]: https://example.com/repo/compare/v{version}...HEAD',
+                    result,
+                )
+                if pending:
+                    self.assertIn(pending, result)
+                else:
+                    self.assertIn('## [Unreleased]\n\n' + history, result)
+                if candidate:
+                    self.assertIn('## [1.2.0] - ', result)
+
+    def test_reconcile_rejects_duplicate_sections_before_writes(self) -> None:
+        """
+        Reject duplicate versions from either snapshot without changing files.
+        """
+        for version in ('Unreleased', '1.1.0'):
+            for ref in ('production', 'target'):
+                section = f'## [{version}]\n\n'
+                snapshots = {
+                    'production:CHANGELOG.markdown': section.encode(),
+                    'target:CHANGELOG.markdown': section.encode(),
+                }
+                snapshots[f'{ref}:CHANGELOG.markdown'] = (section * 2).encode()
+                with (
+                    self.subTest(version=version, ref=ref),
+                    tempfile.TemporaryDirectory() as temporary,
+                    chdir(temporary),
+                    patch('release.git', side_effect=lambda *args: snapshots[args[1]]),
+                    patch('release.revision_version', return_value='1.1.0'),
+                ):
+                    release.METADATA.write_text('original metadata')
+                    release.CHANGELOG.write_text('original notes')
+                    with self.assertRaisesRegex(ValueError, 'duplicate section'):
+                        release.reconcile_metadata('production', 'target', False)
+                    self.assertEqual(release.METADATA.read_text(), 'original metadata')
+                    self.assertEqual(release.CHANGELOG.read_text(), 'original notes')
+
     def test_reconcile_metadata_validates_conflict_resolution(self) -> None:
         """
         Validate merged metadata before writing it during reconciliation.
         """
-        notes = b'# Changelog\n\n## [Unreleased]\n'
+        notes = (
+            b'# Changelog\n\n## [Unreleased]\n\n'
+            b'[Unreleased]: https://example.com/compare/v2.0.0...HEAD\n'
+        )
         snapshots = {
             'production:pyproject.toml': b'[project]\nversion = "2.0.0"\n',
             'target:pyproject.toml': b'[project]\nversion = "1.1.0"\n',

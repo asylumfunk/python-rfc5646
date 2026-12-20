@@ -56,7 +56,10 @@ class PullRequestTests(TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('original\n', encoding='utf-8')
         self.metadata = self.repo / 'pyproject.toml'
-        self.metadata.write_text('[project]\nversion = "1.0.0"\n')
+        self.metadata.write_text(
+            '[project]\nversion = "1.0.0"\n[project.urls]\n'
+            'Repository = "https://example.com"\n'
+        )
         self.changelog = self.repo / 'CHANGELOG.markdown'
         self.changelog.write_text('# Changelog\n')
         self.git('init', '-b', 'main')
@@ -214,7 +217,10 @@ class PullRequestTests(TestCase):
         self.git('commit', '-m', 'Development notes')
         target = self.git('rev-parse', 'HEAD')
         self.git('checkout', '--detach', base)
-        self.metadata.write_text('[project]\nversion = "1.1.0"\n')
+        self.metadata.write_text(
+            '[project]\nversion = "1.1.0"\n[project.urls]\n'
+            'Repository = "https://example.com"\n'
+        )
         self.changelog.write_text(
             '# Changelog\n\n## [Unreleased]\n\n'
             '## [1.1.0] - 2026-12-19\n\n- nominated\n\n'
@@ -265,7 +271,10 @@ class PullRequestTests(TestCase):
         Refresh the same backport PR as production and development advance.
         """
         base = self.git('rev-parse', 'HEAD')
-        self.metadata.write_text('[project]\nversion = "1.1.0"\n')
+        self.metadata.write_text(
+            '[project]\nversion = "1.1.0"\n[project.urls]\n'
+            'Repository = "https://example.com"\n'
+        )
         self.changelog.write_text(
             '# Changelog\n\n## [Unreleased]\n\n'
             '## [1.1.0] - 2026-12-20\n\n- Published.\n'
@@ -308,7 +317,10 @@ class PullRequestTests(TestCase):
             )
             pr.assert_called_once()
             self.git('checkout', '--detach', production)
-            self.metadata.write_text('[project]\nversion = "1.1.1"\n')
+            self.metadata.write_text(
+                '[project]\nversion = "1.1.1"\n[project.urls]\n'
+                'Repository = "https://example.com"\n'
+            )
             self.git('add', 'pyproject.toml')
             self.git('commit', '-m', 'New production')
             production = self.git('rev-parse', 'HEAD')
