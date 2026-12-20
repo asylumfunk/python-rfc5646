@@ -26,6 +26,56 @@ class ReleaseTests(unittest.TestCase):
     Exercise release validation without contacting PyPI.
     """
 
+    def test_unreleased_notes_match_complete_entries_in_category(self) -> None:
+        """
+        Preserve distinct entries and remove only complete category matches.
+        """
+        notes = (
+            '- uncategorized\n\n'
+            '### Added\n\n'
+            '- exact\n\n'
+            '- short\n'
+            '- multiline\n  different continuation\n'
+            '- identical\n  continuation\n\n'
+            '### Fixed\n\n'
+            '- exact\n'
+            '- another release\n'
+            '- new development\n'
+        )
+        published = [
+            '- uncategorized\n\n'
+            '### Added\n\n'
+            '- exact\n'
+            '- short extension\n'
+            '- multiline\n  original continuation\n'
+            '- identical\n  continuation\n',
+            '### Fixed\n\n- another release\n',
+        ]
+        self.assertEqual(
+            release.unreleased_notes(notes, published),
+            '### Added\n\n'
+            '- short\n'
+            '- multiline\n  different continuation\n'
+            '### Fixed\n\n'
+            '- exact\n'
+            '- new development',
+        )
+
+    def test_unreleased_notes_reset_category_between_releases(self) -> None:
+        """
+        Keep an uncategorized entry distinct from a categorized one.
+        """
+        self.assertEqual(
+            release.unreleased_notes(
+                '### Fixed\n\n- same\n',
+                [
+                    '### Fixed\n\n- other\n',
+                    '- same\n',
+                ],
+            ),
+            '### Fixed\n\n- same',
+        )
+
     def test_published_release_requires_both_distributions(self) -> None:
         """
         Check exact-tag metadata and available distribution types.

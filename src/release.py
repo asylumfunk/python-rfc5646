@@ -379,6 +379,40 @@ def log(value: str, ref: str = 'HEAD') -> None:
     CHANGELOG.write_text(format_changelog(body, links))
 
 
+def changelog_entries(notes: str) -> list[tuple[str, re.Match[str]]]:
+    """
+    Identify complete list entries and their enclosing category headings.
+    """
+    entries = []
+    category = ''
+    for block in re.finditer(
+        r'^### [^\n]+|^(?:[-*+]|\d+[.)])[ \t]+.*?'
+        r'(?=^(?:### |(?:[-*+]|\d+[.)])[ \t]+)|\Z)',
+        notes,
+        re.M | re.S,
+    ):
+        if block[0].startswith('### '):
+            category = block[0].strip()
+        else:
+            entries.append((category, block))
+    return entries
+
+
+def unreleased_notes(notes: str, published: list[str]) -> str:
+    """
+    Remove complete entries published under the same category.
+    """
+    released = {
+        (category, entry[0].strip())
+        for section in published
+        for category, entry in changelog_entries(section)
+    }
+    for category, entry in reversed(changelog_entries(notes)):
+        if (category, entry[0].strip()) in released:
+            notes = notes[: entry.start()] + notes[entry.end() :]
+    return notes.strip()
+
+
 def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
     """
     Reconcile published history and destination release notes.
@@ -401,18 +435,12 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
     if candidate:
         notes = target_sections.get(pending, '').strip()
     else:
-        # Remove entries already moved into published releases, retaining headings.
-        released = '\n'.join(
+        released = [
             value
             for key, value in production_sections.items()
             if key != 'Unreleased' and version_tuple(key) > version_tuple(pending)
-        )
-        blocks = re.split(r'(?=^[-*+] |^### )', notes, flags=re.M)
-        notes = ''.join(
-            block
-            for block in blocks
-            if not block.startswith(('- ', '* ', '+ ')) or block.strip() not in released
-        ).strip()
+        ]
+        notes = unreleased_notes(notes, released)
     conflicts = git('diff', '--name-only', '--diff-filter=U').decode().splitlines()
     if str(METADATA) in conflicts:
         # Merge non-version changes normally after normalizing the version field.

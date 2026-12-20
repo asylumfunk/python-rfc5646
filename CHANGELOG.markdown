@@ -15,6 +15,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Preserve distinct development changelog entries during production backports
+  by matching complete entries within their categories.
+
 - Protect hotfix preparation and escalation against concurrent release changes,
   and recover escalation after pull request creation fails.
 
