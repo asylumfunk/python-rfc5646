@@ -11,6 +11,7 @@ import time
 import tomllib
 from pathlib import Path
 
+from release import tag_message
 from release import version_tuple
 
 MAIN = 'main'
@@ -542,7 +543,8 @@ def merge_pull_request(event: dict) -> None:
             '-a',
             tag,
             '-m',
-            f'Release {tag}',
+            tag_message(tag),
+            '--cleanup=verbatim',
         )
         git(
             'push',

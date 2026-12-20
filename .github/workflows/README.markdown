@@ -20,8 +20,11 @@ Initialize `release/main` and `release/dev` from the latest published tag.
 Use `main` for development. The daily workflow prepares a frozen nomination
 on `release/nominate` and opens a PR into `release/dev`. Approve it with a
 rocket comment, then approve the promotion PR into `release/main`.
-The production merge creates the annotated tag atomically. PyPI publication
-triggers documentation deployment and the production backport PR.
+The production merge creates the annotated tag atomically. Its subject is
+`build(release): vX.Y.Z`, followed by the matching changelog entry with
+underlined category headings (for example, `Added` followed by `=====`).
+PyPI publication triggers documentation deployment and the production
+backport PR.
 
 For hotfixes, branch from `release/main` using `release/fix/NAME`, commit the
 fixes, and dispatch the version workflow on that branch with a patch bump.

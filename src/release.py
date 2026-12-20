@@ -27,6 +27,31 @@ def git(*args: str) -> bytes:
     return subprocess.check_output(('git', *args))
 
 
+def tag_message(tag: str, ref: str = 'HEAD') -> str:
+    """
+    Format a release annotation from the specified commit's changelog.
+    """
+    if not re.fullmatch(rf'v{VERSION}', tag):
+        raise ValueError(f'Invalid release tag: {tag}')
+    text = git('show', f'{ref}:{CHANGELOG}').decode()
+    entries = re.findall(
+        rf'^## \[{re.escape(tag[1:])}\][^\n]*\n(.*?)(?=^## |\Z)',
+        text,
+        re.M | re.S,
+    )
+    if len(entries) != 1:
+        raise ValueError(f'Expected exactly one changelog entry for {tag}.')
+    notes = re.sub(r'^\[[^\n]+?\]: .+\n?', '', entries[0], flags=re.M).strip()
+    notes = re.sub(
+        r'^### (.+)(?:\n[ \t]*)*$',
+        lambda match: f'{match[1]}\n' + '=' * len(match[1]),
+        notes,
+        flags=re.M,
+    )
+    subject = f'build(release): {tag}'
+    return f'{subject}\n\n{notes}' if notes else subject
+
+
 def release_commit(tag: str) -> str:
     """
     Resolve a stable release tag at HEAD and validate its package version.

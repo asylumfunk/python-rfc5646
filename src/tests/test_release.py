@@ -38,6 +38,53 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         publish.assert_not_called()
 
+    def test_tag_message_from_matching_release(self) -> None:
+        """
+        Preserve release notes and format category headings.
+        """
+        changelog = (
+            '# Changelog\n\n## [Unreleased]\n\n- Pending\n\n'
+            '## [0.3.0] - 2026-12-20\n\n### Added\n\n'
+            '- Locale support with\n  continued text.\n\n'
+            '### Fixed\n\n- Validation.\n\n'
+            '## [0.2.0] - 2026-12-19\n\n- Older release.\n'
+        )
+        with patch('release.git', return_value=changelog.encode()) as git:
+            self.assertEqual(
+                release.tag_message('v0.3.0', 'production'),
+                'build(release): v0.3.0\n\nAdded\n=====\n'
+                '- Locale support with\n  continued text.\n\n'
+                'Fixed\n=====\n- Validation.',
+            )
+        git.assert_called_once_with('show', 'production:CHANGELOG.markdown')
+
+    def test_tag_message_last_release_excludes_links(self) -> None:
+        """
+        Exclude comparison references following the final release.
+        """
+        changelog = (
+            '## [0.1.0] - 2026-12-19\n\n- Initial release.\n\n'
+            '[0.1.0]: https://example.com/releases/v0.1.0\n'
+        )
+        with patch('release.git', return_value=changelog.encode()):
+            self.assertEqual(
+                release.tag_message('v0.1.0'),
+                'build(release): v0.1.0\n\n- Initial release.',
+            )
+
+    def test_tag_message_rejects_missing_or_duplicate_release(self) -> None:
+        """
+        Require an unambiguous changelog release section.
+        """
+        entry = '## [0.3.0] - 2026-12-20\n\n- Notes.\n'
+        for changelog in ('## [Unreleased]\n', entry + entry):
+            with (
+                self.subTest(changelog=changelog),
+                patch('release.git', return_value=changelog.encode()),
+                self.assertRaisesRegex(ValueError, 'exactly one changelog entry'),
+            ):
+                release.tag_message('v0.3.0')
+
     def test_version_matches_head_tag(self) -> None:
         for actions in ('false', 'true'):
             outputs = [
