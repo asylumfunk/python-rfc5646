@@ -21,6 +21,54 @@ class ReleaseTests(unittest.TestCase):
     Exercise release validation without contacting PyPI.
     """
 
+    def test_git_uses_ci_credentials_for_remote_operations(self) -> None:
+        """
+        Apply the CI credential helper only to remote calls and preserve output.
+        """
+        for actions, remote in (
+            ('true', True),
+            ('true', False),
+            ('false', True),
+        ):
+            with (
+                self.subTest(actions=actions, remote=remote),
+                patch.dict('os.environ', {'GITHUB_ACTIONS': actions}),
+                patch(
+                    'release.subprocess.check_output', return_value=b' output\n'
+                ) as command,
+            ):
+                self.assertEqual(release.git('show', remote=remote), b' output\n')
+                self.assertEqual(release.git_text('show', remote=remote), 'output')
+                options = ()
+                if actions == 'true' and remote:
+                    options = (
+                        '-c',
+                        'credential.helper=',
+                        '-c',
+                        'credential.helper=!gh auth git-credential',
+                    )
+                command.assert_called_with(('git', *options, 'show'))
+
+    def test_git_predicate_distinguishes_command_errors(self) -> None:
+        """
+        Only statuses zero and one are valid predicate results.
+        """
+        for status in (0, 1, 128):
+            with (
+                self.subTest(status=status),
+                patch(
+                    'release.subprocess.run',
+                    return_value=subprocess.CompletedProcess(('git', 'diff'), status),
+                ),
+            ):
+                if status == 128:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        release.git_succeeds('diff', '--quiet')
+                else:
+                    self.assertEqual(
+                        release.git_succeeds('diff', '--quiet'), status == 0
+                    )
+
     def test_publish_requires_explicit_subcommand(self) -> None:
         """
         Reject a missing subcommand even when upload is enabled.

@@ -10,8 +10,11 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from pull_request import fetch_merge
 from pull_request import merge_pull_request
 from pull_request import merge_request
+from pull_request import open_pr
+from pull_request import push_branch
 
 
 class PullRequestTests(TestCase):
@@ -257,6 +260,63 @@ class MergeRequestTests(TestCase):
     """
     Verify rocket comment authorization.
     """
+
+    def test_push_branch_preserves_lease_and_atomic_tag(self) -> None:
+        """
+        Use the correct push options for creation, updates and production tags.
+        """
+        for previous, tag, options, tags in (
+            (None, None, (), ()),
+            ('', None, ('--force-with-lease=refs/heads/release/stable:',), ()),
+            (
+                'base',
+                'v1.2.3',
+                ('--atomic', '--force-with-lease=refs/heads/release/stable:base'),
+                ('refs/tags/v1.2.3',),
+            ),
+        ):
+            with (
+                self.subTest(previous=previous, tag=tag),
+                patch('pull_request.git') as git,
+            ):
+                push_branch('release/stable', previous, tag)
+                git.assert_called_once_with(
+                    'push',
+                    *options,
+                    'origin',
+                    'HEAD:refs/heads/release/stable',
+                    *tags,
+                    remote=True,
+                )
+
+    def test_fetch_merge_rejects_changed_revision_and_parents(self) -> None:
+        """
+        Reject changed tested revisions and unexpected commit ancestry.
+        """
+        for outputs, expected, message in (
+            (('', 'new'), 'tested', 'proposed merge changed'),
+            (('', 'tested', 'other head'), 'tested', 'Unexpected merge parents'),
+            (('', 'tested', 'other head'), None, 'proposed merge changed'),
+        ):
+            with (
+                self.subTest(expected=expected, outputs=outputs),
+                patch('pull_request.git', side_effect=outputs),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                fetch_merge(23, 'base', 'head', expected)
+
+    def test_open_pr_reuses_existing_pull_request(self) -> None:
+        """
+        Avoid creating a duplicate PR while preserving the title and body.
+        """
+        with (
+            patch('pull_request.git_prs', side_effect=('https://example.com/1', '')),
+            patch('pull_request.create_pr') as create,
+        ):
+            open_pr('head', 'base', 'Title')
+            create.assert_not_called()
+            open_pr('head', 'base', 'Title')
+            create.assert_called_once_with('head', 'base', 'Title', 'Title')
 
     def test_only_exact_rocket(self) -> None:
         for body in (

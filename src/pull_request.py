@@ -8,7 +8,6 @@ import os
 import subprocess
 import sys
 import time
-import tomllib
 from pathlib import Path
 
 from release import BACKPORT
@@ -19,35 +18,26 @@ from release import NOMINATION
 from release import PRODUCTION
 from release import SYNC
 from release import ReleaseTransition
+from release import git_succeeds
+from release import git_text as git
+from release import revision_version
 from release import tag_message
 from release import transition
 from release import version_tuple
 
-
-def git(*args: str, remote: bool = False) -> str:
-    """
-    Run Git, using the job token for remote operations in GitHub Actions.
-    """
-    options = ()
-    if remote and os.environ.get('GITHUB_ACTIONS') == 'true':
-        options = (
-            '-c',
-            'credential.helper=',
-            '-c',
-            'credential.helper=!gh auth git-credential',
-        )
-    return subprocess.check_output(('git', *options, *args), text=True).strip()
+BOT_IDENTITY = (
+    '-c',
+    'user.name=github-actions[bot]',
+    '-c',
+    'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+)
 
 
 def unchanged(*args: str) -> bool:
     """
-    Distinguish Git's no-change status from differences and command errors.
+    Check whether a Git diff is empty.
     """
-    command = ('git', 'diff', '--quiet', *args)
-    result = subprocess.run(command, check=False)
-    if result.returncode not in (0, 1):
-        raise subprocess.CalledProcessError(result.returncode, command)
-    return result.returncode == 0
+    return git_succeeds('diff', '--quiet', *args)
 
 
 def publish(operation: str) -> None:
@@ -64,7 +54,7 @@ def publish(operation: str) -> None:
             if not unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
                 git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
                 bot_commit('build(release): prepare hotfix')
-                git('push', 'origin', f'HEAD:refs/heads/{hotfix}', remote=True)
+                push_branch(hotfix)
             open_pr(hotfix, PRODUCTION, ReleaseTransition.HOTFIX.capitalize())
         else:
             nominate()
@@ -86,28 +76,8 @@ def publish(operation: str) -> None:
     repository = os.environ.get('GH_REPO')
     if not base or not repository:
         raise ValueError('Set BASE_BRANCH and GH_REPO to the target repository.')
-    ref = f'refs/heads/{branch}'
-    previous = git('ls-remote', '--refs', 'origin', ref, remote=True).split('\t')[0]
-    existing_pr = subprocess.check_output(
-        (
-            'gh',
-            'pr',
-            'list',
-            '--repo',
-            repository,
-            '--base',
-            base,
-            '--head',
-            branch,
-            '--state',
-            'open',
-            '--json',
-            'url,isCrossRepository',
-            '--jq',
-            '.[] | select(.isCrossRepository == false) | .url',
-        ),
-        text=True,
-    ).strip()
+    previous = remote_tip(branch)
+    existing_pr = git_prs(branch, base)
     if existing_pr:
         if not previous:
             raise ValueError('The open pull request has no remote branch.')
@@ -119,62 +89,20 @@ def publish(operation: str) -> None:
         git('restore', '--staged', '--', *paths)
         print('The prepared files already match the existing candidate.')
         return
-    identity = ()
-    if os.environ.get('GITHUB_ACTIONS') == 'true':
-        identity = (
-            '-c',
-            'user.name=github-actions[bot]',
-            '-c',
-            'user.email=41898282+github-actions[bot]@users.noreply.github.com',
-        )
+    identity = BOT_IDENTITY if os.environ.get('GITHUB_ACTIONS') == 'true' else ()
     git(*identity, 'commit', '-m', message)
-    git(
-        'push',
-        f'--force-with-lease={ref}:{previous}',
-        'origin',
-        f'HEAD:{ref}',
-        remote=True,
-    )
+    push_branch(branch, previous)
     if existing_pr:
         print(f'Updated {existing_pr}')
     else:
-        subprocess.run(
-            (
-                'gh',
-                'pr',
-                'create',
-                '--repo',
-                repository,
-                '--base',
-                base,
-                '--head',
-                branch,
-                '--title',
-                message,
-                '--body',
-                body,
-            ),
-            check=True,
-        )
+        create_pr(branch, base, message, body)
 
 
 def ancestor(old: str, new: str) -> bool:
     """
     Check whether a revision is included in another revision.
     """
-    result = subprocess.run(
-        ('git', 'merge-base', '--is-ancestor', old, new), check=False
-    )
-    if result.returncode not in (0, 1):
-        raise subprocess.CalledProcessError(result.returncode, result.args)
-    return result.returncode == 0
-
-
-def revision_version(ref: str) -> str:
-    """
-    Read package metadata from a revision.
-    """
-    return tomllib.loads(git('show', f'{ref}:pyproject.toml'))['project']['version']
+    return git_succeeds('merge-base', '--is-ancestor', old, new)
 
 
 def remote_tip(branch: str) -> str:
@@ -186,31 +114,53 @@ def remote_tip(branch: str) -> str:
     ).split('\t')[0]
 
 
+def push_branch(
+    branch: str, previous: str | None = None, tag: str | None = None
+) -> None:
+    """
+    Push HEAD, optionally comparing the remote tip and publishing a tag atomically.
+    """
+    ref = f'refs/heads/{branch}'
+    options = []
+    refs = [f'HEAD:{ref}']
+    if tag is not None:
+        options.append('--atomic')
+        refs.append(f'refs/tags/{tag}')
+    if previous is not None:
+        options.append(f'--force-with-lease={ref}:{previous}')
+    git('push', *options, 'origin', *refs, remote=True)
+
+
+def create_pr(head: str, base: str, title: str, body: str) -> None:
+    """
+    Create a pull request on the configured repository.
+    """
+    subprocess.run(
+        (
+            'gh',
+            'pr',
+            'create',
+            '--repo',
+            os.environ['GH_REPO'],
+            '--head',
+            head,
+            '--base',
+            base,
+            '--title',
+            title,
+            '--body',
+            body,
+        ),
+        check=True,
+    )
+
+
 def open_pr(head: str, base: str, title: str) -> None:
     """
     Create a release transition PR if one does not already exist.
     """
-    repository = os.environ['GH_REPO']
-    existing = git_prs(head, base)
-    if not existing:
-        subprocess.run(
-            (
-                'gh',
-                'pr',
-                'create',
-                '--repo',
-                repository,
-                '--head',
-                head,
-                '--base',
-                base,
-                '--title',
-                title,
-                '--body',
-                title,
-            ),
-            check=True,
-        )
+    if not git_prs(head, base):
+        create_pr(head, base, title, title)
 
 
 def git_prs(head: str, base: str) -> str:
@@ -268,14 +218,7 @@ def nominate() -> None:
     previous = remote_tip(NOMINATION)
     git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
     bot_commit('build(release): prepare release candidate')
-    ref = f'refs/heads/{NOMINATION}'
-    git(
-        'push',
-        f'--force-with-lease={ref}:{previous}',
-        'origin',
-        f'HEAD:{ref}',
-        remote=True,
-    )
+    push_branch(NOMINATION, previous)
     open_pr(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
 
 
@@ -283,15 +226,7 @@ def bot_commit(message: str) -> None:
     """
     Commit automation changes with a stable identity.
     """
-    git(
-        '-c',
-        'user.name=github-actions[bot]',
-        '-c',
-        'user.email=41898282+github-actions[bot]@users.noreply.github.com',
-        'commit',
-        '-m',
-        message,
-    )
+    git(*BOT_IDENTITY, 'commit', '-m', message)
 
 
 def verify_transition(pr: dict, merge: str) -> None:
@@ -355,10 +290,7 @@ def integrate(production: str, target: str, branch: str) -> None:
         result = subprocess.run(
             (
                 'git',
-                '-c',
-                'user.name=github-actions[bot]',
-                '-c',
-                'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+                *BOT_IDENTITY,
                 'merge',
                 '--no-commit',
                 '--no-ff',
@@ -375,7 +307,7 @@ def integrate(production: str, target: str, branch: str) -> None:
         reconcile_metadata(production, target, branch == CANDIDATE)
         git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
         bot_commit('build(release): integrate production metadata')
-        git('push', 'origin', f'HEAD:refs/heads/{name}', remote=True)
+        push_branch(name)
     open_pr(name, branch, 'Integrate production release')
 
 
@@ -415,6 +347,21 @@ def merge_request(event: dict) -> dict | None:
     return pr
 
 
+def fetch_merge(number: int, base: str, head: str, expected: str | None = None) -> str:
+    """
+    Fetch a proposed merge and verify its revision and parents.
+    """
+    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
+    merge = git('rev-parse', 'FETCH_HEAD')
+    if expected is not None and merge != expected:
+        raise ValueError('The proposed merge changed.')
+    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
+        if expected is not None:
+            raise ValueError('Unexpected merge parents.')
+        raise ValueError('The proposed merge changed. Post a new rocket comment.')
+    return merge
+
+
 def prepare_merge(event: dict) -> None:
     """
     Pin the proposed merge and reuse a matching test run when available.
@@ -425,10 +372,7 @@ def prepare_merge(event: dict) -> None:
     number = pr['number']
     base = pr['base']['sha']
     head = pr['head']['sha']
-    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
-    merge = git('rev-parse', 'FETCH_HEAD')
-    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
-        raise ValueError('The proposed merge changed. Post a new rocket comment.')
+    merge = fetch_merge(number, base, head)
     verify_transition(pr, merge)
     repo = os.environ['GH_REPO']
     # Only reuse runs whose workflow definition matches the trusted base.
@@ -472,11 +416,7 @@ def merge_pull_request(event: dict) -> None:
     branch = pr['base']['ref']
     if (pr['base']['sha'], pr['head']['sha']) != (base, head):
         raise ValueError('The pull request changed. Post a new rocket comment.')
-    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
-    if git('rev-parse', 'FETCH_HEAD') != merge:
-        raise ValueError('The proposed merge changed.')
-    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
-        raise ValueError('Unexpected merge parents.')
+    fetch_merge(number, base, head, merge)
     verify_transition(pr, merge)
     subjects = git('log', f'{base}..{head}', '--pretty=format:- %<(80,trunc)%s')
     message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
@@ -514,7 +454,6 @@ def merge_pull_request(event: dict) -> None:
         head,
     ):
         raise ValueError('The pull request changed before publication.')
-    ref = f'refs/heads/{branch}'
     verify_transition(pr, merge)
     if branch == PRODUCTION:
         tag = f'v{revision_version("HEAD")}'
@@ -530,23 +469,9 @@ def merge_pull_request(event: dict) -> None:
             tag_message(tag),
             '--cleanup=verbatim',
         )
-        git(
-            'push',
-            '--atomic',
-            f'--force-with-lease={ref}:{base}',
-            'origin',
-            f'HEAD:{ref}',
-            f'refs/tags/{tag}',
-            remote=True,
-        )
+        push_branch(branch, base, tag)
     else:
-        git(
-            'push',
-            f'--force-with-lease={ref}:{base}',
-            'origin',
-            f'HEAD:{ref}',
-            remote=True,
-        )
+        push_branch(branch, base)
         if branch == CANDIDATE:
             reconcile()
 

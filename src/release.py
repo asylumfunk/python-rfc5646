@@ -66,11 +66,46 @@ def transition(pr: dict) -> ReleaseTransition | None:
     return None
 
 
-def git(*args: str) -> bytes:
+def git(*args: str, remote: bool = False) -> bytes:
     """
-    Return Git output, failing if the command fails.
+    Return Git output, using job credentials for remote operations in CI.
     """
-    return subprocess.check_output(('git', *args))
+    options = ()
+    if remote and os.environ.get('GITHUB_ACTIONS') == 'true':
+        options = (
+            '-c',
+            'credential.helper=',
+            '-c',
+            'credential.helper=!gh auth git-credential',
+        )
+    return subprocess.check_output(('git', *options, *args))
+
+
+def git_text(*args: str, remote: bool = False) -> str:
+    """
+    Return Git output as stripped text for command and reference lookups.
+    """
+    return git(*args, remote=remote).decode().strip()
+
+
+def git_succeeds(*args: str) -> bool:
+    """
+    Interpret Git predicate status, distinguishing false from command errors.
+    """
+    command = ('git', *args)
+    result = subprocess.run(command, check=False)
+    if result.returncode not in (0, 1):
+        raise subprocess.CalledProcessError(result.returncode, command)
+    return result.returncode == 0
+
+
+def revision_version(ref: str) -> str:
+    """
+    Read package version metadata from a Git revision.
+    """
+    return tomllib.loads(git('show', f'{ref}:{METADATA}').decode())['project'][
+        'version'
+    ]
 
 
 def tag_message(tag: str, ref: str = 'HEAD') -> str:
@@ -112,8 +147,7 @@ def release_commit(tag: str) -> str:
     revision = commit.decode().strip()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         git('merge-base', '--is-ancestor', revision, f'origin/{PRODUCTION}')
-    metadata = tomllib.loads(git('show', f'{revision}:pyproject.toml').decode())
-    if metadata['project']['version'] != tag[1:]:
+    if revision_version(revision) != tag[1:]:
         raise ValueError(f'{tag} must match the tagged pyproject.toml version.')
     return revision
 
@@ -269,8 +303,8 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
 
     published = snapshot(production, CHANGELOG)
     destination = snapshot(target, CHANGELOG)
-    current = tomllib.loads(snapshot(production, METADATA))['project']['version']
-    pending = tomllib.loads(snapshot(target, METADATA))['project']['version']
+    current = revision_version(production)
+    pending = revision_version(target)
     production_sections = sections(published)
     target_sections = sections(destination)
     notes = target_sections.get('Unreleased', '').strip()
