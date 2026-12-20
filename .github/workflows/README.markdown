@@ -187,19 +187,46 @@ access. Keep PyPI Trusted Publishing configured for `publish.yml`.
 
 ## Local preparation
 
-Use `make release.number VERSION_BUMP=auto` to calculate a version, or
-`make release.candidate VERSION_BUMP=patch` to prepare and validate metadata.
-Use `make release.preflight GH_REPO=asylumfunk/python-rfc5646` to optionally
-check online eligibility before preparing locally. It reports `ready`,
-`recover`, or `blocked`. CI checks automatically and builds only when ready;
-a recovery opens the previously prepared nomination PR without rebuilding.
-Run `make release.candidate.pr GH_REPO=asylumfunk/python-rfc5646` to nominate.
-For a hotfix, set `HOTFIX_BRANCH` to its remote branch name when escalating. Candidate preparation and merge jobs share the queued
+Use `make release.number VERSION_BUMP=auto` to calculate a version.
+For nominations, start from a checkout of `main` with an empty staging area.
+Git uses your configured credentials for `origin`, and the GitHub CLI uses
+your local authentication. Release metadata commits use the GitHub Actions
+bot identity.
+
+Optionally run:
+
+```sh
+make release.preflight GH_REPO=asylumfunk/python-rfc5646
+```
+
+Preflight reports `ready`, `recover`, or `blocked`. CI checks automatically
+and builds only when ready. Locally, when ready, run:
+
+```sh
+make release.candidate
+make release.candidate.pr GH_REPO=asylumfunk/python-rfc5646
+```
+
+The PR nominates `release/prepare` into `release/candidate`. A recovery
+requires only the PR command to open a previously prepared nomination.
+
+For a hotfix, start from a checkout of `release/hotfix/NAME` with an empty
+staging area. Optionally run preflight first, then prepare and escalate:
+
+```sh
+make release.preflight HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646
+make release.candidate VERSION_BUMP=patch
+make release.candidate.pr HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646
+```
+
+The hotfix PR targets `release/stable`. Supply `HOTFIX_BRANCH` to both
+preflight and escalation.
+
+Candidate preparation and merge jobs share the queued
 `release-production` concurrency group. CI pins the checkout, production tip,
 and remote hotfix tip during preflight and rejects changes before escalation.
 The hotfix push uses a Git lease. If PR creation fails after the push, rerun
 preparation from the updated remote hotfix branch to recover the escalation.
-For local preparation, set `HOTFIX_BRANCH` for both preflight and escalation.
 To pin local revisions across commands, supply `EXPECTED_HEAD`,
 `EXPECTED_PRODUCTION`, and `EXPECTED_HOTFIX` from preflight output.
 Use `make release.pypi RELEASE_TAG=vX.Y.Z` to check tagged distributions.

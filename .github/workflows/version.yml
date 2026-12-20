@@ -1,23 +1,30 @@
 # About
 # =====
-# This workflow runs daily.
-# It prepares and nominates a release when eligible.
-# Reserve branch `release/prepare` for the workflow.
+# This workflow runs daily on main to prepare and nominate eligible releases.
+# Dispatch it manually on release/hotfix/NAME to prepare and escalate a hotfix.
+# Reserve release/prepare for automated nominations.
 #
 # Setup
 # =====
 # In the repository’s Actions settings, enable
 # **Allow GitHub Actions to create and approve pull requests**.
+# Configure the MERGE_TOKEN Actions secret with contents and pull request
+# write access, as described in the workflow README.
 #
-# Submit
-# ======
-# Locally, to prepare a new release, run
+# Local preparation
+# =================
+# From a checkout of main with an empty staging area, run:
 # `make release.candidate`
-# from a checkout of the default branch with an empty staging area.
-# Then, to publish/PR the changes, run:
-# `make release.candidate.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
-# Git uses your configured credentials for `origin` and your commit identity.
-# The GitHub CLI uses your local authentication to manage the pull request.
+# `make release.candidate.pr GH_REPO=asylumfunk/python-rfc5646`
+# This nominates release/prepare into release/candidate.
+# For a hotfix, use a checkout of release/hotfix/NAME and run:
+# `make release.candidate VERSION_BUMP=patch`
+# `make release.candidate.pr HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646`
+# This escalates the hotfix into release/stable.
+# Git uses your configured credentials for origin. Release metadata commits
+# use the GitHub Actions bot identity, and the GitHub CLI uses your local
+# authentication to manage pull requests.
+# See README.markdown for preflight, recovery, and PyPI publication instructions.
 name: Prepare release candidate
 on:
   schedule:
@@ -80,5 +87,4 @@ jobs:
           EXPECTED_HEAD: ${{ steps.eligibility.outputs.head }}
           EXPECTED_PRODUCTION: ${{ steps.eligibility.outputs.production }}
           EXPECTED_HOTFIX: ${{ steps.eligibility.outputs.hotfix }}
-          BASE_BRANCH: main
         run: make release.candidate.pr
