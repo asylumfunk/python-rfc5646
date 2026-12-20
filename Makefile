@@ -4,6 +4,7 @@ VENV := .venv
 PYTHON := $(VENV)/bin/python
 BOOTSTRAP_PYTHON ?= python3
 PUBLISH_CHECK_ONLY ?= 1
+FORMAT_CHECK_ONLY ?= 0
 export PUBLISH_CHECK_ONLY RELEASE_TAG
 .PHONY: venv venv.install refresh refresh.data refresh.data.pr refresh.corpus test test.lint test.format test.python docs.build release.pypi
 
@@ -36,7 +37,7 @@ test.lint: venv.install
 	"$(PYTHON)" -m ruff check --no-cache src/
 
 test.format: venv.install
-	"$(PYTHON)" -m ruff format --no-cache src/
+	"$(PYTHON)" -m ruff format --no-cache $(if $(filter 1,$(FORMAT_CHECK_ONLY)),--check) src/
 
 test.python: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src

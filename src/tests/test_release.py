@@ -475,6 +475,48 @@ class VersionTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, '')
 
+    def test_format_target_checks_or_formats_source(self) -> None:
+        """
+        Check-only mode rejects formatting differences without rewriting source.
+        """
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        repository = Path(__file__).resolve().parents[2]
+        shutil.copyfile(repository / 'Makefile', root / 'Makefile')
+        source = root / 'src' / 'example.py'
+        source.parent.mkdir()
+        original = 'value=1\n'
+        source.write_text(original)
+        command = (
+            'make',
+            '--no-print-directory',
+            '-o',
+            'venv.install',
+            'test.format',
+            f'PYTHON={sys.executable}',
+        )
+        result = subprocess.run(
+            (*command, 'FORMAT_CHECK_ONLY=1'),
+            cwd=root,
+            capture_output=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(source.read_text(), original)
+        subprocess.run(
+            (*command, 'FORMAT_CHECK_ONLY=0'),
+            cwd=root,
+            capture_output=True,
+            check=True,
+        )
+        self.assertEqual(source.read_text(), 'value = 1\n')
+        subprocess.run(
+            (*command, 'FORMAT_CHECK_ONLY=1'),
+            cwd=root,
+            capture_output=True,
+            check=True,
+        )
+        self.assertEqual(source.read_text(), 'value = 1\n')
+
     def test_candidate_target_uses_local_release_preparation(self) -> None:
         """
         Candidate preparation invokes the local release command with its arguments.

@@ -51,6 +51,9 @@ for usage guides and an API reference.
 - Run `make test` for formatting, lint, and tests.
     - Run `make test.python` for just the Python test suite.
     - Run `make test.format` for just the syntax formatting.
+    - Run `make test.format FORMAT_CHECK_ONLY=1` to check formatting without
+      changing files, or `make test FORMAT_CHECK_ONLY=1` to run all checks
+      in the same mode as CI.
     - Run `make test.lint` for just the syntax linting.
 
 ## Updates
