@@ -17,6 +17,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Serialize post-publication reconciliation with candidate preparation and release
+  merges in the shared release concurrency group.
+
 - Require a clean working tree before release reconciliation to protect local changes.
 
 - Bind candidate submission and approval to the exact distribution-validated

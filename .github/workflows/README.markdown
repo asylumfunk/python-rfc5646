@@ -235,10 +235,12 @@ make release.candidate.submit HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfu
 
 The hotfix PR targets `release/stable`. Supply `HOTFIX_BRANCH` to preflight, preparation, and escalation.
 
-Candidate preparation and merge jobs share the queued
-`release-production` concurrency group. CI pins the checkout, production tip,
+Candidate preparation, release merges, and post-publication reconciliation
+share the repository-wide `release-production` concurrency group with
+`queue: max` so these jobs run sequentially. CI pins the checkout, production tip,
 destination tip, and target tip during preflight and rejects changes before
-submission. Candidate pushes use Git leases. Nomination and hotfix approval
+submission. Candidate pushes use Git leases. Reconciliation checks remote
+revisions and uses Git leases to protect against concurrent local operations. Nomination and hotfix approval
 rebuilds distributions from the pinned PR head, and the merge job checks that
 the approved revisions have not changed. If hotfix PR creation fails after a
 push, rerun submission using the same checkout or the updated remote hotfix

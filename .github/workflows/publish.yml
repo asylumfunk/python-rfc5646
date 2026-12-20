@@ -54,6 +54,9 @@ jobs:
       id-token: write
 
   backport:
+    concurrency:
+      group: release-production
+      queue: max
     needs: release
     runs-on: ubuntu-24.04
     steps:

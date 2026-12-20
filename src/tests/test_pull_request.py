@@ -674,6 +674,59 @@ class PullRequestTests(TestCase):
             self.assertEqual(self.git('rev-parse', f'origin/{name}'), manual)
             pr.assert_called_once()
 
+    def test_overlapping_reconciliation_rejects_stale_lease(self) -> None:
+        """
+        Preserve the winning integration branch and create only one PR.
+        """
+        self.git('push', 'origin', 'HEAD:refs/heads/release/candidate')
+        self.metadata.write_text(
+            '[project]\nversion = "1.1.0"\n[project.urls]\n'
+            'Repository = "https://example.com"\n'
+        )
+        self.changelog.write_text(
+            '# Changelog\n\n## [Unreleased]\n\n'
+            '## [1.1.0] - 2026-12-20\n\n- Published.\n'
+        )
+        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.git('commit', '-m', 'Production release')
+        self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
+        winner = self.root / 'winner'
+        self.git('clone', '-b', 'main', str(self.remote), str(winner))
+        opened = []
+        winning_revision = ''
+
+        def create(head: str, branch: str, title: str, body: str) -> None:
+            opened.append({'number': 1, 'head': {'ref': head}})
+
+        def overlap(name: str, previous: str) -> None:
+            nonlocal winning_revision
+            with (
+                chdir(winner),
+                patch('pull_request.push_branch', push_branch),
+                patch.dict(environ, {'GIT_COMMITTER_DATE': '2026-01-01T00:00:00Z'}),
+            ):
+                reconcile()
+                winning_revision = pull_request.remote_branch_tip(name)
+            self.assertNotEqual(self.git('rev-parse', 'HEAD'), winning_revision)
+            push_branch(name, previous)
+
+        with (
+            chdir(self.repo),
+            patch.dict(environ, {'GITHUB_ACTIONS': 'false'}),
+            patch('pull_request.published_release', return_value=True),
+            patch('pull_request.find_integration_pull_requests', return_value=opened),
+            patch('pull_request.create_pull_request', side_effect=create) as pr,
+            patch('pull_request.push_branch', side_effect=overlap),
+        ):
+            with self.assertRaises(CalledProcessError):
+                reconcile()
+            self.assertTrue(winning_revision)
+            self.assertEqual(
+                pull_request.remote_branch_tip('release/backport/current'),
+                winning_revision,
+            )
+            pr.assert_called_once()
+
     def test_existing_legacy_integration_prevents_duplicate(self) -> None:
         """
         Preserve preexisting integration PRs targeting the same destination.
@@ -801,12 +854,13 @@ class MergeRequestTests(TestCase):
 
     def test_release_workflows_share_queued_concurrency(self) -> None:
         """
-        Serialize preparation and merge jobs across workflows.
+        Serialize preparation, merge, and reconciliation jobs across workflows.
         """
         workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
         for filename, job in (
             ('version.yml', 'prepare'),
             ('merge.yml', 'merge'),
+            ('publish.yml', 'backport'),
         ):
             with self.subTest(filename=filename):
                 self.assertIn(
