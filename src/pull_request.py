@@ -11,12 +11,14 @@ import time
 from pathlib import Path
 
 from release import BACKPORT
+from release import BACKPORT_BRANCH
 from release import CANDIDATE
 from release import HOTFIX
 from release import MAIN
 from release import NOMINATION
 from release import PRODUCTION
 from release import SYNC
+from release import SYNC_BRANCH
 from release import ReleaseTransition
 from release import git_succeeds
 from release import git_text as git
@@ -26,11 +28,13 @@ from release import tag_message
 from release import transition
 from release import version_tuple
 
+BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
+INTEGRATION_MESSAGE = 'build(release): integrate production metadata'
 BOT_IDENTITY = (
     '-c',
     'user.name=github-actions[bot]',
     '-c',
-    'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+    f'user.email={BOT_EMAIL}',
 )
 
 
@@ -248,7 +252,7 @@ def verify_transition(pr: dict, merge: str) -> None:
     if pr['head']['ref'].startswith((SYNC, BACKPORT)) and not ancestor(
         pr['base']['sha'], pr['head']['sha']
     ):
-        raise ValueError('Recreate the integration PR from the current destination.')
+        raise ValueError('Refresh the integration PR from the current destination.')
     if kind in (
         ReleaseTransition.BACKPORT,
         ReleaseTransition.SYNCHRONIZE,
@@ -291,17 +295,80 @@ def reconcile() -> None:
         open_pr(CANDIDATE, PRODUCTION, ReleaseTransition.PROMOTE.capitalize())
 
 
+def integration_prs(branch: str) -> list[dict]:
+    """
+    List open same-repository integration PRs targeting a destination.
+    """
+    repository = os.environ['GH_REPO']
+    pages = json.loads(
+        subprocess.check_output(
+            (
+                'gh',
+                'api',
+                '--paginate',
+                '--slurp',
+                f'repos/{repository}/pulls?state=open&base={branch}&per_page=100',
+            ),
+            text=True,
+        )
+    )
+    return [
+        pr
+        for page in pages
+        for pr in page
+        if (pr['head'].get('repo') or {}).get('full_name') == repository
+        and transition(pr)
+        in (ReleaseTransition.BACKPORT, ReleaseTransition.SYNCHRONIZE)
+    ]
+
+
+def integration_pr(branch: str, name: str) -> bool:
+    """
+    Check for an existing integration, deferring legacy or competing PRs.
+    """
+    existing = integration_prs(branch)
+    if len(existing) > 1 or (existing and existing[0]['head']['ref'] != name):
+        numbers = ', '.join(f'#{pr["number"]}' for pr in existing)
+        raise ValueError(
+            f'Finish or close existing integration PRs into {branch}: {numbers}.'
+        )
+    return bool(existing)
+
+
+def generated_integration(revision: str) -> bool:
+    """
+    Recognize an automation-created integration merge without manual edits.
+    """
+    author, committer, subject, parents = git(
+        'show', '-s', '--format=%ae%n%ce%n%s%n%P', revision
+    ).split('\n', 3)
+    return (
+        author == committer == BOT_EMAIL
+        and subject == INTEGRATION_MESSAGE
+        and len(parents.split()) == 2
+    )
+
+
 def integrate(production: str, target: str, branch: str) -> None:
     """
-    Prepare a production integration PR, preserving destination notes.
+    Reuse the destination's integration PR and preserve manual changes.
     """
     from release import reconcile_metadata
 
-    prefix = SYNC if branch == CANDIDATE else BACKPORT
-    name = f'{prefix}{production[:12]}-{target[:12]}'
-    if git_prs(name, branch):
-        return
-    if not remote_tip(name):
+    name = SYNC_BRANCH if branch == CANDIDATE else BACKPORT_BRANCH
+    integration_pr(branch, name)
+    previous = remote_tip(name)
+    refresh = True
+    if previous:
+        git('fetch', 'origin', previous, remote=True)
+        if ancestor(production, previous) and ancestor(target, previous):
+            refresh = False
+        elif not ancestor(previous, target) and not generated_integration(previous):
+            raise ValueError(
+                f'Preserving manual changes on {name}. '
+                'Refresh the existing PR manually.'
+            )
+    if refresh:
         git('checkout', '--detach', target)
         result = subprocess.run(
             (
@@ -319,12 +386,31 @@ def integrate(production: str, target: str, branch: str) -> None:
             not conflicts or set(conflicts) - {'pyproject.toml', 'CHANGELOG.markdown'}
         ):
             git('merge', '--abort')
-            raise ValueError(f'Resolve application conflicts in a PR into {branch}.')
-        reconcile_metadata(production, target, branch == CANDIDATE)
-        git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
-        bot_commit('build(release): integrate production metadata')
-        push_branch(name)
-    open_pr(name, branch, 'Integrate production release')
+            raise ValueError(
+                f'Resolve application conflicts in the PR from {name} into {branch}.'
+            )
+        try:
+            reconcile_metadata(production, target, branch == CANDIDATE)
+            git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
+            bot_commit(INTEGRATION_MESSAGE)
+        except (ValueError, OSError, subprocess.CalledProcessError):
+            git('merge', '--abort')
+            raise
+    if remote_tip(PRODUCTION) != production or remote_tip(branch) != target:
+        raise ValueError('Production or destination changed. Retry reconciliation.')
+    if refresh:
+        push_branch(name, previous)
+    if not integration_pr(branch, name):
+        try:
+            create_pr(
+                name,
+                branch,
+                'Integrate production release',
+                'Integrate production release',
+            )
+        except subprocess.CalledProcessError:
+            if not integration_pr(branch, name):
+                raise
 
 
 def api(path: str) -> dict:

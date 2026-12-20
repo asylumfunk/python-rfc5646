@@ -3,14 +3,19 @@ Exercise pull request publishing against a local Git remote.
 """
 
 import sys
+from contextlib import chdir
 from os import environ
 from pathlib import Path
+from subprocess import CalledProcessError
+from subprocess import CompletedProcess
 from subprocess import run
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
 from pull_request import fetch_merge
+from pull_request import integrate
+from pull_request import integration_pr
 from pull_request import merge_pull_request
 from pull_request import merge_request
 from pull_request import open_pr
@@ -226,6 +231,91 @@ class PullRequestTests(TestCase):
         )
         self.assertIn('1.1.0', self.metadata.read_text())
 
+    def test_reuses_integration_pr_and_preserves_manual_edits(self) -> None:
+        """
+        Refresh the same backport PR as production and development advance.
+        """
+        base = self.git('rev-parse', 'HEAD')
+        self.metadata.write_text('[project]\nversion = "1.1.0"\n')
+        self.changelog.write_text(
+            '# Changelog\n\n## [Unreleased]\n\n'
+            '## [1.1.0] - 2026-12-20\n\n- Published.\n'
+        )
+        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.git('commit', '-m', 'Production release')
+        production = self.git('rev-parse', 'HEAD')
+        self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
+        name = 'release/backport/current'
+        opened = []
+
+        def create(head: str, branch: str, title: str, body: str) -> None:
+            opened.append({'number': 1, 'head': {'ref': head}})
+
+        with (
+            chdir(self.repo),
+            patch.dict(environ, {'GITHUB_ACTIONS': 'false'}),
+            patch('pull_request.integration_prs', side_effect=lambda branch: opened),
+            patch('pull_request.create_pr', side_effect=create) as pr,
+        ):
+            integrate(production, base, 'main')
+            first = self.git('rev-parse', f'origin/{name}')
+            integrate(production, base, 'main')
+            self.assertEqual(self.git('rev-parse', f'origin/{name}'), first)
+            self.git('checkout', '--detach', base)
+            (self.repo / 'unrelated').write_text('new development')
+            self.git('add', 'unrelated')
+            self.git('commit', '-m', 'Development')
+            target = self.git('rev-parse', 'HEAD')
+            self.git('push', 'origin', 'HEAD:main')
+            integrate(production, target, 'main')
+            refreshed = self.git('rev-parse', f'origin/{name}')
+            self.assertNotEqual(first, refreshed)
+            self.assertEqual(
+                self.git('show', '-s', '--format=%P', refreshed),
+                f'{target} {production}',
+            )
+            pr.assert_called_once()
+            self.git('checkout', '--detach', production)
+            self.metadata.write_text('[project]\nversion = "1.1.1"\n')
+            self.git('add', 'pyproject.toml')
+            self.git('commit', '-m', 'New production')
+            production = self.git('rev-parse', 'HEAD')
+            self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
+            integrate(production, target, 'main')
+            updated = self.git('rev-parse', f'origin/{name}')
+            self.assertNotEqual(updated, refreshed)
+            self.assertEqual(
+                self.git('show', '-s', '--format=%P', updated), f'{target} {production}'
+            )
+            pr.assert_called_once()
+            self.git('checkout', '--detach', updated)
+            self.git('commit', '--allow-empty', '-m', 'Manual resolution')
+            manual = self.git('rev-parse', 'HEAD')
+            self.git('push', 'origin', f'HEAD:{name}')
+            self.git('checkout', '--detach', target)
+            self.git('commit', '--allow-empty', '-m', 'More development')
+            target = self.git('rev-parse', 'HEAD')
+            self.git('push', 'origin', 'HEAD:main')
+            with self.assertRaisesRegex(ValueError, 'Preserving manual changes'):
+                integrate(production, target, 'main')
+            self.assertEqual(self.git('rev-parse', f'origin/{name}'), manual)
+            pr.assert_called_once()
+
+    def test_existing_legacy_integration_prevents_duplicate(self) -> None:
+        """
+        Preserve preexisting integration PRs targeting the same destination.
+        """
+        with (
+            patch(
+                'pull_request.integration_prs',
+                return_value=[{'number': 4, 'head': {'ref': 'release/backport/older'}}],
+            ),
+            self.assertRaisesRegex(
+                ValueError, 'Finish or close existing integration PRs'
+            ),
+        ):
+            integration_pr('main', 'release/backport/current')
+
     def test_release_transitions(self) -> None:
         from release import ReleaseTransition
         from release import transition
@@ -274,6 +364,92 @@ class MergeRequestTests(TestCase):
     """
     Verify rocket comment authorization.
     """
+
+    def test_integration_recovers_missing_pr_without_rebuilding(self) -> None:
+        """
+        Recover a successfully pushed branch after PR creation failed.
+        """
+        with (
+            patch('pull_request.integration_pr', return_value=False),
+            patch(
+                'pull_request.remote_tip',
+                side_effect=('existing', 'production', 'target') * 2,
+            ),
+            patch('pull_request.git'),
+            patch('pull_request.ancestor', return_value=True),
+            patch('pull_request.push_branch') as push,
+            patch(
+                'pull_request.create_pr',
+                side_effect=(CalledProcessError(1, 'gh'), None),
+            ) as create,
+        ):
+            with self.assertRaises(CalledProcessError):
+                integrate('production', 'target', 'release/candidate')
+            integrate('production', 'target', 'release/candidate')
+            push.assert_not_called()
+            self.assertEqual(create.call_count, 2)
+            self.assertEqual(
+                create.call_args.args[:2], ('release/sync/current', 'release/candidate')
+            )
+
+    def test_integration_preserves_branch_on_conflict_or_concurrent_change(
+        self,
+    ) -> None:
+        """
+        Leave the remote branch untouched when preparation becomes invalid.
+        """
+        for conflict in (False, True):
+            with (
+                self.subTest(conflict=conflict),
+                patch('pull_request.integration_pr', return_value=True),
+                patch(
+                    'pull_request.remote_tip',
+                    side_effect=('', 'new-production', 'target'),
+                ),
+                patch(
+                    'pull_request.git',
+                    return_value='application.py' if conflict else '',
+                ) as git,
+                patch(
+                    'pull_request.subprocess.run',
+                    return_value=CompletedProcess(('git', 'merge'), int(conflict)),
+                ),
+                patch('release.reconcile_metadata'),
+                patch('pull_request.bot_commit'),
+                patch('pull_request.push_branch') as push,
+                patch('pull_request.create_pr') as create,
+                self.assertRaises(ValueError),
+            ):
+                integrate('production', 'target', 'main')
+            if conflict:
+                git.assert_any_call('merge', '--abort')
+            push.assert_not_called()
+            create.assert_not_called()
+
+    def test_integration_uses_lease_after_branch_deletion(self) -> None:
+        """
+        Recreate a deleted integration branch without overriding a concurrent push.
+        """
+        with (
+            patch('pull_request.integration_pr', return_value=False),
+            patch('pull_request.remote_tip', side_effect=('', 'production', 'target')),
+            patch('pull_request.git', return_value=''),
+            patch(
+                'pull_request.subprocess.run',
+                return_value=CompletedProcess(('git', 'merge'), 0),
+            ),
+            patch('release.reconcile_metadata'),
+            patch('pull_request.bot_commit'),
+            patch(
+                'pull_request.push_branch',
+                side_effect=CalledProcessError(1, 'git push'),
+            ) as push,
+            patch('pull_request.create_pr') as create,
+            self.assertRaises(CalledProcessError),
+        ):
+            integrate('production', 'target', 'main')
+        push.assert_called_once_with('release/backport/current', '')
+        create.assert_not_called()
 
     def test_reconciliation_defers_unpublished_production(self) -> None:
         """

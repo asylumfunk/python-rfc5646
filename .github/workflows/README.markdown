@@ -34,8 +34,12 @@ fixes, and dispatch the version workflow on that branch with a patch bump.
 The workflow prepares metadata and opens the production PR. Production changes
 are integrated into active candidates through an approved synchronization PR.
 Run `make release.reconcile GH_REPO=asylumfunk/python-rfc5646` to recover missing
-integration or promotion PRs. Resolve application conflicts on an integration
-branch based on the destination, including the current production revision.
+integration or promotion PRs. Automation reuses `release/sync/current` and
+`release/backport/current`, refreshing the same PR when revisions advance.
+Manual conflict-resolution commits are preserved and must be refreshed by the
+maintainer if outdated. Resolve conflicts using the current production and
+destination revisions. Finish or close any legacy integration PR before
+creating a reusable one.
 
 ### Standard release
 
@@ -83,15 +87,18 @@ gitGraph
     merge "release/candidate" id: "Promote PR" tag: "v0.3.0"
     checkout main
     commit id: "Further development"
-    branch "release/backport/candidate"
+    branch "release/backport/current"
     merge "release/stable" id: "Integrate promoted release"
     checkout main
-    merge "release/backport/candidate" id: "Release backport PR"
+    merge "release/backport/current" id: "Release backport PR"
 ```
 
 </details>
 
 ### Release with an intervening hotfix
+
+The Mermaid graph labels successive uses of `release/backport/current` with
+their release stage to depict the two separate PRs.
 
 ![Release branching strategy showing a feature PR before nomination, subsequent development, an intervening hotfix, candidate synchronization, promotion and production backports](branching-hotfix.svg)
 
@@ -142,23 +149,23 @@ gitGraph
     merge "release/hotfix/example" id: "Escalate PR" tag: "v0.2.1"
     checkout main
     commit id: "More development"
-    branch "release/backport/hotfix"
+    branch "release/backport/current (hotfix)"
     merge "release/stable" id: "Integrate hotfix into main"
     checkout main
-    merge "release/backport/hotfix" id: "Hotfix backport PR"
+    merge "release/backport/current (hotfix)" id: "Hotfix backport PR"
     checkout "release/candidate"
-    branch "release/sync/hotfix"
+    branch "release/sync/current"
     merge "release/stable" id: "Integrate hotfix into candidate"
     checkout "release/candidate"
-    merge "release/sync/hotfix" id: "Synchronize PR"
+    merge "release/sync/current" id: "Synchronize PR"
     checkout "release/stable"
     merge "release/candidate" id: "Promote PR" tag: "v0.3.0"
     checkout main
     commit id: "Further development"
-    branch "release/backport/candidate"
+    branch "release/backport/current (promotion)"
     merge "release/stable" id: "Integrate promoted release"
     checkout main
-    merge "release/backport/candidate" id: "Release backport PR"
+    merge "release/backport/current (promotion)" id: "Release backport PR"
 ```
 
 </details>

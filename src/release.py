@@ -32,6 +32,8 @@ NOMINATION = RELEASE_PREFIX + 'prepare'
 HOTFIX = RELEASE_PREFIX + 'hotfix/'
 SYNC = RELEASE_PREFIX + 'sync/'
 BACKPORT = RELEASE_PREFIX + 'backport/'
+SYNC_BRANCH = SYNC + 'current'
+BACKPORT_BRANCH = BACKPORT + 'current'
 
 
 class ReleaseTransition(StrEnum):

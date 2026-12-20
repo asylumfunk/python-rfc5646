@@ -281,7 +281,7 @@
 <!-- backport_label -->
 <g id="node29" class="node">
 <title>backport_label</title>
-<text text-anchor="middle" x="1152.12" y="-283.15" font-family="sans-serif" font-size="13.00" fill="#16744d">release/backport/*</text>
+<text text-anchor="middle" x="1152.12" y="-283.15" font-family="sans-serif" font-size="13.00" fill="#16744d">release/backport/current</text>
 </g>
 <!-- backport_pr -->
 <g id="node30" class="node">

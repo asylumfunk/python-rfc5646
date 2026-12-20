@@ -70,7 +70,7 @@ digraph standard_release_flow {
     nominate_pr [pos="745,180!", label="1. Nominate (PR)", fontcolor="#235fa3"];
     promote_pr [pos="735,334!", label="2. Promote (PR)", fontcolor="#235fa3"];
     release_tag [pos="870,420!", label="v0.3.0", fontsize=12];
-    backport_label [pos="1160,155!", label="release/backport/*", fontcolor="#16744d"];
+    backport_label [pos="1160,155!", label="release/backport/current", fontcolor="#16744d"];
     backport_pr [pos="1170,95!", label="3. Backport (PR)", fontcolor="#16744d"];
     publishing [pos="1080,465!", shape=box, style="rounded,filled",
                 fillcolor="#eef4fa", color="#a9bbcf", margin="0.16,0.09",
