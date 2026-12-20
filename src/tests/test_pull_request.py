@@ -118,8 +118,16 @@ class PullRequestTests(TestCase):
         event = self.root / 'event.json'
         event.write_text('{}')
         for operation, function, expected in (
-            ('submit-data-refresh', 'publish', ('submit-data-refresh',)),
-            ('submit-candidate', 'publish', ('submit-candidate',)),
+            (
+                'submit-data-refresh',
+                'publish',
+                (pull_request.PullRequestOperation.SUBMIT_DATA_REFRESH,),
+            ),
+            (
+                'submit-candidate',
+                'publish',
+                (pull_request.PullRequestOperation.SUBMIT_CANDIDATE,),
+            ),
             ('check-release-eligibility', 'preflight', ()),
             ('reconcile-releases', 'reconcile', ()),
             ('prepare-merge', 'prepare_merge', ({},)),
@@ -133,6 +141,10 @@ class PullRequestTests(TestCase):
             ):
                 pull_request.main()
                 command.assert_called_once_with(*expected)
+                if function == 'publish':
+                    self.assertIsInstance(
+                        command.call_args.args[0], pull_request.PullRequestOperation
+                    )
 
     def test_unchanged_files_skip_github(self) -> None:
         """
@@ -364,7 +376,10 @@ class PullRequestTests(TestCase):
                 commit,
             )
             pull_request.PREPARATION.unlink()
-            self.assertEqual(pull_request.eligibility(branch)[0], 'recover')
+            self.assertEqual(
+                pull_request.eligibility(branch).status,
+                pull_request.EligibilityStatus.RECOVER,
+            )
             pull_request.escalate(branch)
             self.git('checkout', '--detach', commit)
             pull_request.escalate(branch)
@@ -819,25 +834,45 @@ class MergeRequestTests(TestCase):
         Skip active candidates, open nominations and pending backports.
         """
         for refs, ancestors, pr, expected in (
-            (('production', 'candidate'), (False,), '', ('blocked', '')),
+            (
+                ('production', 'candidate'),
+                (False,),
+                '',
+                pull_request.NominationEligibility(
+                    pull_request.EligibilityStatus.BLOCKED, ''
+                ),
+            ),
             (
                 ('production', 'candidate', 'prepared'),
                 (True,),
                 'open',
-                ('blocked', ''),
+                pull_request.NominationEligibility(
+                    pull_request.EligibilityStatus.BLOCKED, ''
+                ),
             ),
             (
                 ('production', 'candidate', 'prepared'),
                 (True, False),
                 '',
-                ('recover', 'prepared'),
+                pull_request.NominationEligibility(
+                    pull_request.EligibilityStatus.RECOVER, 'prepared'
+                ),
             ),
-            (('production', 'candidate', ''), (True, False), '', ('blocked', '')),
+            (
+                ('production', 'candidate', ''),
+                (True, False),
+                '',
+                pull_request.NominationEligibility(
+                    pull_request.EligibilityStatus.BLOCKED, ''
+                ),
+            ),
             (
                 ('production', 'candidate', 'previous'),
                 (True, True, True),
                 '',
-                ('ready', 'previous'),
+                pull_request.NominationEligibility(
+                    pull_request.EligibilityStatus.READY, 'previous'
+                ),
             ),
         ):
             with (
@@ -849,7 +884,9 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.find_open_pull_requests', return_value=pr),
                 patch('pull_request.ensure_pull_request') as create,
             ):
-                self.assertEqual(nomination_eligibility(), expected)
+                result = nomination_eligibility()
+                self.assertIsInstance(result.status, pull_request.EligibilityStatus)
+                self.assertEqual(result, expected)
                 create.assert_not_called()
 
     def test_hotfix_eligibility_checks_current_production_and_remote_head(self) -> None:
@@ -859,8 +896,16 @@ class MergeRequestTests(TestCase):
         for refs, ancestors, expected in (
             (('production',), (False,), None),
             (('production', 'remote'), (True, False), None),
-            (('production', 'remote'), (True, True), ('head', 'production', 'remote')),
-            (('production', ''), (True,), ('head', 'production', '')),
+            (
+                ('production', 'remote'),
+                (True, True),
+                pull_request.HotfixEligibility('head', 'production', 'remote'),
+            ),
+            (
+                ('production', ''),
+                (True,),
+                pull_request.HotfixEligibility('head', 'production', ''),
+            ),
         ):
             with (
                 self.subTest(refs=refs, ancestors=ancestors),
@@ -976,6 +1021,39 @@ class MergeRequestTests(TestCase):
                 self.assertIn('head=pinned-head\n', output)
                 self.assertIn(f'validate_release={expected}\n', output)
 
+    def test_unknown_workflow_conclusion_is_rejected(self) -> None:
+        """
+        Reject an unrecognized conclusion from a completed test run.
+        """
+        with (
+            patch.dict(environ, {'GH_REPO': 'test/repo'}),
+            patch(
+                'pull_request.merge_request',
+                return_value={
+                    'number': 1,
+                    'head': {'sha': 'head'},
+                    'base': {'sha': 'base'},
+                },
+            ),
+            patch('pull_request.fetch_merge', return_value='merge'),
+            patch('pull_request.verify_transition'),
+            patch('pull_request.diff_is_empty', return_value=True),
+            patch(
+                'pull_request.api',
+                return_value={
+                    'workflow_runs': [
+                        {
+                            'display_title': 'Tests merge',
+                            'status': 'completed',
+                            'conclusion': 'unknown',
+                        },
+                    ],
+                },
+            ),
+            self.assertRaisesRegex(ValueError, 'tests did not pass'),
+        ):
+            pull_request.prepare_merge({})
+
     def test_approval_rejects_head_changed_after_validation(self) -> None:
         """
         Preserve the pinned release head across validation and merge.
@@ -1007,13 +1085,33 @@ class MergeRequestTests(TestCase):
         """
         Expose pinned revisions to the workflow.
         """
-        with patch.dict(
-            environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': '', 'GITHUB_OUTPUT': ''}
-        ):
-            with patch(
-                'pull_request.eligibility', return_value=('ready', {'head': 'commit'})
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / 'output'
+            with (
+                patch.dict(
+                    environ,
+                    {
+                        'GH_REPO': 'test/repo',
+                        'HOTFIX_BRANCH': '',
+                        'GITHUB_OUTPUT': str(output),
+                    },
+                ),
+                patch(
+                    'pull_request.eligibility',
+                    return_value=pull_request.SubmissionEligibility(
+                        pull_request.EligibilityStatus.READY,
+                        pull_request.SubmissionContext(
+                            'commit', 'production', 'base', 'target', 'branch'
+                        ),
+                    ),
+                ),
             ):
                 preflight()
+            self.assertEqual(
+                output.read_text(),
+                'status=ready\nhead=commit\nproduction=production\n'
+                'base=base\ntarget=target\nbranch=branch\n',
+            )
 
     def test_integration_recovers_missing_pr_without_rebuilding(self) -> None:
         """
@@ -1281,7 +1379,18 @@ class MergeRequestTests(TestCase):
                         'pull_request.api', side_effect=({'permission': 'write'}, pr)
                     ):
                         self.assertEqual(merge_request(event), pr)
-                    with patch('pull_request.api', return_value={'permission': 'read'}):
+                    for permission in ('read', 'unknown'):
+                        with patch(
+                            'pull_request.api', return_value={'permission': permission}
+                        ):
+                            self.assertIsNone(merge_request(event))
+                    with patch(
+                        'pull_request.api',
+                        side_effect=(
+                            {'permission': 'write'},
+                            dict(pr, state='unknown'),
+                        ),
+                    ):
                         self.assertIsNone(merge_request(event))
 
     def test_merge_attribution(self) -> None:

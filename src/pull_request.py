@@ -12,7 +12,11 @@ import tempfile
 import time
 from collections.abc import Callable
 from contextlib import chdir
+from dataclasses import asdict
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
+from typing import NamedTuple
 
 from release import BACKPORT_BRANCH
 from release import BACKPORT_PREFIX
@@ -26,6 +30,7 @@ from release import PRODUCTION
 from release import SYNC_BRANCH
 from release import SYNC_PREFIX
 from release import ReleaseTransition
+from release import VersionBumpMode
 from release import classify_transition
 from release import git_succeeds
 from release import git_text as git
@@ -48,6 +53,121 @@ BOT_IDENTITY = (
 )
 
 
+class EligibilityStatus(StrEnum):
+    """
+    Disposition of a candidate preparation request.
+    """
+
+    READY = 'ready'
+    BLOCKED = 'blocked'
+    RECOVER = 'recover'
+
+
+class PullRequestOperation(StrEnum):
+    """
+    Commands accepted by the pull request automation CLI.
+    """
+
+    SUBMIT_DATA_REFRESH = 'submit-data-refresh'
+    SUBMIT_CANDIDATE = 'submit-candidate'
+    PREPARE_MERGE = 'prepare-merge'
+    MERGE_PULL_REQUEST = 'merge-pull-request'
+    RECONCILE_RELEASES = 'reconcile-releases'
+    CHECK_RELEASE_ELIGIBILITY = 'check-release-eligibility'
+
+
+class PullRequestState(StrEnum):
+    """
+    GitHub pull request states.
+    """
+
+    OPEN = 'open'
+    CLOSED = 'closed'
+
+
+class CollaboratorPermission(StrEnum):
+    """
+    GitHub collaborator permissions.
+    """
+
+    WRITE = 'write'
+    ADMIN = 'admin'
+    READ = 'read'
+    TRIAGE = 'triage'
+    MAINTAIN = 'maintain'
+    NONE = 'none'
+
+
+class WorkflowRunStatus(StrEnum):
+    """
+    GitHub workflow run statuses.
+    """
+
+    COMPLETED = 'completed'
+    QUEUED = 'queued'
+    IN_PROGRESS = 'in_progress'
+    REQUESTED = 'requested'
+    WAITING = 'waiting'
+    PENDING = 'pending'
+
+
+class WorkflowRunConclusion(StrEnum):
+    """
+    GitHub workflow run conclusions.
+    """
+
+    SUCCESS = 'success'
+    FAILURE = 'failure'
+    CANCELLED = 'cancelled'
+    SKIPPED = 'skipped'
+    NEUTRAL = 'neutral'
+    TIMED_OUT = 'timed_out'
+    ACTION_REQUIRED = 'action_required'
+    STALE = 'stale'
+    STARTUP_FAILURE = 'startup_failure'
+
+
+class NominationEligibility(NamedTuple):
+    """
+    Nomination status and observed remote revision.
+    """
+
+    status: EligibilityStatus
+    previous: str
+
+
+class HotfixEligibility(NamedTuple):
+    """
+    Observed hotfix revisions.
+    """
+
+    head: str
+    production: str
+    previous: str
+
+
+@dataclass(frozen=True)
+class SubmissionContext:
+    """
+    Pinned revisions for a candidate submission.
+    """
+
+    head: str
+    production: str
+    base: str
+    target: str
+    branch: str
+
+
+class SubmissionEligibility(NamedTuple):
+    """
+    Eligibility status and pinned submission revisions.
+    """
+
+    status: EligibilityStatus
+    context: SubmissionContext
+
+
 def diff_is_empty(*args: str) -> bool:
     """
     Check whether a Git diff is empty.
@@ -55,11 +175,11 @@ def diff_is_empty(*args: str) -> bool:
     return git_succeeds('diff', '--quiet', *args)
 
 
-def publish(operation: str) -> None:
+def publish(operation: PullRequestOperation) -> None:
     """
     Compare prepared changes with the open PR and publish eligible updates.
     """
-    if operation == 'submit-candidate':
+    if operation == PullRequestOperation.SUBMIT_CANDIDATE:
         hotfix = os.environ.get('HOTFIX_BRANCH', '')
         if hotfix:
             escalate(hotfix)
@@ -202,7 +322,7 @@ def find_open_pull_requests(head: str, base: str) -> str:
             '--base',
             base,
             '--state',
-            'open',
+            PullRequestState.OPEN,
             '--json',
             'url,isCrossRepository',
             '--jq',
@@ -212,7 +332,7 @@ def find_open_pull_requests(head: str, base: str) -> str:
     ).strip()
 
 
-def nomination_eligibility() -> tuple[str, str]:
+def nomination_eligibility() -> NominationEligibility:
     """
     Determine whether to prepare, recover or defer a regular release candidate.
     """
@@ -225,23 +345,23 @@ def nomination_eligibility() -> tuple[str, str]:
     git('fetch', 'origin', production, candidate, remote=True)
     if not is_ancestor(candidate, production):
         print('Preserving active release candidate.')
-        return 'blocked', ''
+        return NominationEligibility(EligibilityStatus.BLOCKED, '')
     previous = remote_branch_tip(NOMINATION)
     if find_open_pull_requests(NOMINATION, CANDIDATE):
         print('Preserving active nomination PR.')
-        return 'blocked', ''
+        return NominationEligibility(EligibilityStatus.BLOCKED, '')
     if previous:
         git('fetch', 'origin', previous, remote=True)
         if not is_ancestor(previous, candidate):
             print('Recovering a previously prepared nomination.')
-            return 'recover', previous
+            return NominationEligibility(EligibilityStatus.RECOVER, previous)
     if not is_ancestor(production, 'HEAD'):
         print('Waiting for production backport before nomination.')
-        return 'blocked', previous
-    return 'ready', previous
+        return NominationEligibility(EligibilityStatus.BLOCKED, previous)
+    return NominationEligibility(EligibilityStatus.READY, previous)
 
 
-def hotfix_eligibility(hotfix: str) -> tuple[str, str, str] | None:
+def hotfix_eligibility(hotfix: str) -> HotfixEligibility | None:
     """
     Check a hotfix independently of the current release candidate.
     """
@@ -265,7 +385,7 @@ def hotfix_eligibility(hotfix: str) -> tuple[str, str, str] | None:
         ):
             print('Include existing remote hotfix changes before preparation.')
             return None
-    return head, production, previous
+    return HotfixEligibility(head, production, previous)
 
 
 def generated_preparation(revision: str, parent: str) -> bool:
@@ -304,22 +424,22 @@ def validate_submission(production: str, ref: str | None = None) -> bool:
 PREPARATION = Path('var/release/prepared.json')
 
 
-def submission_context(branch: str) -> dict[str, str]:
+def submission_context(branch: str) -> SubmissionContext:
     """
     Pin source, production and destination revisions.
     """
     base = CANDIDATE if branch == NOMINATION else PRODUCTION
-    context = {
-        'head': git('rev-parse', 'HEAD'),
-        'production': remote_branch_tip(PRODUCTION),
-        'base': remote_branch_tip(base),
-        'target': remote_branch_tip(branch),
-        'branch': branch,
-    }
+    context = SubmissionContext(
+        head=git('rev-parse', 'HEAD'),
+        production=remote_branch_tip(PRODUCTION),
+        base=remote_branch_tip(base),
+        target=remote_branch_tip(branch),
+        branch=branch,
+    )
     return context
 
 
-def eligibility(branch: str) -> tuple[str, dict[str, str]]:
+def eligibility(branch: str) -> SubmissionEligibility:
     """
     Determine eligibility using a stable set of observed remote revisions.
     """
@@ -328,40 +448,40 @@ def eligibility(branch: str) -> tuple[str, dict[str, str]]:
     context = submission_context(branch)
     if branch == NOMINATION:
         status, previous = nomination_eligibility()
-        if status != 'blocked' and previous != context['target']:
+        if status != EligibilityStatus.BLOCKED and previous != context.target:
             raise ValueError('Nomination revisions changed. Retry preparation.')
     else:
         revisions = hotfix_eligibility(branch)
-        status = 'ready' if revisions else 'blocked'
+        status = EligibilityStatus.READY if revisions else EligibilityStatus.BLOCKED
         if (
             revisions
-            and context['target']
+            and context.target
             and (
-                generated_preparation(context['target'], context['head'])
+                generated_preparation(context.target, context.head)
                 or (
-                    context['head'] == context['target']
+                    context.head == context.target
                     and generated_preparation(
-                        context['target'],
-                        git('show', '-s', '--format=%P', context['target']),
+                        context.target,
+                        git('show', '-s', '--format=%P', context.target),
                     )
                 )
             )
         ):
-            if validate_submission(context['production'], context['target']):
-                status = 'recover'
-        if revisions and revisions != (
-            context['head'],
-            context['production'],
-            context['target'],
+            if validate_submission(context.production, context.target):
+                status = EligibilityStatus.RECOVER
+        if revisions and revisions != HotfixEligibility(
+            context.head,
+            context.production,
+            context.target,
         ):
             raise ValueError('Hotfix revisions changed. Retry preparation.')
     if submission_context(branch) != context:
         raise ValueError('Release revisions changed. Retry preparation.')
-    return status, context
+    return SubmissionEligibility(status, context)
 
 
 def check_expected(
-    context: dict[str, str], previous: dict[str, str] | None = None
+    context: SubmissionContext, previous: SubmissionContext | None = None
 ) -> None:
     """
     Reject revisions that differ from preflight.
@@ -370,8 +490,8 @@ def check_expected(
         expected = os.environ.get(f'EXPECTED_{key.upper()}')
         if (
             expected is not None
-            and expected != context[key]
-            and (previous is None or expected != previous[key])
+            and expected != getattr(context, key)
+            and (previous is None or expected != getattr(previous, key))
         ):
             raise ValueError(
                 'Release revisions changed since preflight. Retry preparation.'
@@ -379,8 +499,8 @@ def check_expected(
     expected = os.environ.get('EXPECTED_HOTFIX')
     if (
         expected is not None
-        and expected != context['target']
-        and (previous is None or expected != previous['target'])
+        and expected != context.target
+        and (previous is None or expected != previous.target)
     ):
         raise ValueError('Hotfix revisions changed since preflight. Retry preparation.')
 
@@ -399,7 +519,7 @@ def source_fingerprint() -> str:
     return digest.hexdigest()
 
 
-def prepare_candidate(mode: str, minimum: str | None = None) -> None:
+def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None:
     """
     Validate an immutable commit while preserving the original checkout.
     """
@@ -407,13 +527,13 @@ def prepare_candidate(mode: str, minimum: str | None = None) -> None:
     branch = os.environ.get('HOTFIX_BRANCH') or NOMINATION
     status, context = eligibility(branch)
     check_expected(context)
-    if status == 'blocked':
+    if status == EligibilityStatus.BLOCKED:
         return
     fingerprint = source_fingerprint()
     commit = ''
-    production = context['production']
-    if status == 'recover':
-        commit = context['target']
+    production = context.production
+    if status == EligibilityStatus.RECOVER:
+        commit = context.target
     else:
         originals = {
             path: path.read_bytes() if path.exists() else None
@@ -421,7 +541,7 @@ def prepare_candidate(mode: str, minimum: str | None = None) -> None:
         }
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory) / 'candidate'
-            git('worktree', 'add', '--detach', str(checkout), context['head'])
+            git('worktree', 'add', '--detach', str(checkout), context.head)
             try:
                 with chdir(checkout):
                     for path, content in originals.items():
@@ -448,7 +568,7 @@ def prepare_candidate(mode: str, minimum: str | None = None) -> None:
     ) as stream:
         json.dump(
             {
-                'context': context,
+                'context': asdict(context),
                 'fingerprint': fingerprint,
                 'commit': commit,
             },
@@ -463,11 +583,11 @@ def submit_candidate(branch: str) -> None:
     Publish only the validated commit under the existing branch lease.
     """
     status, context = eligibility(branch)
-    if status == 'blocked':
+    if status == EligibilityStatus.BLOCKED:
         return
     record = json.loads(PREPARATION.read_text()) if PREPARATION.exists() else None
-    previous = context['target']
-    if record and record['context'] == context:
+    previous = context.target
+    if record and record['context'] == asdict(context):
         check_expected(context)
         if record['fingerprint'] != source_fingerprint():
             raise ValueError(
@@ -477,11 +597,16 @@ def submit_candidate(branch: str) -> None:
         if not commit:
             print('No version increase required.')
             return
-    elif record and previous and record['commit'] == previous and status == 'recover':
+    elif (
+        record
+        and previous
+        and record['commit'] == previous
+        and status == EligibilityStatus.RECOVER
+    ):
         # A successful push followed by failed PR creation advances the target.
-        original = record['context']
+        original = SubmissionContext(**record['context'])
         if any(
-            original[key] != context[key]
+            getattr(original, key) != getattr(context, key)
             for key in ('branch', 'production', 'base', 'head')
         ):
             raise ValueError('Release revisions changed since preparation.')
@@ -492,16 +617,18 @@ def submit_candidate(branch: str) -> None:
             )
         commit = previous
     elif (
-        not record and previous and (status == 'recover' or context['head'] == previous)
+        not record
+        and previous
+        and (status == EligibilityStatus.RECOVER or context.head == previous)
     ):
         check_expected(context)
         commit = previous
-        validate_submission(context['production'], commit)
+        validate_submission(context.production, commit)
         validate(revision_version(commit), commit)
     else:
         check_expected(context)
         raise ValueError('Missing or stale preparation. Run release.candidate.prepare.')
-    validate_submission(context['production'], commit)
+    validate_submission(context.production, commit)
     if submission_context(branch) != context:
         raise ValueError('Release revisions changed before submission.')
     if commit != previous:
@@ -515,9 +642,9 @@ def submit_candidate(branch: str) -> None:
         )
     if (
         remote_branch_tip(branch) != commit
-        or remote_branch_tip(PRODUCTION) != context['production']
+        or remote_branch_tip(PRODUCTION) != context.production
         or remote_branch_tip(CANDIDATE if branch == NOMINATION else PRODUCTION)
-        != context['base']
+        != context.base
     ):
         raise ValueError('Release revisions changed before pull request creation.')
     transition = (
@@ -545,7 +672,7 @@ def preflight() -> None:
         raise ValueError('Set GH_REPO to the target repository.')
     status, context = eligibility(os.environ.get('HOTFIX_BRANCH') or NOMINATION)
     report = f'status={status}\n'
-    for key, value in context.items():
+    for key, value in asdict(context).items():
         report += f'{key}={value}\n'
     print(report, end='')
     output = os.environ.get('GITHUB_OUTPUT')
@@ -777,13 +904,16 @@ def merge_request(event: dict) -> dict | None:
     repo = os.environ['GH_REPO']
     actor = event['comment']['user']['login']
     permission = api(f'repos/{repo}/collaborators/{actor}/permission')
-    if permission['permission'] not in ('write', 'admin'):
+    if permission['permission'] not in (
+        CollaboratorPermission.WRITE,
+        CollaboratorPermission.ADMIN,
+    ):
         return None
     number = event['issue']['number']
     pr = api(f'repos/{repo}/pulls/{number}')
     kind = classify_transition(pr)
     if (
-        pr['state'] != 'open'
+        pr['state'] != PullRequestState.OPEN
         or pr['draft']
         or kind is None
         or (
@@ -836,12 +966,12 @@ def prepare_merge(event: dict) -> None:
         )
     if matching:
         deadline = time.monotonic() + 3600
-        while matching['status'] != 'completed':
+        while matching['status'] != WorkflowRunStatus.COMPLETED:
             if time.monotonic() >= deadline:
                 raise ValueError('Timed out waiting for tests.')
             time.sleep(15)
             matching = api(f'repos/{repo}/actions/runs/{matching["id"]}')
-        if matching['conclusion'] != 'success':
+        if matching['conclusion'] != WorkflowRunConclusion.SUCCESS:
             raise ValueError('Pull request tests did not pass.')
     validate_release = classify_transition(pr) in (
         ReleaseTransition.NOMINATE,
@@ -936,26 +1066,23 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         'operation',
-        choices=(
-            'submit-data-refresh',
-            'submit-candidate',
-            'prepare-merge',
-            'merge-pull-request',
-            'reconcile-releases',
-            'check-release-eligibility',
-        ),
+        type=PullRequestOperation,
+        choices=PullRequestOperation,
     )
     try:
         operation = parser.parse_args().operation
-        if operation in ('prepare-merge', 'merge-pull-request'):
+        if operation in (
+            PullRequestOperation.PREPARE_MERGE,
+            PullRequestOperation.MERGE_PULL_REQUEST,
+        ):
             event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
-            if operation == 'prepare-merge':
+            if operation == PullRequestOperation.PREPARE_MERGE:
                 prepare_merge(event)
             else:
                 merge_pull_request(event)
-        elif operation == 'reconcile-releases':
+        elif operation == PullRequestOperation.RECONCILE_RELEASES:
             reconcile()
-        elif operation == 'check-release-eligibility':
+        elif operation == PullRequestOperation.CHECK_RELEASE_ELIGIBILITY:
             preflight()
         else:
             publish(operation)

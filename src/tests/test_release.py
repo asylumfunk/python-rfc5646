@@ -235,11 +235,15 @@ class ReleaseTests(unittest.TestCase):
             (
                 ('next-version', 'minor', '--ref', 'main'),
                 'next_version',
-                ('minor', 'main'),
+                (release.VersionBumpMode.MINOR, 'main'),
             ),
             (('update-version', '1.2.3'), 'update_version', ('1.2.3',)),
             (('update-changelog', '1.2.3'), 'update_changelog', ('1.2.3',)),
-            (('prepare-candidate', 'patch'), 'prepare', ('patch', None)),
+            (
+                ('prepare-candidate', 'patch'),
+                'prepare',
+                (release.VersionBumpMode.PATCH, None),
+            ),
             (('publish-pypi',), 'publish', ('v1.2.3', '1')),
         ):
             with (
@@ -257,6 +261,10 @@ class ReleaseTests(unittest.TestCase):
             ):
                 release.main()
                 command.assert_called_once_with(*expected)
+                if function in ('next_version', 'prepare'):
+                    self.assertIsInstance(
+                        command.call_args.args[0], release.VersionBumpMode
+                    )
 
     def test_validate_revision_uses_resolved_commit(self) -> None:
         """

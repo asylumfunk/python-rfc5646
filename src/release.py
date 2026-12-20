@@ -21,7 +21,6 @@ from urllib.request import urlopen
 
 NUMBER = r'(0|[1-9][0-9]*)'
 VERSION_PATTERN = rf'{NUMBER}\.{NUMBER}\.{NUMBER}'
-MODES = ('auto', 'major', 'minor', 'patch')
 METADATA = Path('pyproject.toml')
 CHANGELOG = Path('CHANGELOG.markdown')
 MAIN = 'main'
@@ -34,6 +33,30 @@ SYNC_PREFIX = RELEASE_PREFIX + 'sync/'
 BACKPORT_PREFIX = RELEASE_PREFIX + 'backport/'
 SYNC_BRANCH = SYNC_PREFIX + 'current'
 BACKPORT_BRANCH = BACKPORT_PREFIX + 'current'
+
+
+class VersionBumpMode(StrEnum):
+    """
+    Version increment modes accepted by release automation.
+    """
+
+    AUTO = 'auto'
+    MAJOR = 'major'
+    MINOR = 'minor'
+    PATCH = 'patch'
+
+
+class ReleaseCommand(StrEnum):
+    """
+    Commands accepted by the release automation CLI.
+    """
+
+    PUBLISH_PYPI = 'publish-pypi'
+    VALIDATE_REVISION = 'validate-revision'
+    NEXT_VERSION = 'next-version'
+    UPDATE_VERSION = 'update-version'
+    UPDATE_CHANGELOG = 'update-changelog'
+    PREPARE_CANDIDATE = 'prepare-candidate'
 
 
 class ReleaseTransition(StrEnum):
@@ -285,15 +308,19 @@ def release_history(ref: str = 'HEAD') -> tuple[str, list[str]]:
     ]
 
 
-def next_version(mode: str = 'auto', ref: str = 'HEAD') -> str:
+def next_version(
+    mode: VersionBumpMode = VersionBumpMode.AUTO, ref: str = 'HEAD'
+) -> str:
     """
     Calculate the next stable version from commit messages or an explicit mode.
     """
-    if mode not in MODES:
-        raise ValueError(f'Invalid bump mode: {mode}')
+    try:
+        mode = VersionBumpMode(mode)
+    except ValueError as error:
+        raise ValueError(f'Invalid bump mode: {mode}') from error
     previous, messages = release_history(ref)
     parts = list(version_tuple(previous))
-    if mode == 'auto':
+    if mode == VersionBumpMode.AUTO:
         level = 0
         for message in messages:
             subject = message.splitlines()[0]
@@ -306,7 +333,7 @@ def next_version(mode: str = 'auto', ref: str = 'HEAD') -> str:
             elif re.match(r'^fix(?:\([^\n]+\))?: ', subject):
                 level = max(level, 1)
     else:
-        level = 3 - MODES[1:].index(mode)
+        level = 3 - tuple(VersionBumpMode)[1:].index(mode)
     if level:
         index = 3 - level
         parts[index] += 1
@@ -529,7 +556,7 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
         value = (
             pending
             if version_tuple(pending) > version_tuple(current)
-            else next_version('patch', production)
+            else next_version(VersionBumpMode.PATCH, production)
         )
         update_version(value)
         update_changelog(value, production)
@@ -626,7 +653,7 @@ def validate(value: str, commit: str) -> None:
     print(f'Validated distributions in {output}')
 
 
-def prepare(mode: str, minimum: str | None = None) -> None:
+def prepare(mode: VersionBumpMode, minimum: str | None = None) -> None:
     """
     Update release metadata in the isolated candidate checkout.
     """
@@ -645,29 +672,42 @@ def main() -> None:
     """
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('publish-pypi')
-    commands.add_parser('validate-revision').add_argument('revision')
-    calculate = commands.add_parser('next-version')
-    calculate.add_argument('mode', nargs='?', choices=MODES, default='auto')
+    commands.add_parser(ReleaseCommand.PUBLISH_PYPI)
+    commands.add_parser(ReleaseCommand.VALIDATE_REVISION).add_argument('revision')
+    calculate = commands.add_parser(ReleaseCommand.NEXT_VERSION)
+    calculate.add_argument(
+        'mode',
+        nargs='?',
+        type=VersionBumpMode,
+        choices=VersionBumpMode,
+        default=VersionBumpMode.AUTO,
+    )
     calculate.add_argument('--ref', default='HEAD')
-    for name in ('update-version', 'update-changelog'):
+    for name in (ReleaseCommand.UPDATE_VERSION, ReleaseCommand.UPDATE_CHANGELOG):
         commands.add_parser(name).add_argument('version')
-    make = commands.add_parser('prepare-candidate')
-    make.add_argument('mode', nargs='?', choices=MODES, default='auto')
+    make = commands.add_parser(ReleaseCommand.PREPARE_CANDIDATE)
+    make.add_argument(
+        'mode',
+        nargs='?',
+        type=VersionBumpMode,
+        choices=VersionBumpMode,
+        default=VersionBumpMode.AUTO,
+    )
     make.add_argument('--minimum-version')
     arguments = parser.parse_args()
+    command = ReleaseCommand(arguments.command)
     try:
-        if arguments.command == 'next-version':
+        if command == ReleaseCommand.NEXT_VERSION:
             print(next_version(arguments.mode, arguments.ref))
-        elif arguments.command == 'update-version':
+        elif command == ReleaseCommand.UPDATE_VERSION:
             update_version(arguments.version)
-        elif arguments.command == 'update-changelog':
+        elif command == ReleaseCommand.UPDATE_CHANGELOG:
             update_changelog(arguments.version)
-        elif arguments.command == 'prepare-candidate':
+        elif command == ReleaseCommand.PREPARE_CANDIDATE:
             from pull_request import prepare_candidate
 
             prepare_candidate(arguments.mode, arguments.minimum_version)
-        elif arguments.command == 'validate-revision':
+        elif command == ReleaseCommand.VALIDATE_REVISION:
             commit = git_text(
                 'rev-parse',
                 '--verify',
@@ -675,7 +715,7 @@ def main() -> None:
                 f'{arguments.revision}^{{commit}}',
             )
             validate(revision_version(commit), commit)
-        elif arguments.command == 'publish-pypi':
+        elif command == ReleaseCommand.PUBLISH_PYPI:
             publish(
                 os.environ.get('RELEASE_TAG', ''),
                 os.environ.get('PUBLISH_CHECK_ONLY', '1'),
