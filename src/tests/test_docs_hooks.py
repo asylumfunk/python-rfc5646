@@ -5,6 +5,7 @@ Verify that MkDocs publishes the repository guides at their navigation paths.
 import unittest
 from pathlib import Path
 
+from markdown import markdown
 from mkdocs.config import load_config
 from mkdocs.structure.files import Files
 from mkdocs.structure.files import get_files
@@ -126,3 +127,48 @@ class DocsHooksTests(unittest.TestCase):
                     f'[Link]({target})', page=page, config=config, files=files
                 )
                 self.assertEqual(markdown, f'[Link]({expected})')
+
+    def test_validates_rendered_repository_links(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        config = load_config(config_file=str(root / 'mkdocs.yml'))
+        files = config.plugins.on_files(get_files(config), config=config)
+        page = Page(None, files.get_file_from_path('api/subtag.markdown'), config)
+        repo = config.repo_url
+        valid = (
+            f'{repo}/blob/main/CHANGELOG.markdown',
+            f'{repo}/blob/main/%52EADME.markdown?view=1#releases',
+            f'{repo}/tree/main/src/rfc5646',
+            f'{repo}/blob/other/missing.markdown',
+            f'{repo}/compare/v0.1.0...HEAD',
+            'https://example.org/missing',
+        )
+        invalid = (
+            f'{repo}/blob/main/missing.markdown',
+            f'{repo}/tree/main/missing-directory',
+            f'{repo}/blob/main/src',
+            f'{repo}/tree/main/README.markdown',
+        )
+        for url in valid:
+            with self.subTest(url=url), self.assertNoLogs('mkdocs', 'WARNING'):
+                html = markdown(f'[Link]({url})')
+                self.assertEqual(
+                    config.plugins.on_page_content(
+                        html, page=page, config=config, files=files
+                    ),
+                    html,
+                )
+        for url in invalid:
+            with self.subTest(url=url), self.assertLogs('mkdocs', 'WARNING') as logs:
+                html = markdown(f'[Link][target]\n\n[target]: {url}')
+                self.assertEqual(
+                    config.plugins.on_page_content(
+                        html, page=page, config=config, files=files
+                    ),
+                    html,
+                )
+                self.assertIn(
+                    f'api/subtag.markdown: broken repository link {url}', logs.output[0]
+                )
+        with self.assertNoLogs('mkdocs', 'WARNING'):
+            html = markdown(f'`[Link]({invalid[0]})`')
+            config.plugins.on_page_content(html, page=page, config=config, files=files)

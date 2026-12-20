@@ -8,6 +8,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Validate absolute repository links in published documentation.
 - Integrate the changelog with the README and published documentation.
 
 ## [0.2.0] - 2026-12-19
