@@ -13,6 +13,7 @@ from pathlib import Path
 from release import BACKPORT_BRANCH
 from release import BACKPORT_PREFIX
 from release import CANDIDATE
+from release import CHANGELOG
 from release import HOTFIX_PREFIX
 from release import MAIN
 from release import NOMINATION
@@ -24,8 +25,10 @@ from release import classify_transition
 from release import git_succeeds
 from release import git_text as git
 from release import published_release
+from release import recorded_version
 from release import revision_version
 from release import tag_message
+from release import validate_release_notes
 from release import version_tuple
 
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
@@ -240,6 +243,24 @@ def hotfix_eligibility(hotfix: str) -> tuple[str, str, str] | None:
     return head, production, previous
 
 
+def validate_submission(production: str, ref: str | None = None) -> bool:
+    """
+    Check prospective release metadata against current production.
+    """
+    current = revision_version(production)
+    value = revision_version(ref) if ref else recorded_version()
+    if value == current and ref is None:
+        print('No version increase required.')
+        return False
+    if version_tuple(value) <= version_tuple(current):
+        raise ValueError('Production version must increase.')
+    notes = git('show', f'{ref}:{CHANGELOG}') if ref else CHANGELOG.read_text()
+    validate_release_notes(value, notes)
+    if git('ls-remote', '--refs', 'origin', f'refs/tags/v{value}', remote=True):
+        raise ValueError('Release tag already exists.')
+    return True
+
+
 def escalate(hotfix: str) -> None:
     """
     Escalate prepared hotfix commits using the revisions observed in preflight.
@@ -254,6 +275,8 @@ def escalate(hotfix: str) -> None:
     if revisions is None:
         return
     head, production, previous = revisions
+    if not validate_submission(production):
+        return
     if not diff_is_empty('--', 'pyproject.toml', 'CHANGELOG.markdown'):
         git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
         bot_commit('build(release): prepare hotfix')
@@ -301,12 +324,19 @@ def nominate() -> None:
     status, previous = nomination_eligibility()
     if status == 'blocked':
         return
+    production = remote_branch_tip(PRODUCTION)
+    if not production:
+        raise ValueError('Initialize release branches from the latest published tag.')
+    git('fetch', 'origin', production, remote=True)
     if status == 'recover':
+        validate_submission(production, previous)
         ensure_pull_request(
             NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize()
         )
         return
     if diff_is_empty('--', 'pyproject.toml', 'CHANGELOG.markdown'):
+        return
+    if not validate_submission(production):
         return
     git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
     bot_commit('build(release): prepare release candidate')
@@ -348,11 +378,7 @@ def verify_transition(pr: dict, merge: str) -> None:
             'Production publication on PyPI is incomplete. Retry after publication.'
         )
     if pr['base']['ref'] == PRODUCTION:
-        value = revision_version(merge)
-        if version_tuple(value) <= version_tuple(revision_version(production)):
-            raise ValueError('Production version must increase.')
-        if git('ls-remote', '--refs', 'origin', f'refs/tags/v{value}', remote=True):
-            raise ValueError('Release tag already exists.')
+        validate_submission(production, merge)
 
 
 def reconcile() -> None:

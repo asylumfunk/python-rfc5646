@@ -212,6 +212,10 @@ make release.candidate.submit GH_REPO=asylumfunk/python-rfc5646
 
 The PR nominates `release/prepare` into `release/candidate`. A recovery
 requires only the PR command to open a previously prepared nomination.
+Submission checks the version against current production, requires matching
+changelog notes without duplicate sections, and rejects existing release tags.
+A preparation without a version increase skips submission. Production merge
+approval repeats the release metadata checks.
 
 For a hotfix, start from a checkout of `release/hotfix/NAME` with an empty
 staging area. Optionally run preflight first, then prepare and escalate:

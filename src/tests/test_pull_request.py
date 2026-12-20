@@ -27,6 +27,7 @@ from pull_request import nomination_eligibility
 from pull_request import preflight
 from pull_request import push_branch
 from pull_request import reconcile
+from pull_request import validate_submission
 from pull_request import verify_transition
 
 
@@ -457,11 +458,21 @@ class MergeRequestTests(TestCase):
                 ),
                 patch('pull_request.diff_is_empty', return_value=False),
                 patch('pull_request.git'),
+                patch('pull_request.remote_branch_tip', return_value='production'),
+                patch(
+                    'pull_request.validate_submission', return_value=True
+                ) as validate,
                 patch('pull_request.bot_commit') as commit,
                 patch('pull_request.push_branch') as push,
                 patch('pull_request.ensure_pull_request') as create,
             ):
                 nominate()
+                if status == 'recover':
+                    validate.assert_called_once_with('production', 'observed')
+                elif status == 'ready':
+                    validate.assert_called_once_with('production')
+                else:
+                    validate.assert_not_called()
                 if status == 'ready':
                     commit.assert_called_once()
                     push.assert_called_once_with('release/prepare', 'observed')
@@ -566,6 +577,7 @@ class MergeRequestTests(TestCase):
             ),
             patch('pull_request.is_ancestor', return_value=True),
             patch('pull_request.diff_is_empty', return_value=True),
+            patch('pull_request.validate_submission', return_value=True),
             patch('pull_request.git', return_value='head'),
             patch('pull_request.push_branch') as push,
             patch(
@@ -597,6 +609,7 @@ class MergeRequestTests(TestCase):
                 ),
             ),
             patch('pull_request.diff_is_empty', return_value=True),
+            patch('pull_request.validate_submission', return_value=True),
             patch(
                 'pull_request.remote_branch_tip', side_effect=('production', 'changed')
             ),
@@ -607,6 +620,111 @@ class MergeRequestTests(TestCase):
                 escalate('release/hotfix/example')
             push.assert_not_called()
             create.assert_not_called()
+
+    def test_submission_validates_metadata(self) -> None:
+        """
+        Require an increasing untagged version with unique release notes.
+        """
+        for value, notes, tag, expected in (
+            ('1.0.0', '', '', False),
+            ('0.9.0', '', '', None),
+            ('invalid', '', '', None),
+            ('1.1.0', '## [Unreleased]\n', '', None),
+            ('1.1.0', '## [1.1.0]\n## [1.1.0]\n', '', None),
+            ('1.1.0', '## [1.1.0]\n', 'tag', None),
+            ('1.1.0', '## [1.1.0]\n', '', True),
+        ):
+            with (
+                self.subTest(value=value, notes=notes, tag=tag),
+                patch('pull_request.revision_version', return_value='1.0.0'),
+                patch('pull_request.recorded_version', return_value=value),
+                patch('pull_request.CHANGELOG') as changelog,
+                patch('pull_request.git', return_value=tag),
+            ):
+                changelog.read_text.return_value = notes
+                if expected is None:
+                    with self.assertRaises(ValueError):
+                        validate_submission('production')
+                else:
+                    self.assertEqual(validate_submission('production'), expected)
+
+    def test_invalid_release_prevents_submission(self) -> None:
+        """
+        Leave the index and remote unchanged for invalid or no-op submissions.
+        """
+        for operation in ('nominate', 'escalate', 'recover'):
+            for valid in (False, None):
+                if operation == 'recover' and valid is False:
+                    continue
+                with (
+                    self.subTest(operation=operation, valid=valid),
+                    patch.dict(environ, {}, clear=True),
+                    patch(
+                        'pull_request.nomination_eligibility',
+                        return_value=(
+                            'recover' if operation == 'recover' else 'ready',
+                            'remote',
+                        ),
+                    ),
+                    patch(
+                        'pull_request.hotfix_eligibility',
+                        return_value=(
+                            'head',
+                            'production',
+                            'remote',
+                        ),
+                    ),
+                    patch('pull_request.remote_branch_tip', return_value='production'),
+                    patch('pull_request.diff_is_empty', return_value=False),
+                    patch('pull_request.git') as git,
+                    patch(
+                        'pull_request.validate_submission',
+                        return_value=False,
+                        side_effect=ValueError('invalid release')
+                        if valid is None
+                        else None,
+                    ),
+                    patch('pull_request.bot_commit') as commit,
+                    patch('pull_request.push_branch') as push,
+                    patch('pull_request.ensure_pull_request') as create,
+                ):
+
+                    def submit() -> None:
+                        if operation == 'escalate':
+                            escalate('release/hotfix/example')
+                        else:
+                            nominate()
+
+                    if valid is None:
+                        with self.assertRaises(ValueError):
+                            submit()
+                    else:
+                        submit()
+                    self.assertFalse(
+                        any(call.args[0] == 'add' for call in git.call_args_list)
+                    )
+                    commit.assert_not_called()
+                    push.assert_not_called()
+                    create.assert_not_called()
+
+    def test_production_approval_checks_release_notes(self) -> None:
+        """
+        Reject production merges with missing release notes.
+        """
+        for head in ('release/candidate', 'release/hotfix/example'):
+            pr = {
+                'head': {'ref': head, 'sha': 'head'},
+                'base': {'ref': 'release/stable', 'sha': 'production'},
+            }
+            with (
+                self.subTest(head=head),
+                patch('pull_request.remote_branch_tip', return_value='production'),
+                patch('pull_request.is_ancestor', return_value=True),
+                patch('pull_request.revision_version', side_effect=('1.0.0', '1.1.0')),
+                patch('pull_request.git', return_value='## [Unreleased]\n'),
+                self.assertRaisesRegex(ValueError, 'changelog entry'),
+            ):
+                verify_transition(pr, 'merge')
 
     def test_preflight_reports_workflow_status(self) -> None:
         """

@@ -377,6 +377,16 @@ def changelog_sections(sections: list[re.Match[str]]) -> dict[str, re.Match[str]
     return indexed
 
 
+def validate_release_notes(value: str, text: str) -> None:
+    """
+    Require an unambiguous changelog section for the prospective release.
+    """
+    version_tuple(value)
+    _, _, sections = parse_changelog(text)
+    if value not in changelog_sections(sections):
+        raise ValueError(f'Expected exactly one changelog entry for v{value}.')
+
+
 def insert_unreleased(body: str, section: re.Match[str] | None, entry: str) -> str:
     """
     Replace Unreleased or insert it above published history.
@@ -627,8 +637,14 @@ def prepare(mode: str, minimum: str | None = None) -> None:
     value = next_version(mode)
     if minimum and version_tuple(minimum) > version_tuple(value):
         value = minimum
-    if version_tuple(value) <= version_tuple(recorded_version()):
-        print('No version increase required.')
+    recorded = recorded_version()
+    if version_tuple(value) <= version_tuple(recorded):
+        previous, _ = release_history()
+        if version_tuple(recorded) > version_tuple(previous):
+            validate_release_notes(recorded, CHANGELOG.read_text())
+            print(f'Previously prepared release v{recorded}.')
+        else:
+            print('No version increase required.')
         return
     originals = {
         path: path.read_bytes() if path.exists() else None

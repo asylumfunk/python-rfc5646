@@ -544,6 +544,33 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(sum('-I' in args for args in calls), 2)
             self.assertFalse(any('upload' in args for args in calls))
 
+    def test_prepare_distinguishes_noop_and_existing_release(self) -> None:
+        """
+        Recognize an already prepared release without rebuilding or editing it.
+        """
+        for value, message in (
+            ('1.0.0', 'No version increase required.'),
+            ('1.1.0', 'Previously prepared release v1.1.0.'),
+        ):
+            with (
+                self.subTest(value=value),
+                tempfile.TemporaryDirectory() as temporary,
+                chdir(temporary),
+                patch('release.next_version', return_value='1.0.0'),
+                patch('release.release_history', return_value=('1.0.0', [])),
+                patch('release.validate') as validate,
+                patch('builtins.print') as output,
+            ):
+                metadata = f'[project]\nversion = "{value}"\n'
+                notes = f'## [{value}]\n'
+                release.METADATA.write_text(metadata)
+                release.CHANGELOG.write_text(notes)
+                release.prepare('auto')
+                output.assert_called_once_with(message)
+                validate.assert_not_called()
+                self.assertEqual(release.METADATA.read_text(), metadata)
+                self.assertEqual(release.CHANGELOG.read_text(), notes)
+
     def test_candidate_failure_restores_metadata(self) -> None:
         """
         Restore version and changelog after a failed candidate validation.

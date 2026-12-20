@@ -17,6 +17,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Require an increasing, untagged release version with matching changelog notes
+  before nomination, escalation, and production merge approval.
+
 - Restore missing Unreleased sections and comparison links during reconciliation,
   preserving pending notes and rejecting duplicate version sections.
 
