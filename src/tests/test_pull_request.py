@@ -15,6 +15,8 @@ from pull_request import merge_pull_request
 from pull_request import merge_request
 from pull_request import open_pr
 from pull_request import push_branch
+from pull_request import reconcile
+from pull_request import verify_transition
 
 
 class PullRequestTests(TestCase):
@@ -272,6 +274,68 @@ class MergeRequestTests(TestCase):
     """
     Verify rocket comment authorization.
     """
+
+    def test_reconciliation_defers_unpublished_production(self) -> None:
+        """
+        Gate both integration branches on the current production snapshot.
+        """
+        for published in (False, True):
+            with (
+                self.subTest(published=published),
+                patch(
+                    'pull_request.remote_tip',
+                    side_effect=('new-production', 'candidate', 'main'),
+                ),
+                patch('pull_request.git'),
+                patch('pull_request.ancestor', return_value=False),
+                patch(
+                    'pull_request.published_release', return_value=published
+                ) as verify,
+                patch('pull_request.integrate') as integrate,
+                patch('pull_request.open_pr') as open_pr,
+            ):
+                reconcile()
+                verify.assert_called_once_with('new-production')
+                if published:
+                    integrate.assert_any_call('new-production', 'main', 'main')
+                    integrate.assert_any_call(
+                        'new-production', 'candidate', 'release/candidate'
+                    )
+                    self.assertEqual(integrate.call_count, 2)
+                else:
+                    integrate.assert_not_called()
+                open_pr.assert_not_called()
+
+    def test_integration_approval_requires_published_production(self) -> None:
+        """
+        Validate publication for direct and temporary integration branches.
+        """
+        for head, base in (
+            ('release/stable', 'main'),
+            ('release/stable', 'release/candidate'),
+            ('release/backport/example', 'main'),
+            ('release/sync/example', 'release/candidate'),
+        ):
+            pr = {
+                'head': {'ref': head, 'sha': 'head'},
+                'base': {'ref': base, 'sha': 'base'},
+            }
+            with (
+                self.subTest(head=head, base=base),
+                patch('pull_request.remote_tip', return_value='production'),
+                patch('pull_request.git'),
+                patch('pull_request.ancestor', return_value=True),
+                patch(
+                    'pull_request.published_release', side_effect=(False, True)
+                ) as verify,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, 'publication on PyPI is incomplete'
+                ):
+                    verify_transition(pr, 'merge')
+                verify_transition(pr, 'merge')
+                self.assertEqual(verify.call_count, 2)
+                verify.assert_called_with('production')
 
     def test_push_branch_preserves_lease_and_atomic_tag(self) -> None:
         """

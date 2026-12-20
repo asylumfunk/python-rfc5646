@@ -3,6 +3,7 @@ Prepare, validate, and publish stable releases.
 """
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -13,6 +14,10 @@ from datetime import UTC
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.error import URLError
+from urllib.parse import quote
+from urllib.request import urlopen
 
 NUMBER = r'(0|[1-9][0-9]*)'
 VERSION = rf'{NUMBER}\.{NUMBER}\.{NUMBER}'
@@ -106,6 +111,67 @@ def revision_version(ref: str) -> str:
     return tomllib.loads(git('show', f'{ref}:{METADATA}').decode())['project'][
         'version'
     ]
+
+
+def published_release(production: str) -> bool:
+    """
+    Confirm the tagged production version has both distributions on PyPI.
+    """
+    project = tomllib.loads(git('show', f'{production}:{METADATA}').decode())['project']
+    name = project['name']
+    version = project['version']
+    version_tuple(version)
+    ref = f'refs/tags/v{version}'
+    peeled = f'{ref}^{{}}'
+    refs = {
+        branch: revision
+        for revision, branch in (
+            line.split('\t', 1)
+            for line in git_text(
+                'ls-remote', '--tags', 'origin', ref, peeled, remote=True
+            ).splitlines()
+        )
+    }
+    if refs.get(peeled, refs.get(ref)) != production:
+        raise ValueError(f'Production tag v{version} must point to {production}.')
+    url = f'https://pypi.org/pypi/{quote(name, safe="")}/{version}/json'
+    try:
+        with urlopen(url, timeout=15) as response:
+            data = json.load(response)
+    except HTTPError as error:
+        if error.code == 404:
+            return False
+        raise ValueError(
+            f'Unable to verify PyPI publication of {name} {version}: HTTP {error.code}.'
+        ) from error
+    except (URLError, OSError, ValueError) as error:
+        raise ValueError(
+            f'Unable to verify PyPI publication of {name} {version}.'
+        ) from error
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get('info'), dict)
+        or not isinstance(data.get('urls'), list)
+    ):
+        raise ValueError(f'Invalid PyPI release response for {name} {version}.')
+    info = data['info']
+    if (
+        info.get('version') != version
+        or not isinstance(info.get('name'), str)
+        or re.sub(r'[-_.]+', '-', info['name']).lower()
+        != re.sub(r'[-_.]+', '-', name).lower()
+    ):
+        raise ValueError(f'PyPI release metadata does not match {name} {version}.')
+    files = data['urls']
+    if any(
+        not isinstance(file, dict)
+        or not isinstance(file.get('packagetype'), str)
+        or not isinstance(file.get('yanked'), bool)
+        for file in files
+    ):
+        raise ValueError(f'Invalid PyPI distribution data for {name} {version}.')
+    available = {file['packagetype'] for file in files if not file['yanked']}
+    return {'bdist_wheel', 'sdist'} <= available
 
 
 def parse_changelog(text: str) -> tuple[str, list[str], list[re.Match[str]]]:

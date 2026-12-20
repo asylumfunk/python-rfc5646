@@ -2,6 +2,7 @@
 Test release versioning, candidate validation, and upload gating.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -10,9 +11,12 @@ import tempfile
 import unittest
 from contextlib import chdir
 from contextlib import redirect_stderr
+from io import BytesIO
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.error import URLError
 
 import release
 
@@ -21,6 +25,109 @@ class ReleaseTests(unittest.TestCase):
     """
     Exercise release validation without contacting PyPI.
     """
+
+    def test_published_release_requires_both_distributions(self) -> None:
+        """
+        Check exact-tag metadata and available distribution types.
+        """
+        wheel = {'packagetype': 'bdist_wheel', 'yanked': False}
+        source = {'packagetype': 'sdist', 'yanked': False}
+        for files, expected in (
+            ([wheel, source], True),
+            ([wheel], False),
+            ([source], False),
+            ([], False),
+            ([wheel, {**source, 'yanked': True}], False),
+        ):
+            payload = {
+                'info': {'name': 'rfc5646', 'version': '1.2.3'},
+                'urls': files,
+            }
+            with (
+                self.subTest(files=files),
+                patch(
+                    'release.git',
+                    side_effect=(
+                        b'[project]\nname="rfc5646"\nversion="1.2.3"',
+                        b'annotation\trefs/tags/v1.2.3\ncommit\trefs/tags/v1.2.3^{}\n',
+                    ),
+                ),
+                patch(
+                    'release.urlopen',
+                    return_value=BytesIO(json.dumps(payload).encode()),
+                ) as request,
+            ):
+                self.assertEqual(release.published_release('commit'), expected)
+                request.assert_called_once_with(
+                    'https://pypi.org/pypi/rfc5646/1.2.3/json', timeout=15
+                )
+
+    def test_published_release_rejects_missing_or_wrong_tag(self) -> None:
+        """
+        Never consult PyPI for a tag unrelated to the production revision.
+        """
+        for refs in (b'', b'other\trefs/tags/v1.2.3\n'):
+            with (
+                self.subTest(refs=refs),
+                patch(
+                    'release.git',
+                    side_effect=(b'[project]\nname="rfc5646"\nversion="1.2.3"', refs),
+                ),
+                patch('release.urlopen') as request,
+                self.assertRaisesRegex(ValueError, 'must point to'),
+            ):
+                release.published_release('commit')
+            request.assert_not_called()
+
+    def test_published_release_handles_pending_and_api_errors(self) -> None:
+        """
+        Distinguish missing releases from unavailable or malformed verification.
+        """
+        for code in (404, 503):
+            with (
+                self.subTest(code=code),
+                patch(
+                    'release.git',
+                    side_effect=(
+                        b'[project]\nname="rfc5646"\nversion="1.2.3"',
+                        b'commit\trefs/tags/v1.2.3\n',
+                    ),
+                ),
+                patch(
+                    'release.urlopen',
+                    side_effect=HTTPError(
+                        'https://pypi.org', code, 'error', None, None
+                    ),
+                ),
+            ):
+                if code == 404:
+                    self.assertFalse(release.published_release('commit'))
+                else:
+                    with self.assertRaisesRegex(ValueError, 'Unable to verify'):
+                        release.published_release('commit')
+        for response in (
+            URLError('offline'),
+            BytesIO(b'bad json'),
+            BytesIO(b'{}'),
+            BytesIO(b'{"info":{"name":"rfc5646","version":"1.2.4"},"urls":[]}'),
+        ):
+            with (
+                self.subTest(response=response),
+                patch(
+                    'release.git',
+                    side_effect=(
+                        b'[project]\nname="rfc5646"\nversion="1.2.3"',
+                        b'commit\trefs/tags/v1.2.3\n',
+                    ),
+                ),
+                patch('release.urlopen') as request,
+                self.assertRaises(ValueError),
+            ):
+                if isinstance(response, URLError):
+                    request.side_effect = response
+                else:
+                    request.return_value = response
+                release.published_release('commit')
 
     def test_git_uses_ci_credentials_for_remote_operations(self) -> None:
         """

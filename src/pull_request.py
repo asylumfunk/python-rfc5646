@@ -20,6 +20,7 @@ from release import SYNC
 from release import ReleaseTransition
 from release import git_succeeds
 from release import git_text as git
+from release import published_release
 from release import revision_version
 from release import tag_message
 from release import transition
@@ -248,6 +249,13 @@ def verify_transition(pr: dict, merge: str) -> None:
         pr['base']['sha'], pr['head']['sha']
     ):
         raise ValueError('Recreate the integration PR from the current destination.')
+    if kind in (
+        ReleaseTransition.BACKPORT,
+        ReleaseTransition.SYNCHRONIZE,
+    ) and not published_release(production):
+        raise ValueError(
+            'Production publication on PyPI is incomplete. Retry after publication.'
+        )
     if pr['base']['ref'] == PRODUCTION:
         value = revision_version(merge)
         if version_tuple(value) <= version_tuple(revision_version(production)):
@@ -266,13 +274,21 @@ def reconcile() -> None:
     if not all((production, candidate, main)):
         return
     git('fetch', 'origin', production, candidate, main, remote=True)
-    if not ancestor(production, main):
-        integrate(production, main, MAIN)
-    if not ancestor(candidate, production):
-        if not ancestor(production, candidate):
-            integrate(production, candidate, CANDIDATE)
+    backport = not ancestor(production, main)
+    active_candidate = not ancestor(candidate, production)
+    synchronize = active_candidate and not ancestor(production, candidate)
+    if backport or synchronize:
+        if published_release(production):
+            if backport:
+                integrate(production, main, MAIN)
+            if synchronize:
+                integrate(production, candidate, CANDIDATE)
         else:
-            open_pr(CANDIDATE, PRODUCTION, ReleaseTransition.PROMOTE.capitalize())
+            print(
+                'Deferring production integration until PyPI publication is complete.'
+            )
+    if active_candidate and not synchronize:
+        open_pr(CANDIDATE, PRODUCTION, ReleaseTransition.PROMOTE.capitalize())
 
 
 def integrate(production: str, target: str, branch: str) -> None:

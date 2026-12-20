@@ -24,7 +24,10 @@ The production merge creates the annotated tag atomically. Its subject is
 `build(release): vX.Y.Z`, followed by the matching changelog entry with
 underlined category headings (for example, `Added` followed by `=====`).
 PyPI publication triggers documentation deployment and the production
-backport PR.
+backport PR. Backports and candidate synchronization require the current
+production tag to match its commit and both non-yanked distributions to
+be available on PyPI. Pending or failed verification defers integration;
+subsequent reconciliation retries it.
 
 For hotfixes, branch from `release/stable` using `release/hotfix/NAME`, commit the
 fixes, and dispatch the version workflow on that branch with a patch bump.
