@@ -39,6 +39,8 @@ def release_commit(tag: str) -> str:
         raise ValueError(f'{tag} must point to HEAD.')
 
     revision = commit.decode().strip()
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        git('merge-base', '--is-ancestor', revision, 'origin/release/main')
     metadata = tomllib.loads(git('show', f'{revision}:pyproject.toml').decode())
     if metadata['project']['version'] != tag[1:]:
         raise ValueError(f'{tag} must match the tagged pyproject.toml version.')
@@ -138,12 +140,12 @@ def change(value: str) -> None:
     METADATA.write_text(text[: section.start()] + updated + text[section.end() :])
 
 
-def log(value: str) -> None:
+def log(value: str, ref: str = 'HEAD') -> None:
     """
     Move Unreleased notes into a dated release and refresh comparison links.
     """
     version_tuple(value)
-    previous, messages = history()
+    previous, messages = history(ref)
     text = CHANGELOG.read_text() if CHANGELOG.exists() else '# Changelog\n'
     if re.search(rf'^## \[{re.escape(value)}\]', text, re.M):
         raise ValueError(f'Changelog already contains {value}.')
@@ -175,6 +177,99 @@ def log(value: str) -> None:
         f'[{value}]: {release_url}',
     ]
     CHANGELOG.write_text(body.rstrip() + '\n\n' + '\n'.join(links) + '\n')
+
+
+def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
+    """
+    Reconcile published history and destination release notes.
+    """
+
+    def snapshot(ref: str, path: Path) -> str:
+        return git('show', f'{ref}:{path}').decode()
+
+    def sections(text: str) -> dict[str, str]:
+        return dict(
+            re.findall(
+                r'^## \[([^\]]+)\][^\n]*\n(.*?)(?=^## |^\[[^\n]+?\]: |\Z)',
+                text,
+                re.M | re.S,
+            )
+        )
+
+    published = snapshot(production, CHANGELOG)
+    destination = snapshot(target, CHANGELOG)
+    current = tomllib.loads(snapshot(production, METADATA))['project']['version']
+    pending = tomllib.loads(snapshot(target, METADATA))['project']['version']
+    production_sections = sections(published)
+    target_sections = sections(destination)
+    notes = target_sections.get('Unreleased', '').strip()
+    if candidate:
+        notes = target_sections.get(pending, '').strip()
+    else:
+        # Remove entries already moved into published releases, retaining headings.
+        released = '\n'.join(
+            value
+            for key, value in production_sections.items()
+            if key != 'Unreleased' and version_tuple(key) > version_tuple(pending)
+        )
+        blocks = re.split(r'(?=^[-*+] |^### )', notes, flags=re.M)
+        notes = ''.join(
+            block
+            for block in blocks
+            if not block.startswith(('- ', '* ', '+ ')) or block.strip() not in released
+        ).strip()
+    conflicts = git('diff', '--name-only', '--diff-filter=U').decode().splitlines()
+    if str(METADATA) in conflicts:
+        # Merge non-version changes normally after normalizing the version field.
+        base = git('merge-base', production, target).decode().strip()
+
+        def normalized(ref: str) -> str:
+            return re.sub(
+                r'(?m)^version\s*=.*$',
+                f"version = '{current}'",
+                snapshot(ref, METADATA),
+                count=1,
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [
+                Path(directory) / name for name in ('target', 'base', 'production')
+            ]
+            for path, ref in zip(paths, (target, base, production), strict=True):
+                path.write_text(normalized(ref))
+            result = subprocess.run(
+                ('git', 'merge-file', '-p', *paths),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode:
+                raise ValueError('Resolve non-version metadata conflicts manually.')
+            METADATA.write_text(result.stdout)
+    elif recorded_version() != current:
+        METADATA.write_text(
+            re.sub(
+                r'(?m)^version\s*=.*$',
+                f"version = '{current}'",
+                METADATA.read_text(),
+                count=1,
+            )
+        )
+    updated = re.sub(
+        r'(^## \[Unreleased\][^\n]*\n).*?(?=^## |^\[[^\n]+?\]: |\Z)',
+        lambda match: match[1] + '\n' + notes + '\n\n',
+        published,
+        flags=re.M | re.S,
+    )
+    CHANGELOG.write_text(updated)
+    if candidate:
+        value = (
+            pending
+            if version_tuple(pending) > version_tuple(current)
+            else bump('patch', production)
+        )
+        change(value)
+        log(value, production)
 
 
 def build_distributions(

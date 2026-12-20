@@ -61,3 +61,7 @@ release.candidate.pr: venv
 
 test.build: venv.install
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests
+
+.PHONY: release.reconcile
+release.reconcile: venv
+	"$(PYTHON)" -B src/pull_request.py release.reconcile

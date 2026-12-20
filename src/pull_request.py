@@ -11,8 +11,14 @@ import time
 import tomllib
 from pathlib import Path
 
-from release import recorded_version
 from release import version_tuple
+
+MAIN = 'main'
+CANDIDATE = 'release/dev'
+PRODUCTION = 'release/main'
+NOMINATION = 'release/nominate'
+HOTFIX = 'release/fix/'
+INTEGRATION = 'release/integrate/'
 
 
 def git(*args: str, remote: bool = False) -> str:
@@ -45,22 +51,29 @@ def publish(operation: str) -> None:
     """
     Compare prepared changes with the open PR and publish eligible updates.
     """
-    candidate = operation == 'release.candidate'
-    if candidate:
-        branch = 'build/release-candidate'
-        message = 'build(release): prepare release candidate'
-        body = 'Nominate a release candidate.'
-        paths = ('pyproject.toml', 'CHANGELOG.markdown')
-        stage = ('add', '--', *paths)
-    else:
-        branch = 'chore/data/refresh'
-        message = 'chore(data): refresh reference data'
-        body = (
-            'Update tracked reference snapshots and licensing metadata '
-            'using `make refresh.data`.'
-        )
-        paths = ('src/rfc5646/data/', 'LICENSES/README.markdown')
-        stage = ('add', '-u', '--', *paths)
+    if operation == 'release.candidate':
+        hotfix = os.environ.get('HOTFIX_BRANCH', '')
+        if hotfix:
+            if not hotfix.startswith(HOTFIX):
+                raise ValueError('Invalid hotfix branch.')
+            if not unchanged('--cached'):
+                raise ValueError('The staging area must be empty.')
+            if not unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
+                git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
+                bot_commit('build(release): prepare hotfix')
+                git('push', 'origin', f'HEAD:refs/heads/{hotfix}', remote=True)
+            open_pr(hotfix, PRODUCTION, 'Escalate release candidate')
+        else:
+            nominate()
+        return
+    branch = 'chore/data/refresh'
+    message = 'chore(data): refresh reference data'
+    body = (
+        'Update tracked reference snapshots and licensing metadata '
+        'using `make refresh.data`.'
+    )
+    paths = ('src/rfc5646/data/', 'LICENSES/README.markdown')
+    stage = ('add', '-u', '--', *paths)
     if not unchanged('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
     if unchanged('--', *paths):
@@ -72,7 +85,7 @@ def publish(operation: str) -> None:
         raise ValueError('Set BASE_BRANCH and GH_REPO to the target repository.')
     ref = f'refs/heads/{branch}'
     previous = git('ls-remote', '--refs', 'origin', ref, remote=True).split('\t')[0]
-    open_pr = subprocess.check_output(
+    existing_pr = subprocess.check_output(
         (
             'gh',
             'pr',
@@ -92,20 +105,13 @@ def publish(operation: str) -> None:
         ),
         text=True,
     ).strip()
-    if open_pr:
+    if existing_pr:
         if not previous:
             raise ValueError('The open pull request has no remote branch.')
         git('fetch', '--no-tags', 'origin', previous, remote=True)
-        if candidate:
-            pending = tomllib.loads(git('show', f'{previous}:pyproject.toml'))[
-                'project'
-            ]['version']
-            if version_tuple(recorded_version()) < version_tuple(pending):
-                print(f'Preserving higher release candidate {pending}: {open_pr}')
-                return
     git(*stage)
     if unchanged('--cached') or (
-        open_pr and unchanged('--cached', previous, '--', *paths)
+        existing_pr and unchanged('--cached', previous, '--', *paths)
     ):
         git('restore', '--staged', '--', *paths)
         print('The prepared files already match the existing candidate.')
@@ -126,8 +132,8 @@ def publish(operation: str) -> None:
         f'HEAD:{ref}',
         remote=True,
     )
-    if open_pr:
-        print(f'Updated {open_pr}')
+    if existing_pr:
+        print(f'Updated {existing_pr}')
     else:
         subprocess.run(
             (
@@ -147,6 +153,247 @@ def publish(operation: str) -> None:
             ),
             check=True,
         )
+
+
+def ancestor(old: str, new: str) -> bool:
+    """
+    Check whether a revision is included in another revision.
+    """
+    result = subprocess.run(
+        ('git', 'merge-base', '--is-ancestor', old, new), check=False
+    )
+    if result.returncode not in (0, 1):
+        raise subprocess.CalledProcessError(result.returncode, result.args)
+    return result.returncode == 0
+
+
+def revision_version(ref: str) -> str:
+    """
+    Read package metadata from a revision.
+    """
+    return tomllib.loads(git('show', f'{ref}:pyproject.toml'))['project']['version']
+
+
+def remote_tip(branch: str) -> str:
+    """
+    Resolve the remote branch tip, if present.
+    """
+    return git(
+        'ls-remote', '--refs', 'origin', f'refs/heads/{branch}', remote=True
+    ).split('\t')[0]
+
+
+def open_pr(head: str, base: str, title: str) -> None:
+    """
+    Create a release transition PR if one does not already exist.
+    """
+    repository = os.environ['GH_REPO']
+    existing = git_prs(head, base)
+    if not existing:
+        subprocess.run(
+            (
+                'gh',
+                'pr',
+                'create',
+                '--repo',
+                repository,
+                '--head',
+                head,
+                '--base',
+                base,
+                '--title',
+                title,
+                '--body',
+                title,
+            ),
+            check=True,
+        )
+
+
+def git_prs(head: str, base: str) -> str:
+    """
+    Find an open same-repository transition PR.
+    """
+    return subprocess.check_output(
+        (
+            'gh',
+            'pr',
+            'list',
+            '--repo',
+            os.environ['GH_REPO'],
+            '--head',
+            head,
+            '--base',
+            base,
+            '--state',
+            'open',
+            '--json',
+            'url,isCrossRepository',
+            '--jq',
+            '.[] | select(.isCrossRepository == false) | .url',
+        ),
+        text=True,
+    ).strip()
+
+
+def nominate() -> None:
+    """
+    Publish a frozen candidate without changing an active nomination.
+    """
+    if not unchanged('--cached'):
+        raise ValueError('The pull request publisher requires an empty staging area.')
+    production = remote_tip(PRODUCTION)
+    candidate = remote_tip(CANDIDATE)
+    if not production or not candidate:
+        raise ValueError('Initialize release branches from the latest published tag.')
+    git('fetch', 'origin', production, candidate, remote=True)
+    if not ancestor(candidate, production):
+        print('Preserving active release candidate.')
+        return
+    if git_prs(NOMINATION, CANDIDATE):
+        return
+    previous = remote_tip(NOMINATION)
+    if previous:
+        git('fetch', 'origin', previous, remote=True)
+        if not ancestor(previous, candidate):
+            open_pr(NOMINATION, CANDIDATE, 'Nominate release candidate')
+            return
+    if unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
+        return
+    if not ancestor(production, 'HEAD'):
+        raise ValueError('Backport production into main before nomination.')
+    previous = remote_tip(NOMINATION)
+    git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
+    bot_commit('build(release): prepare release candidate')
+    ref = f'refs/heads/{NOMINATION}'
+    git(
+        'push',
+        f'--force-with-lease={ref}:{previous}',
+        'origin',
+        f'HEAD:{ref}',
+        remote=True,
+    )
+    open_pr(NOMINATION, CANDIDATE, 'Nominate release candidate')
+
+
+def bot_commit(message: str) -> None:
+    """
+    Commit automation changes with a stable identity.
+    """
+    git(
+        '-c',
+        'user.name=github-actions[bot]',
+        '-c',
+        'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+        'commit',
+        '-m',
+        message,
+    )
+
+
+def transition(pr: dict) -> str:
+    """
+    Classify permitted release branch transitions.
+    """
+    base = pr['base']['ref']
+    head = pr.get('head', {}).get('ref', '')
+    if base == CANDIDATE:
+        if head == NOMINATION:
+            return 'nominate release candidate'
+        if head == PRODUCTION or head.startswith(INTEGRATION + 'dev/'):
+            return 'synchronize release candidate'
+        return ''
+    if base == PRODUCTION:
+        if head == CANDIDATE:
+            return 'promote release candidate'
+        if head.startswith(HOTFIX):
+            return 'escalate release candidate'
+        return ''
+    if base == MAIN and (head == PRODUCTION or head.startswith(INTEGRATION + 'main/')):
+        return 'backport release candidate'
+    return 'development' if base == MAIN and not head.startswith('release/') else ''
+
+
+def verify_transition(pr: dict, merge: str) -> None:
+    """
+    Ensure promotion and hotfixes contain the current production revision.
+    """
+    kind = transition(pr)
+    if kind == 'development':
+        return
+    production = remote_tip(PRODUCTION)
+    git('fetch', 'origin', production, remote=True)
+    if kind != 'nominate release candidate' and not ancestor(
+        production, pr['head']['sha']
+    ):
+        raise ValueError('Integrate current production before merging this release PR.')
+    if pr['head']['ref'].startswith(INTEGRATION) and not ancestor(
+        pr['base']['sha'], pr['head']['sha']
+    ):
+        raise ValueError('Recreate the integration PR from the current destination.')
+    if pr['base']['ref'] == PRODUCTION:
+        value = revision_version(merge)
+        if version_tuple(value) <= version_tuple(revision_version(production)):
+            raise ValueError('Production version must increase.')
+        if git('ls-remote', '--refs', 'origin', f'refs/tags/v{value}', remote=True):
+            raise ValueError('Release tag already exists.')
+
+
+def reconcile() -> None:
+    """
+    Open eligible production integration and promotion pull requests.
+    """
+    production = remote_tip(PRODUCTION)
+    candidate = remote_tip(CANDIDATE)
+    main = remote_tip(MAIN)
+    if not all((production, candidate, main)):
+        return
+    git('fetch', 'origin', production, candidate, main, remote=True)
+    if not ancestor(production, main):
+        integrate(production, main, MAIN)
+    if not ancestor(candidate, production):
+        if not ancestor(production, candidate):
+            integrate(production, candidate, CANDIDATE)
+        else:
+            open_pr(CANDIDATE, PRODUCTION, 'Promote release candidate')
+
+
+def integrate(production: str, target: str, branch: str) -> None:
+    """
+    Prepare a production integration PR, preserving destination notes.
+    """
+    from release import reconcile_metadata
+
+    name = f'{INTEGRATION}{branch.split("/")[-1]}/{production[:12]}-{target[:12]}'
+    if git_prs(name, branch):
+        return
+    if not remote_tip(name):
+        git('checkout', '--detach', target)
+        result = subprocess.run(
+            (
+                'git',
+                '-c',
+                'user.name=github-actions[bot]',
+                '-c',
+                'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+                'merge',
+                '--no-commit',
+                '--no-ff',
+                production,
+            ),
+            check=False,
+        )
+        conflicts = git('diff', '--name-only', '--diff-filter=U').splitlines()
+        if result.returncode and (
+            not conflicts or set(conflicts) - {'pyproject.toml', 'CHANGELOG.markdown'}
+        ):
+            git('merge', '--abort')
+            raise ValueError(f'Resolve application conflicts in a PR into {branch}.')
+        reconcile_metadata(production, target, branch == CANDIDATE)
+        git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
+        bot_commit('build(release): integrate production metadata')
+        git('push', 'origin', f'HEAD:refs/heads/{name}', remote=True)
+    open_pr(name, branch, 'Integrate production release')
 
 
 def api(path: str) -> dict:
@@ -174,7 +421,11 @@ def merge_request(event: dict) -> dict | None:
     if (
         pr['state'] != 'open'
         or pr['draft']
-        or pr['base']['ref'] != event['repository']['default_branch']
+        or not transition(pr)
+        or (
+            transition(pr) != 'development'
+            and pr.get('head', {}).get('repo', {}).get('full_name') != repo
+        )
     ):
         return None
     return pr
@@ -194,6 +445,7 @@ def prepare_merge(event: dict) -> None:
     merge = git('rev-parse', 'FETCH_HEAD')
     if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
         raise ValueError('The proposed merge changed. Post a new rocket comment.')
+    verify_transition(pr, merge)
     repo = os.environ['GH_REPO']
     # Only reuse runs whose workflow definition matches the trusted base.
     matching = None
@@ -241,8 +493,14 @@ def merge_pull_request(event: dict) -> None:
         raise ValueError('The proposed merge changed.')
     if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
         raise ValueError('Unexpected merge parents.')
+    verify_transition(pr, merge)
     subjects = git('log', f'{base}..{head}', '--pretty=format:- %<(80,trunc)%s')
     message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
+    if transition(pr) != 'development':
+        message = (
+            f'merge(#{number}): {transition(pr)}, v{revision_version(merge)}'
+            f'\n\ncommits\n=======\n{subjects}'
+        )
     author = event['comment']['user']
     committer = api('user')
     git('checkout', '--detach', base)
@@ -272,9 +530,39 @@ def merge_pull_request(event: dict) -> None:
     ):
         raise ValueError('The pull request changed before publication.')
     ref = f'refs/heads/{branch}'
-    git(
-        'push', f'--force-with-lease={ref}:{base}', 'origin', f'HEAD:{ref}', remote=True
-    )
+    verify_transition(pr, merge)
+    if branch == PRODUCTION:
+        tag = f'v{revision_version("HEAD")}'
+        git(
+            '-c',
+            f'user.name={committer["login"]}',
+            '-c',
+            f'user.email={committer["id"]}+{committer["login"]}@users.noreply.github.com',
+            'tag',
+            '-a',
+            tag,
+            '-m',
+            f'Release {tag}',
+        )
+        git(
+            'push',
+            '--atomic',
+            f'--force-with-lease={ref}:{base}',
+            'origin',
+            f'HEAD:{ref}',
+            f'refs/tags/{tag}',
+            remote=True,
+        )
+    else:
+        git(
+            'push',
+            f'--force-with-lease={ref}:{base}',
+            'origin',
+            f'HEAD:{ref}',
+            remote=True,
+        )
+        if branch == CANDIDATE:
+            reconcile()
 
 
 def main() -> None:
@@ -284,7 +572,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         'operation',
-        choices=('refresh.data', 'release.candidate', 'merge.prepare', 'merge'),
+        choices=(
+            'refresh.data',
+            'release.candidate',
+            'merge.prepare',
+            'merge',
+            'release.reconcile',
+        ),
     )
     try:
         operation = parser.parse_args().operation
@@ -294,6 +588,8 @@ def main() -> None:
                 prepare_merge(event)
             else:
                 merge_pull_request(event)
+        elif operation == 'release.reconcile':
+            reconcile()
         else:
             publish(operation)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

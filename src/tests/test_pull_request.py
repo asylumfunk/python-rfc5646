@@ -159,39 +159,71 @@ class PullRequestTests(TestCase):
         self.assertIn('pre-receive hook declined', self.last_error)
         self.assertEqual(self.log.read_text(encoding='utf-8'), 'list\n')
 
-    def test_candidate_version_comparison(self) -> None:
+    def test_backport_preserves_development_notes(self) -> None:
         """
-        Preserve higher candidates and publish changed equal or higher versions.
+        Preserve unreleased development while adopting production history.
         """
-        operation = 'release.candidate'
-        branch = 'origin/build/release-candidate'
-        open_pr = 'https://example.com/pull/1'
-        self.metadata.write_text('[project]\nversion = "2.0.0"\n')
-        self.assertEqual(self.publish(operation=operation), 0)
-        initial = self.git('rev-parse', branch)
-        for value, notes, should_update in (
-            ('1.1.0', '# Changelog\n', False),
-            ('2.0.0', '# Changelog\n', False),
-            ('2.0.0', '# Updated\n', True),
-            ('3.0.0', '# Higher\n', True),
-        ):
-            with self.subTest(value=value, notes=notes):
-                self.git('reset', '--hard', 'main')
-                self.metadata.write_text(f'[project]\nversion = "{value}"\n')
-                self.changelog.write_text(notes)
-                self.assertEqual(self.publish(open_pr, operation=operation), 0)
-                tip = self.git('rev-parse', branch)
-                self.assertEqual(tip != initial, should_update)
-                self.assertEqual(self.git('diff', '--cached', '--name-only'), '')
-                initial = tip
-        self.assertEqual(self.log.read_text().count('create\n'), 1)
+        self.changelog.write_text('# Changelog\n\n## [Unreleased]\n\n- nominated\n')
+        self.git('add', 'CHANGELOG.markdown')
+        self.git('commit', '-m', 'Shared notes')
+        base = self.git('rev-parse', 'HEAD')
+        self.changelog.write_text(
+            '# Changelog\n\n## [Unreleased]\n\n- nominated\n- new development\n'
+        )
+        self.git('add', 'CHANGELOG.markdown')
+        self.git('commit', '-m', 'Development notes')
+        target = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '--detach', base)
+        self.metadata.write_text('[project]\nversion = "1.1.0"\n')
+        self.changelog.write_text(
+            '# Changelog\n\n## [Unreleased]\n\n## [1.1.0] - 2026-12-19\n\n- nominated\n'
+        )
+        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.git('commit', '-m', 'Production release')
+        production = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '--detach', target)
+        run(
+            ('git', 'merge', '--no-commit', '--no-ff', production),
+            cwd=self.repo,
+            capture_output=True,
+            check=False,
+        )
+        result = run(
+            (
+                sys.executable,
+                '-B',
+                '-c',
+                'from release import reconcile_metadata; import sys; '
+                'reconcile_metadata(sys.argv[1], sys.argv[2], False)',
+                production,
+                target,
+            ),
+            cwd=self.repo,
+            env={**environ, 'PYTHONPATH': str(self.script.parent)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changelog.read_text().count('- nominated'), 1)
+        self.assertIn('- new development', self.changelog.read_text())
+        self.assertIn('1.1.0', self.metadata.read_text())
 
-    def test_candidate_skips_unchanged_metadata(self) -> None:
-        """
-        Avoid GitHub operations when no release metadata was prepared.
-        """
-        self.assertEqual(self.publish(operation='release.candidate'), 0)
-        self.assertFalse(self.log.exists())
+    def test_release_transitions(self) -> None:
+        from pull_request import transition
+
+        for head, base, expected in (
+            ('release/nominate', 'release/dev', 'nominate release candidate'),
+            ('release/dev', 'release/main', 'promote release candidate'),
+            ('release/fix/urgent', 'release/main', 'escalate release candidate'),
+            ('release/main', 'main', 'backport release candidate'),
+            ('release/main', 'release/dev', 'synchronize release candidate'),
+            ('feature', 'release/main', ''),
+        ):
+            with self.subTest(head=head, base=base):
+                self.assertEqual(
+                    transition({'head': {'ref': head}, 'base': {'ref': base}}), expected
+                )
 
     def test_publish_rejects_existing_staged_changes(self) -> None:
         """

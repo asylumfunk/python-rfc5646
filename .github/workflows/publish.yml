@@ -44,3 +44,24 @@ jobs:
           if ! gh release view "$RELEASE_TAG" >/dev/null; then
             gh release create "$RELEASE_TAG" --verify-tag --generate-notes
           fi
+
+  documentation:
+    needs: publish
+    uses: ./.github/workflows/docs.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  backport:
+    needs: release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -B src/pull_request.py release.reconcile
