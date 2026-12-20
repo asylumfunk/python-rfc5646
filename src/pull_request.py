@@ -11,16 +11,17 @@ import time
 import tomllib
 from pathlib import Path
 
+from release import BACKPORT
+from release import CANDIDATE
+from release import HOTFIX
+from release import MAIN
+from release import NOMINATION
 from release import PRODUCTION
+from release import SYNC
+from release import ReleaseTransition
 from release import tag_message
+from release import transition
 from release import version_tuple
-
-MAIN = 'main'
-CANDIDATE = 'release/candidate'
-NOMINATION = 'release/prepare'
-HOTFIX = 'release/hotfix/'
-SYNC = 'release/sync/'
-BACKPORT = 'release/backport/'
 
 
 def git(*args: str, remote: bool = False) -> str:
@@ -64,7 +65,7 @@ def publish(operation: str) -> None:
                 git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
                 bot_commit('build(release): prepare hotfix')
                 git('push', 'origin', f'HEAD:refs/heads/{hotfix}', remote=True)
-            open_pr(hotfix, PRODUCTION, 'Escalate release candidate')
+            open_pr(hotfix, PRODUCTION, ReleaseTransition.HOTFIX.capitalize())
         else:
             nominate()
         return
@@ -258,7 +259,7 @@ def nominate() -> None:
     if previous:
         git('fetch', 'origin', previous, remote=True)
         if not ancestor(previous, candidate):
-            open_pr(NOMINATION, CANDIDATE, 'Nominate release candidate')
+            open_pr(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
             return
     if unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
         return
@@ -275,7 +276,7 @@ def nominate() -> None:
         f'HEAD:{ref}',
         remote=True,
     )
-    open_pr(NOMINATION, CANDIDATE, 'Nominate release candidate')
+    open_pr(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
 
 
 def bot_commit(message: str) -> None:
@@ -293,39 +294,18 @@ def bot_commit(message: str) -> None:
     )
 
 
-def transition(pr: dict) -> str:
-    """
-    Classify permitted release branch transitions.
-    """
-    base = pr['base']['ref']
-    head = pr.get('head', {}).get('ref', '')
-    if base == CANDIDATE:
-        if head == NOMINATION:
-            return 'nominate release candidate'
-        if head == PRODUCTION or head.startswith(SYNC):
-            return 'synchronize release candidate'
-        return ''
-    if base == PRODUCTION:
-        if head == CANDIDATE:
-            return 'promote release candidate'
-        if head.startswith(HOTFIX):
-            return 'escalate release candidate'
-        return ''
-    if base == MAIN and (head == PRODUCTION or head.startswith(BACKPORT)):
-        return 'backport release candidate'
-    return 'development' if base == MAIN and not head.startswith('release/') else ''
-
-
 def verify_transition(pr: dict, merge: str) -> None:
     """
     Ensure promotion and hotfixes contain the current production revision.
     """
     kind = transition(pr)
-    if kind == 'development':
+    if kind is None:
+        raise ValueError('Invalid release transition.')
+    if kind is ReleaseTransition.DEVELOPMENT:
         return
     production = remote_tip(PRODUCTION)
     git('fetch', 'origin', production, remote=True)
-    if kind != 'nominate release candidate' and not ancestor(
+    if kind is not ReleaseTransition.NOMINATE and not ancestor(
         production, pr['head']['sha']
     ):
         raise ValueError('Integrate current production before merging this release PR.')
@@ -357,7 +337,7 @@ def reconcile() -> None:
         if not ancestor(production, candidate):
             integrate(production, candidate, CANDIDATE)
         else:
-            open_pr(CANDIDATE, PRODUCTION, 'Promote release candidate')
+            open_pr(CANDIDATE, PRODUCTION, ReleaseTransition.PROMOTE.capitalize())
 
 
 def integrate(production: str, target: str, branch: str) -> None:
@@ -421,12 +401,13 @@ def merge_request(event: dict) -> dict | None:
         return None
     number = event['issue']['number']
     pr = api(f'repos/{repo}/pulls/{number}')
+    kind = transition(pr)
     if (
         pr['state'] != 'open'
         or pr['draft']
-        or not transition(pr)
+        or kind is None
         or (
-            transition(pr) != 'development'
+            kind is not ReleaseTransition.DEVELOPMENT
             and pr.get('head', {}).get('repo', {}).get('full_name') != repo
         )
     ):
@@ -499,9 +480,10 @@ def merge_pull_request(event: dict) -> None:
     verify_transition(pr, merge)
     subjects = git('log', f'{base}..{head}', '--pretty=format:- %<(80,trunc)%s')
     message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
-    if transition(pr) != 'development':
+    kind = transition(pr)
+    if kind is not ReleaseTransition.DEVELOPMENT:
         message = (
-            f'merge(#{number}): {transition(pr)}, v{revision_version(merge)}'
+            f'merge(#{number}): {kind}, v{revision_version(merge)}'
             f'\n\ncommits\n=======\n{subjects}'
         )
     author = event['comment']['user']

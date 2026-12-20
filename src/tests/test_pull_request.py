@@ -210,7 +210,8 @@ class PullRequestTests(TestCase):
         self.assertIn('1.1.0', self.metadata.read_text())
 
     def test_release_transitions(self) -> None:
-        from pull_request import transition
+        from release import ReleaseTransition
+        from release import transition
 
         for head, base, expected in (
             ('release/prepare', 'release/candidate', 'nominate release candidate'),
@@ -224,14 +225,18 @@ class PullRequestTests(TestCase):
                 'synchronize release candidate',
             ),
             ('release/backport/example', 'main', 'backport release candidate'),
-            ('release/sync/example', 'main', ''),
-            ('release/backport/example', 'release/candidate', ''),
-            ('feature', 'release/stable', ''),
+            ('release/sync/example', 'main', None),
+            ('release/backport/example', 'release/candidate', None),
+            ('feature', 'release/stable', None),
+            ('feature/example', 'main', 'development'),
+            ('release/prepare', 'main', None),
+            ('feature/example', 'release/candidate', None),
         ):
             with self.subTest(head=head, base=base):
-                self.assertEqual(
-                    transition({'head': {'ref': head}, 'base': {'ref': base}}), expected
-                )
+                kind = transition({'head': {'ref': head}, 'base': {'ref': base}})
+                self.assertEqual(kind, expected)
+                if expected is not None:
+                    self.assertIsInstance(kind, ReleaseTransition)
 
     def test_publish_rejects_existing_staged_changes(self) -> None:
         """

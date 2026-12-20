@@ -11,6 +11,7 @@ import tempfile
 import tomllib
 from datetime import UTC
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 
 NUMBER = r'(0|[1-9][0-9]*)'
@@ -18,7 +19,51 @@ VERSION = rf'{NUMBER}\.{NUMBER}\.{NUMBER}'
 MODES = ('auto', 'major', 'minor', 'patch')
 METADATA = Path('pyproject.toml')
 CHANGELOG = Path('CHANGELOG.markdown')
-PRODUCTION = 'release/stable'
+MAIN = 'main'
+RELEASE_PREFIX = 'release/'
+CANDIDATE = RELEASE_PREFIX + 'candidate'
+PRODUCTION = RELEASE_PREFIX + 'stable'
+NOMINATION = RELEASE_PREFIX + 'prepare'
+HOTFIX = RELEASE_PREFIX + 'hotfix/'
+SYNC = RELEASE_PREFIX + 'sync/'
+BACKPORT = RELEASE_PREFIX + 'backport/'
+
+
+class ReleaseTransition(StrEnum):
+    """
+    Permitted release transitions and their merge subjects.
+    """
+
+    DEVELOPMENT = 'development'
+    NOMINATE = 'nominate release candidate'
+    PROMOTE = 'promote release candidate'
+    HOTFIX = 'escalate release candidate'
+    SYNCHRONIZE = 'synchronize release candidate'
+    BACKPORT = 'backport release candidate'
+
+
+def transition(pr: dict) -> ReleaseTransition | None:
+    """
+    Classify permitted pull request source and destination branches.
+    """
+    base = pr['base']['ref']
+    head = pr.get('head', {}).get('ref', '')
+    if base == CANDIDATE:
+        if head == NOMINATION:
+            return ReleaseTransition.NOMINATE
+        if head == PRODUCTION or head.startswith(SYNC):
+            return ReleaseTransition.SYNCHRONIZE
+    elif base == PRODUCTION:
+        if head == CANDIDATE:
+            return ReleaseTransition.PROMOTE
+        if head.startswith(HOTFIX):
+            return ReleaseTransition.HOTFIX
+    elif base == MAIN:
+        if head == PRODUCTION or head.startswith(BACKPORT):
+            return ReleaseTransition.BACKPORT
+        if not head.startswith(RELEASE_PREFIX):
+            return ReleaseTransition.DEVELOPMENT
+    return None
 
 
 def git(*args: str) -> bytes:
