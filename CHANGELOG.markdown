@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Organize Make targets, run both Python suites through `make test.python`,
+  and standardize release and merge workflows on Make entry points with Python 3.14.
+
 - Use typed enums and pinned eligibility results in release and pull request automation.
 
 - Rename release automation commands and Make targets for clearer operation names.

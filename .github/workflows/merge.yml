@@ -24,11 +24,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
       - id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python3 -B src/pull_request.py prepare-merge
+        run: make pr.merge.prepare
       - name: Validate release distributions
         if: steps.prepare.outputs.validate_release == 'true'
         env:
@@ -57,10 +60,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
       - env:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TESTED_BASE: ${{ needs.prepare.outputs.base }}
           TESTED_HEAD: ${{ needs.prepare.outputs.head }}
           TESTED_MERGE: ${{ needs.prepare.outputs.merge }}
-        run: python3 -B src/pull_request.py merge-pull-request
+        run: make pr.merge

@@ -263,6 +263,12 @@ If publication fails, rerun the failed GitHub Actions jobs or repeat
 Twine skips distributions already present on PyPI and uploads any missing
 distributions. Other upload errors still fail publication.
 
+## Test workflow
+
+CI runs `make test` with `FORMAT_CHECK_ONLY=1`. The Python suites can also
+be run together using `make test.python`, or individually using
+`make test.python.distribution` and `make test.python.automation`.
+
 ## Rocket merges
 
 Configure a repository Actions secret named `MERGE_TOKEN` with a personal
@@ -272,6 +278,8 @@ trigger other workflows.
 
 A maintainer with write access can post a comment containing only 🚀 or
 `:rocket:`, with optional whitespace, on an open, non-draft PR targeting an eligible release or development branch.
+The merge workflow uses `make pr.merge.prepare` to check eligibility and
+`make pr.merge` to perform the approved merge.
 Matching successful or running test runs are reused. Otherwise, the full
 test matrix runs against the proposed merge. Failed tests or changed
 revisions prevent the merge. After resolving the problem, post a new rocket

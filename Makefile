@@ -6,8 +6,11 @@ VENV_INSTALL_STAMP := $(VENV)/.requirements-installed
 BOOTSTRAP_PYTHON ?= python3
 PUBLISH_CHECK_ONLY ?= 1
 FORMAT_CHECK_ONLY ?= 0
+VERSION_BUMP ?= auto
 export PUBLISH_CHECK_ONLY RELEASE_TAG
-.PHONY: venv venv.install venv.ensure refresh refresh.data refresh.data.submit refresh.corpus test test.lint test.format test.python docs.build release.pypi.publish
+
+# Environment setup
+.PHONY: venv venv.install venv.ensure
 
 venv:
 	@if [ ! -x "$(PYTHON)" ]; then \
@@ -28,6 +31,40 @@ venv.ensure: venv requirements-dev.txt requirements.txt pyproject.toml
 		$(MAKE) venv.install; \
 	fi
 
+# Testing
+.PHONY: test test.format test.lint test.python \
+        test.python.distribution test.python.automation
+
+test:
+	$(MAKE) test.format
+	$(MAKE) test.lint
+	$(MAKE) test.python
+
+test.format: venv.ensure
+	"$(PYTHON)" -m ruff format --no-cache $(if $(filter 1,$(FORMAT_CHECK_ONLY)),--check) src/
+
+test.lint: venv.ensure
+	"$(PYTHON)" -m ruff check --no-cache src/
+
+test.python:
+	$(MAKE) test.python.distribution
+	$(MAKE) test.python.automation
+
+test.python.distribution: venv.ensure
+	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
+
+test.python.automation: venv.ensure
+	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests
+
+# Documentation
+.PHONY: docs.build
+
+docs.build: venv.ensure
+	PYTHONDONTWRITEBYTECODE=1 "$(PYTHON)" -B -m mkdocs build --strict
+
+# Data refresh
+.PHONY: refresh refresh.data refresh.corpus refresh.data.submit
+
 refresh:
 	$(MAKE) refresh.data
 	$(MAKE) refresh.corpus
@@ -35,38 +72,31 @@ refresh:
 refresh.data: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_data $(DATA_ARGS)
 
-refresh.data.submit: venv
-	"$(PYTHON)" -B src/pull_request.py submit-data-refresh
-
 refresh.corpus: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_corpus $(CORPUS_ARGS)
 
-test:
-	$(MAKE) test.format
-	$(MAKE) test.lint
-	$(MAKE) test.python
-	$(MAKE) test.automation
+refresh.data.submit: venv
+	"$(PYTHON)" -B src/pull_request.py submit-data-refresh
 
-test.lint: venv.ensure
-	"$(PYTHON)" -m ruff check --no-cache src/
+# Pull requests
+.PHONY: pr.merge.prepare pr.merge
 
-test.format: venv.ensure
-	"$(PYTHON)" -m ruff format --no-cache $(if $(filter 1,$(FORMAT_CHECK_ONLY)),--check) src/
+pr.merge.prepare: venv
+	"$(PYTHON)" -B src/pull_request.py prepare-merge
 
-test.python: venv.ensure
-	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
+pr.merge: venv
+	"$(PYTHON)" -B src/pull_request.py merge-pull-request
 
-docs.build: venv.ensure
-	PYTHONDONTWRITEBYTECODE=1 "$(PYTHON)" -B -m mkdocs build --strict
-
-release.pypi.publish: venv.ensure
-	"$(PYTHON)" -B src/release.py publish-pypi
-
-VERSION_BUMP ?= auto
-.PHONY: release.version.next release.candidate.prepare release.candidate.submit release.candidate.validate test.automation
+# Releases
+.PHONY: release.version.next release.preflight \
+        release.candidate.prepare release.candidate.submit release.candidate.validate \
+        release.pypi.publish release.reconcile
 
 release.version.next: venv
 	@"$(PYTHON)" -B src/release.py next-version $(VERSION_BUMP) $(VERSION_ARGS)
+
+release.preflight: venv
+	"$(PYTHON)" -B src/pull_request.py check-release-eligibility
 
 release.candidate.prepare: venv.ensure
 	"$(PYTHON)" -B src/release.py prepare-candidate $(VERSION_BUMP) $(VERSION_ARGS)
@@ -77,12 +107,8 @@ release.candidate.submit: venv.ensure
 release.candidate.validate: venv.ensure
 	"$(PYTHON)" -B src/release.py validate-revision "$(RELEASE_REVISION)"
 
-test.automation: venv.ensure
-	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests
-
-.PHONY: release.reconcile release.preflight
-release.preflight: venv
-	"$(PYTHON)" -B src/pull_request.py check-release-eligibility
+release.pypi.publish: venv.ensure
+	"$(PYTHON)" -B src/release.py publish-pypi
 
 release.reconcile: venv
 	"$(PYTHON)" -B src/pull_request.py reconcile-releases
