@@ -34,20 +34,21 @@ Run `make release.reconcile GH_REPO=asylumfunk/python-rfc5646` to recover missin
 integration or promotion PRs. Resolve application conflicts on an integration
 branch based on the destination, including the current production revision.
 
-### Branch history
+### Standard release
 
-![Release branching strategy showing candidate nomination, an intervening hotfix, candidate synchronization, promotion and production backports](branching.svg)
+![Standard release branching strategy showing a feature PR, candidate nomination, promotion and production backport](branching-standard.svg)
 
-The example starts from `v0.2.0`, publishes a hotfix `v0.2.1` while
-`v0.3.0` is under test, and integrates production into the candidate before
-promotion. Each production tag triggers PyPI publication, followed by
-both documentation deployment and a backport PR.
+A feature PR containing a `feat:` commit merges into `main`, causing the
+minor version bump from `v0.2.0` to `v0.3.0`. The nominated candidate can
+be promoted directly after approval and testing because production has
+not advanced. Feature development continues on `main` for the next release.
+The production merge creates the `v0.3.0` tag, triggering PyPI publication,
+documentation deployment and an approved backport of the release snapshot.
 
-The [Graphviz source](branching.dot) can be regenerated from the repository
-root using Graphviz.
+Regenerate the SVG from its [Graphviz source](branching-standard.dot).
 
 ```sh
-neato -n2 -Tsvg .github/workflows/branching.dot -o .github/workflows/branching.svg
+neato -n2 -Tsvg .github/workflows/branching-standard.dot -o .github/workflows/branching-standard.svg
 ```
 
 <details>
@@ -61,16 +62,75 @@ gitGraph
     branch "release/dev"
     checkout main
     commit id: "Development"
+    branch "feature/locale"
+    commit id: "feat: add locale support"
+    checkout main
+    merge "feature/locale" id: "Feature PR for v0.3.0"
     branch "release/nominate"
     commit id: "Freeze candidate"
     commit id: "Prepare v0.3.0"
     checkout "release/dev"
     merge "release/nominate" id: "Nominate PR"
     checkout main
-    branch "feature/example"
+    branch "feature/next-release"
     commit id: "Feature work"
     checkout main
-    merge "feature/example" id: "Feature PR"
+    merge "feature/next-release" id: "Feature PR for next release"
+    checkout "release/main"
+    merge "release/dev" id: "Promote PR" tag: "v0.3.0"
+    checkout main
+    commit id: "Further development"
+    branch "release/integrate/main/candidate"
+    merge "release/main" id: "Integrate promoted release"
+    checkout main
+    merge "release/integrate/main/candidate" id: "Release backport PR"
+```
+
+</details>
+
+### Release with an intervening hotfix
+
+![Release branching strategy showing a feature PR before nomination, subsequent development, an intervening hotfix, candidate synchronization, promotion and production backports](branching-hotfix.svg)
+
+The example starts from `v0.2.0`. A feature PR containing a `feat:` commit
+merges into `main` before nomination, causing the minor bump to `v0.3.0`.
+Once the candidate is frozen, another feature PR contributes to the next
+release. A hotfix `v0.2.1` is published during candidate testing and integrated
+into the candidate before promotion. Each production tag triggers PyPI
+publication, followed by both documentation deployment and a backport PR.
+
+The [Graphviz source](branching-hotfix.dot) can be regenerated from the repository
+root using Graphviz.
+
+```sh
+neato -n2 -Tsvg .github/workflows/branching-hotfix.dot -o .github/workflows/branching-hotfix.svg
+```
+
+<details>
+<summary>Mermaid GitGraph representation</summary>
+
+```mermaid
+gitGraph
+    commit id: "Published snapshot" tag: "v0.2.0"
+    branch "release/main"
+    checkout main
+    branch "release/dev"
+    checkout main
+    commit id: "Development"
+    branch "feature/locale"
+    commit id: "feat: add locale support"
+    checkout main
+    merge "feature/locale" id: "Feature PR for v0.3.0"
+    branch "release/nominate"
+    commit id: "Freeze candidate"
+    commit id: "Prepare v0.3.0"
+    checkout "release/dev"
+    merge "release/nominate" id: "Nominate PR"
+    checkout main
+    branch "feature/next-release"
+    commit id: "Feature work"
+    checkout main
+    merge "feature/next-release" id: "Feature PR for next release"
     checkout "release/main"
     branch "release/fix/example"
     commit id: "Hotfix"
