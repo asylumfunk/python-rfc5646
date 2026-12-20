@@ -248,11 +248,32 @@ class ReleaseTests(unittest.TestCase):
                 patch.dict(
                     os.environ, {'RELEASE_TAG': 'v1.2.3', 'PUBLISH_CHECK_ONLY': '1'}
                 ),
-                patch(f'release.{function}') as command,
+                patch(
+                    'pull_request.prepare_candidate'
+                    if function == 'prepare'
+                    else f'release.{function}'
+                ) as command,
                 patch('builtins.print'),
             ):
                 release.main()
                 command.assert_called_once_with(*expected)
+
+    def test_validate_revision_uses_resolved_commit(self) -> None:
+        """
+        Validate the precise revision selected for release approval.
+        """
+        with (
+            patch('sys.argv', ['release.py', 'validate-revision', 'pinned-head']),
+            patch('release.git_text', return_value='resolved-sha') as resolve,
+            patch('release.revision_version', return_value='1.2.3') as version,
+            patch('release.validate') as validate,
+        ):
+            release.main()
+            resolve.assert_called_once_with(
+                'rev-parse', '--verify', '--end-of-options', 'pinned-head^{commit}'
+            )
+            version.assert_called_once_with('resolved-sha')
+            validate.assert_called_once_with('1.2.3', 'resolved-sha')
 
     def test_publish_requires_explicit_subcommand(self) -> None:
         """
@@ -516,81 +537,26 @@ class ReleaseTests(unittest.TestCase):
                         self.assertEqual(uploads[0][-2].name, 'package.whl')
                         self.assertEqual(uploads[0][-1].name, 'package.tar.gz')
 
-    def test_candidate_build_overrides_and_install_checks(self) -> None:
+    def test_candidate_build_and_install_checks(self) -> None:
         """
-        Build the updated metadata and install both artifacts without uploading.
+        Build and install both artifacts from the requested commit.
         """
         with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
-            release.METADATA.write_text('candidate metadata')
-            release.CHANGELOG.write_text('candidate notes')
-
-            def run(args: tuple[str | Path, ...], **kwargs: object) -> None:
-                if 'build' in args:
-                    source = Path(args[5])
-                    self.assertEqual(
-                        (source / release.METADATA).read_text(), 'candidate metadata'
-                    )
-                    self.assertEqual(
-                        (source / release.CHANGELOG).read_text(), 'candidate notes'
-                    )
-                    (Path(args[4]) / 'package.whl').touch()
-                    (Path(args[4]) / 'package.tar.gz').touch()
-
-            with patch('release.subprocess.run', side_effect=run) as command:
-                release.validate('1.2.3')
+            output = Path(temporary)
+            artifacts = (
+                output / 'package.whl',
+                output / 'package.tar.gz',
+            )
+            with (
+                patch('release.build_distributions', return_value=artifacts) as build,
+                patch('release.subprocess.run') as command,
+            ):
+                release.validate('1.2.3', 'validated-commit')
+            build.assert_called_once_with('validated-commit', 'v1.2.3')
             calls = [call.args[0] for call in command.call_args_list]
-            self.assertEqual(sum('check' in args for args in calls), 1)
             self.assertEqual(sum('install' in args for args in calls), 2)
             self.assertEqual(sum('-I' in args for args in calls), 2)
             self.assertFalse(any('upload' in args for args in calls))
-
-    def test_prepare_distinguishes_noop_and_existing_release(self) -> None:
-        """
-        Recognize an already prepared release without rebuilding or editing it.
-        """
-        for value, message in (
-            ('1.0.0', 'No version increase required.'),
-            ('1.1.0', 'Previously prepared release v1.1.0.'),
-        ):
-            with (
-                self.subTest(value=value),
-                tempfile.TemporaryDirectory() as temporary,
-                chdir(temporary),
-                patch('release.next_version', return_value='1.0.0'),
-                patch('release.release_history', return_value=('1.0.0', [])),
-                patch('release.validate') as validate,
-                patch('builtins.print') as output,
-            ):
-                metadata = f'[project]\nversion = "{value}"\n'
-                notes = f'## [{value}]\n'
-                release.METADATA.write_text(metadata)
-                release.CHANGELOG.write_text(notes)
-                release.prepare('auto')
-                output.assert_called_once_with(message)
-                validate.assert_not_called()
-                self.assertEqual(release.METADATA.read_text(), metadata)
-                self.assertEqual(release.CHANGELOG.read_text(), notes)
-
-    def test_candidate_failure_restores_metadata(self) -> None:
-        """
-        Restore version and changelog after a failed candidate validation.
-        """
-        with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
-            metadata = (
-                '[project]\nversion = "1.2.3"\n[project.urls]\n'
-                'Repository = "https://example.com/repo"\n'
-            )
-            notes = '# Changelog\n\n## [Unreleased]\n\n- New feature\n'
-            release.METADATA.write_text(metadata)
-            release.CHANGELOG.write_text(notes)
-            with (
-                patch('release.release_history', return_value=('1.2.3', ['feat: new'])),
-                patch('release.validate', side_effect=ValueError('build failed')),
-                self.assertRaisesRegex(ValueError, 'build failed'),
-            ):
-                release.prepare('auto')
-            self.assertEqual(release.METADATA.read_text(), metadata)
-            self.assertEqual(release.CHANGELOG.read_text(), notes)
 
 
 class VersionTests(unittest.TestCase):

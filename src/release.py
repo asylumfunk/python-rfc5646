@@ -535,11 +535,9 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
         update_changelog(value, production)
 
 
-def build_distributions(
-    commit: str, tag: str, overrides: tuple[Path, ...] = ()
-) -> tuple[Path, Path]:
+def build_distributions(commit: str, tag: str) -> tuple[Path, Path]:
     """
-    Build and check a Git snapshot with optional candidate metadata updates.
+    Build and check distributions from an immutable Git snapshot.
     """
     root = Path('var/release').resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -555,8 +553,6 @@ def build_distributions(
                 check=True,
             )
         subprocess.run(('tar', '-xf', archive, '-C', source), check=True)
-        for path in overrides:
-            (source / path).write_bytes(path.read_bytes())
         subprocess.run(
             (sys.executable, '-m', 'build', '--outdir', output, source),
             check=True,
@@ -602,11 +598,11 @@ def publish(tag: str, check_only: str) -> None:
         )
 
 
-def validate(value: str) -> None:
+def validate(value: str, commit: str) -> None:
     """
     Build and install both candidate archives from a tracked source snapshot.
     """
-    artifacts = build_distributions('HEAD', f'v{value}', (METADATA, CHANGELOG))
+    artifacts = build_distributions(commit, f'v{value}')
     output = artifacts[0].parent
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
         for index, artifact in enumerate(artifacts):
@@ -632,35 +628,15 @@ def validate(value: str) -> None:
 
 def prepare(mode: str, minimum: str | None = None) -> None:
     """
-    Prepare a candidate and restore metadata if any preparation step fails.
+    Update release metadata in the isolated candidate checkout.
     """
     value = next_version(mode)
     if minimum and version_tuple(minimum) > version_tuple(value):
         value = minimum
     recorded = recorded_version()
-    if version_tuple(value) <= version_tuple(recorded):
-        previous, _ = release_history()
-        if version_tuple(recorded) > version_tuple(previous):
-            validate_release_notes(recorded, CHANGELOG.read_text())
-            print(f'Previously prepared release v{recorded}.')
-        else:
-            print('No version increase required.')
-        return
-    originals = {
-        path: path.read_bytes() if path.exists() else None
-        for path in (METADATA, CHANGELOG)
-    }
-    try:
+    if version_tuple(value) > version_tuple(recorded):
         update_version(value)
         update_changelog(value)
-        validate(value)
-    except BaseException:
-        for path, content in originals.items():
-            if content is None:
-                path.unlink(missing_ok=True)
-            else:
-                path.write_bytes(content)
-        raise
 
 
 def main() -> None:
@@ -670,6 +646,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('publish-pypi')
+    commands.add_parser('validate-revision').add_argument('revision')
     calculate = commands.add_parser('next-version')
     calculate.add_argument('mode', nargs='?', choices=MODES, default='auto')
     calculate.add_argument('--ref', default='HEAD')
@@ -687,7 +664,17 @@ def main() -> None:
         elif arguments.command == 'update-changelog':
             update_changelog(arguments.version)
         elif arguments.command == 'prepare-candidate':
-            prepare(arguments.mode, arguments.minimum_version)
+            from pull_request import prepare_candidate
+
+            prepare_candidate(arguments.mode, arguments.minimum_version)
+        elif arguments.command == 'validate-revision':
+            commit = git_text(
+                'rev-parse',
+                '--verify',
+                '--end-of-options',
+                f'{arguments.revision}^{{commit}}',
+            )
+            validate(revision_version(commit), commit)
         elif arguments.command == 'publish-pypi':
             publish(
                 os.environ.get('RELEASE_TAG', ''),

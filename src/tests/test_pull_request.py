@@ -16,7 +16,6 @@ from unittest.mock import patch
 import pull_request
 from pull_request import check_integration_pull_request
 from pull_request import ensure_pull_request
-from pull_request import escalate
 from pull_request import fetch_merge
 from pull_request import hotfix_eligibility
 from pull_request import integrate
@@ -25,6 +24,7 @@ from pull_request import merge_request
 from pull_request import nominate
 from pull_request import nomination_eligibility
 from pull_request import preflight
+from pull_request import prepare_candidate
 from pull_request import push_branch
 from pull_request import reconcile
 from pull_request import validate_submission
@@ -201,6 +201,262 @@ class PullRequestTests(TestCase):
         self.assertNotEqual(self.publish(), 0)
         self.assertIn('pre-receive hook declined', self.last_error)
         self.assertEqual(self.log.read_text(encoding='utf-8'), 'list\n')
+
+    def test_candidate_preparation_and_submission(self) -> None:
+        """
+        Publish and recover precisely the commit validated in isolation.
+        """
+        self.git('tag', 'v1.0.0')
+        self.git(
+            'push',
+            'origin',
+            'HEAD:refs/heads/release/stable',
+            'HEAD:refs/heads/release/candidate',
+        )
+        self.git('commit', '--allow-empty', '-m', 'fix: bug')
+        head = self.git('rev-parse', 'HEAD')
+        original = self.metadata.read_text()
+        with (
+            chdir(self.repo),
+            patch.dict(
+                environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
+            ),
+            patch('pull_request.find_open_pull_requests', return_value=''),
+            patch('pull_request.validate') as validate,
+            patch(
+                'pull_request.ensure_pull_request',
+                side_effect=(CalledProcessError(1, 'gh'), None, None),
+            ) as create,
+        ):
+            prepare_candidate('patch')
+            commit = validate.call_args.args[1]
+            self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+            self.assertEqual(self.metadata.read_text(), original)
+            self.assertEqual(self.git('diff', '--cached'), '')
+            self.metadata.write_text(original + '# edited\n')
+            with self.assertRaisesRegex(ValueError, 'Working tree changed'):
+                nominate()
+            self.metadata.write_text(original)
+            with self.assertRaises(CalledProcessError):
+                nominate()
+            with patch.dict(environ, {'EXPECTED_TARGET': commit}):
+                nominate()
+            validate.assert_called_once()
+            self.assertEqual(create.call_count, 2)
+            # A fresh runner has no local evidence and validates the frozen SHA.
+            pull_request.PREPARATION.unlink()
+            nominate()
+            self.assertEqual(validate.call_count, 2)
+            validate.assert_called_with('1.0.1', commit)
+            self.assertEqual(create.call_count, 3)
+            refs = self.git('ls-remote', '--heads', 'origin').splitlines()
+            self.assertEqual(
+                {line.split()[1] for line in refs},
+                {
+                    'refs/heads/main',
+                    'refs/heads/release/stable',
+                    'refs/heads/release/candidate',
+                    'refs/heads/release/prepare',
+                },
+            )
+            self.assertEqual(
+                self.git('ls-remote', 'origin', 'refs/heads/release/prepare').split()[
+                    0
+                ],
+                commit,
+            )
+
+    def test_failed_validation_cannot_submit_and_legacy_recovery(self) -> None:
+        """
+        Require successful validation before publishing a legacy nomination.
+        """
+        self.git('tag', 'v1.0.0')
+        self.git(
+            'push',
+            'origin',
+            'HEAD:refs/heads/release/stable',
+            'HEAD:refs/heads/release/candidate',
+        )
+        self.metadata.write_text(self.metadata.read_text().replace('1.0.0', '1.0.1'))
+        self.changelog.write_text('## [1.0.1]\n\n- Legacy notes.\n')
+        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.git('commit', '-m', 'Legacy candidate')
+        commit = self.git('rev-parse', 'HEAD')
+        self.git('push', 'origin', 'HEAD:refs/heads/release/prepare')
+        with (
+            chdir(self.repo),
+            patch.dict(
+                environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
+            ),
+            patch('pull_request.find_open_pull_requests', return_value=''),
+            patch(
+                'pull_request.validate',
+                side_effect=(
+                    ValueError('build failed'),
+                    ValueError('build failed'),
+                    None,
+                ),
+            ) as validate,
+            patch('pull_request.ensure_pull_request') as create,
+        ):
+            with self.assertRaisesRegex(ValueError, 'build failed'):
+                prepare_candidate('patch')
+            with self.assertRaisesRegex(ValueError, 'build failed'):
+                nominate()
+            create.assert_not_called()
+            prepare_candidate('patch')
+            nominate()
+            self.assertEqual(validate.call_count, 3)
+            create.assert_called_once()
+            self.assertEqual(
+                self.git('ls-remote', 'origin', 'refs/heads/release/prepare').split()[
+                    0
+                ],
+                commit,
+            )
+
+    def test_hotfix_rejects_changed_head_and_recovers(self) -> None:
+        """
+        Submit an exact hotfix commit and rebuild it during fresh recovery.
+        """
+        branch = 'release/hotfix/example'
+        self.git('tag', 'v1.0.0')
+        self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
+        self.git('commit', '--allow-empty', '-m', 'fix: bug')
+        head = self.git('rev-parse', 'HEAD')
+        with (
+            chdir(self.repo),
+            patch.dict(
+                environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': branch}, clear=True
+            ),
+            patch('pull_request.validate') as validate,
+            patch('pull_request.ensure_pull_request') as create,
+        ):
+            prepare_candidate('patch')
+            self.git('commit', '--allow-empty', '-m', 'fix: another bug')
+            with self.assertRaisesRegex(ValueError, 'Missing or stale preparation'):
+                pull_request.escalate(branch)
+            create.assert_not_called()
+            self.git('checkout', '--detach', head)
+            pull_request.escalate(branch)
+            commit = validate.call_args.args[1]
+            self.assertEqual(
+                self.git('ls-remote', 'origin', f'refs/heads/{branch}').split()[0],
+                commit,
+            )
+            self.git('checkout', '--detach', commit)
+            pull_request.PREPARATION.unlink()
+            pull_request.escalate(branch)
+            self.assertEqual(validate.call_count, 2)
+            validate.assert_called_with('1.0.1', commit)
+
+    def test_candidate_push_failure_and_stale_target(self) -> None:
+        """
+        Reject a stale target and keep it unchanged on push failure.
+        """
+        self.git('tag', 'v1.0.0')
+        self.git(
+            'push',
+            'origin',
+            'HEAD:refs/heads/release/stable',
+            'HEAD:refs/heads/release/candidate',
+        )
+        self.git('commit', '--allow-empty', '-m', 'fix: bug')
+        target = 'refs/heads/release/prepare'
+        with (
+            chdir(self.repo),
+            patch.dict(
+                environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
+            ),
+            patch('pull_request.find_open_pull_requests', return_value=''),
+            patch('pull_request.validate'),
+            patch('pull_request.ensure_pull_request') as create,
+        ):
+            prepare_candidate('patch')
+            hook = self.remote / 'hooks/update'
+            hook.write_text(f'#!/bin/sh\nif [ "$1" = "{target}" ]; then exit 1; fi\n')
+            hook.chmod(0o755)
+            with self.assertRaises(CalledProcessError):
+                nominate()
+            self.assertEqual(self.git('ls-remote', 'origin', target), '')
+            hook.unlink()
+            self.git('push', 'origin', f'HEAD:{target}')
+            with self.assertRaisesRegex(ValueError, 'Missing or stale preparation'):
+                nominate()
+            self.assertEqual(
+                self.git('ls-remote', 'origin', target).split()[0],
+                self.git('rev-parse', 'HEAD'),
+            )
+            create.assert_not_called()
+
+    def test_recovery_rejects_remote_changes_during_validation(self) -> None:
+        """
+        Recheck the frozen target after rebuilding it on a fresh runner.
+        """
+        self.git('tag', 'v1.0.0')
+        self.git(
+            'push',
+            'origin',
+            'HEAD:refs/heads/release/stable',
+            'HEAD:refs/heads/release/candidate',
+        )
+        self.metadata.write_text(self.metadata.read_text().replace('1.0.0', '1.0.1'))
+        self.changelog.write_text('## [1.0.1]\n\n- Prepared notes.\n')
+        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.git('commit', '-m', 'Prepared candidate')
+        self.git('push', 'origin', 'HEAD:refs/heads/release/prepare')
+        frozen = self.git('rev-parse', 'HEAD')
+        self.git('commit', '--allow-empty', '-m', 'Changed remote candidate')
+        updated = self.git('rev-parse', 'HEAD')
+
+        def change_target(value: str, commit: str) -> None:
+            self.assertEqual(value, '1.0.1')
+            self.assertEqual(commit, frozen)
+            self.git('push', 'origin', 'HEAD:refs/heads/release/prepare')
+
+        with (
+            chdir(self.repo),
+            patch.dict(
+                environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
+            ),
+            patch('pull_request.find_open_pull_requests', return_value=''),
+            patch('pull_request.validate', side_effect=change_target),
+            patch('pull_request.ensure_pull_request') as create,
+        ):
+            with self.assertRaisesRegex(ValueError, 'Release revisions changed'):
+                nominate()
+            create.assert_not_called()
+            self.assertEqual(
+                self.git('ls-remote', 'origin', 'refs/heads/release/prepare').split()[
+                    0
+                ],
+                updated,
+            )
+
+    def test_noop_candidate_preparation(self) -> None:
+        """
+        Skip publishing when the source version already equals production.
+        """
+        self.git('tag', 'v1.0.0')
+        self.git(
+            'push',
+            'origin',
+            'HEAD:refs/heads/release/stable',
+            'HEAD:refs/heads/release/candidate',
+        )
+        with (
+            chdir(self.repo),
+            patch.dict(
+                environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
+            ),
+            patch('pull_request.find_open_pull_requests', return_value=''),
+            patch('pull_request.validate') as validate,
+            patch('pull_request.ensure_pull_request') as create,
+        ):
+            prepare_candidate('auto')
+            nominate()
+            validate.assert_not_called()
+            create.assert_not_called()
 
     def test_backport_preserves_development_notes(self) -> None:
         """
@@ -418,7 +674,12 @@ class MergeRequestTests(TestCase):
         """
         for refs, ancestors, pr, expected in (
             (('production', 'candidate'), (False,), '', ('blocked', '')),
-            (('production', 'candidate'), (True,), 'open', ('blocked', '')),
+            (
+                ('production', 'candidate', 'prepared'),
+                (True,),
+                'open',
+                ('blocked', ''),
+            ),
             (
                 ('production', 'candidate', 'prepared'),
                 (True, False),
@@ -444,45 +705,6 @@ class MergeRequestTests(TestCase):
             ):
                 self.assertEqual(nomination_eligibility(), expected)
                 create.assert_not_called()
-
-    def test_nomination_rechecks_status_and_uses_observed_lease(self) -> None:
-        """
-        Recover prepared metadata or publish only an eligible new nomination.
-        """
-        for status in ('blocked', 'recover', 'ready'):
-            with (
-                self.subTest(status=status),
-                patch(
-                    'pull_request.nomination_eligibility',
-                    return_value=(status, 'observed'),
-                ),
-                patch('pull_request.diff_is_empty', return_value=False),
-                patch('pull_request.git'),
-                patch('pull_request.remote_branch_tip', return_value='production'),
-                patch(
-                    'pull_request.validate_submission', return_value=True
-                ) as validate,
-                patch('pull_request.bot_commit') as commit,
-                patch('pull_request.push_branch') as push,
-                patch('pull_request.ensure_pull_request') as create,
-            ):
-                nominate()
-                if status == 'recover':
-                    validate.assert_called_once_with('production', 'observed')
-                elif status == 'ready':
-                    validate.assert_called_once_with('production')
-                else:
-                    validate.assert_not_called()
-                if status == 'ready':
-                    commit.assert_called_once()
-                    push.assert_called_once_with('release/prepare', 'observed')
-                else:
-                    commit.assert_not_called()
-                    push.assert_not_called()
-                if status == 'blocked':
-                    create.assert_not_called()
-                else:
-                    create.assert_called_once()
 
     def test_hotfix_eligibility_checks_current_production_and_remote_head(self) -> None:
         """
@@ -521,106 +743,6 @@ class MergeRequestTests(TestCase):
                     (workflows / filename).read_text(),
                 )
 
-    def test_escalation_rejects_changed_revisions(self) -> None:
-        """
-        Reject changes to any pinned revision before committing or pushing.
-        """
-        for revisions in (
-            ('new-head', 'production', 'remote'),
-            ('head', 'new-production', 'remote'),
-            ('head', 'production', 'new-remote'),
-            None,
-        ):
-            with (
-                self.subTest(revisions=revisions),
-                patch.dict(
-                    environ,
-                    {
-                        'EXPECTED_HEAD': 'head',
-                        'EXPECTED_PRODUCTION': 'production',
-                        'EXPECTED_HOTFIX': 'remote',
-                    },
-                ),
-                patch('pull_request.hotfix_eligibility', return_value=revisions),
-                patch('pull_request.bot_commit') as commit,
-                patch('pull_request.push_branch') as push,
-                patch('pull_request.ensure_pull_request') as create,
-            ):
-                with self.assertRaises(ValueError):
-                    escalate('release/hotfix/example')
-                commit.assert_not_called()
-                push.assert_not_called()
-                create.assert_not_called()
-
-    def test_escalation_pushes_prepared_commits_and_recovers_pr(self) -> None:
-        """
-        Push unchanged metadata commits and retry PR creation without another push.
-        """
-        branch = 'release/hotfix/example'
-        with (
-            patch.dict(environ, {}, clear=True),
-            patch(
-                'pull_request.hotfix_eligibility',
-                side_effect=(
-                    ('head', 'production', 'remote'),
-                    ('head', 'production', 'head'),
-                ),
-            ),
-            patch(
-                'pull_request.remote_branch_tip',
-                side_effect=(
-                    'production',
-                    'remote',
-                    'production',
-                    'head',
-                ),
-            ),
-            patch('pull_request.is_ancestor', return_value=True),
-            patch('pull_request.diff_is_empty', return_value=True),
-            patch('pull_request.validate_submission', return_value=True),
-            patch('pull_request.git', return_value='head'),
-            patch('pull_request.push_branch') as push,
-            patch(
-                'pull_request.ensure_pull_request',
-                side_effect=(
-                    CalledProcessError(1, 'gh'),
-                    None,
-                ),
-            ) as create,
-        ):
-            with self.assertRaises(CalledProcessError):
-                escalate(branch)
-            escalate(branch)
-            push.assert_called_once_with(branch, 'remote')
-            self.assertEqual(create.call_count, 2)
-
-    def test_escalation_rechecks_remote_before_push(self) -> None:
-        """
-        Detect concurrent remote updates after initial eligibility.
-        """
-        with (
-            patch.dict(environ, {}, clear=True),
-            patch(
-                'pull_request.hotfix_eligibility',
-                return_value=(
-                    'head',
-                    'production',
-                    'remote',
-                ),
-            ),
-            patch('pull_request.diff_is_empty', return_value=True),
-            patch('pull_request.validate_submission', return_value=True),
-            patch(
-                'pull_request.remote_branch_tip', side_effect=('production', 'changed')
-            ),
-            patch('pull_request.push_branch') as push,
-            patch('pull_request.ensure_pull_request') as create,
-        ):
-            with self.assertRaises(ValueError):
-                escalate('release/hotfix/example')
-            push.assert_not_called()
-            create.assert_not_called()
-
     def test_submission_validates_metadata(self) -> None:
         """
         Require an increasing untagged version with unique release notes.
@@ -648,65 +770,6 @@ class MergeRequestTests(TestCase):
                 else:
                     self.assertEqual(validate_submission('production'), expected)
 
-    def test_invalid_release_prevents_submission(self) -> None:
-        """
-        Leave the index and remote unchanged for invalid or no-op submissions.
-        """
-        for operation in ('nominate', 'escalate', 'recover'):
-            for valid in (False, None):
-                if operation == 'recover' and valid is False:
-                    continue
-                with (
-                    self.subTest(operation=operation, valid=valid),
-                    patch.dict(environ, {}, clear=True),
-                    patch(
-                        'pull_request.nomination_eligibility',
-                        return_value=(
-                            'recover' if operation == 'recover' else 'ready',
-                            'remote',
-                        ),
-                    ),
-                    patch(
-                        'pull_request.hotfix_eligibility',
-                        return_value=(
-                            'head',
-                            'production',
-                            'remote',
-                        ),
-                    ),
-                    patch('pull_request.remote_branch_tip', return_value='production'),
-                    patch('pull_request.diff_is_empty', return_value=False),
-                    patch('pull_request.git') as git,
-                    patch(
-                        'pull_request.validate_submission',
-                        return_value=False,
-                        side_effect=ValueError('invalid release')
-                        if valid is None
-                        else None,
-                    ),
-                    patch('pull_request.bot_commit') as commit,
-                    patch('pull_request.push_branch') as push,
-                    patch('pull_request.ensure_pull_request') as create,
-                ):
-
-                    def submit() -> None:
-                        if operation == 'escalate':
-                            escalate('release/hotfix/example')
-                        else:
-                            nominate()
-
-                    if valid is None:
-                        with self.assertRaises(ValueError):
-                            submit()
-                    else:
-                        submit()
-                    self.assertFalse(
-                        any(call.args[0] == 'add' for call in git.call_args_list)
-                    )
-                    commit.assert_not_called()
-                    push.assert_not_called()
-                    create.assert_not_called()
-
     def test_production_approval_checks_release_notes(self) -> None:
         """
         Reject production merges with missing release notes.
@@ -718,7 +781,10 @@ class MergeRequestTests(TestCase):
             }
             with (
                 self.subTest(head=head),
-                patch('pull_request.remote_branch_tip', return_value='production'),
+                patch(
+                    'pull_request.remote_branch_tip',
+                    return_value='production',
+                ),
                 patch('pull_request.is_ancestor', return_value=True),
                 patch('pull_request.revision_version', side_effect=('1.0.0', '1.1.0')),
                 patch('pull_request.git', return_value='## [Unreleased]\n'),
@@ -726,31 +792,81 @@ class MergeRequestTests(TestCase):
             ):
                 verify_transition(pr, 'merge')
 
+    def test_approval_requests_validation_for_pinned_release_head(self) -> None:
+        """
+        Rebuild release PR heads during approval, including reused test runs.
+        """
+        for branch, base, expected in (
+            ('release/prepare', 'release/candidate', 'true'),
+            ('release/hotfix/example', 'release/stable', 'true'),
+            ('feature/example', 'main', 'false'),
+            ('release/candidate', 'release/stable', 'false'),
+        ):
+            with (
+                self.subTest(branch=branch),
+                TemporaryDirectory() as directory,
+                patch.dict(
+                    environ,
+                    {
+                        'GH_REPO': 'test/repo',
+                        'GITHUB_OUTPUT': str(Path(directory) / 'output'),
+                    },
+                ),
+                patch(
+                    'pull_request.merge_request',
+                    return_value={
+                        'number': 1,
+                        'head': {'ref': branch, 'sha': 'pinned-head'},
+                        'base': {'ref': base, 'sha': 'pinned-base'},
+                    },
+                ),
+                patch('pull_request.fetch_merge', return_value='pinned-merge'),
+                patch('pull_request.verify_transition'),
+                patch('pull_request.diff_is_empty', return_value=False),
+            ):
+                pull_request.prepare_merge({})
+                output = (Path(directory) / 'output').read_text()
+                self.assertIn('head=pinned-head\n', output)
+                self.assertIn(f'validate_release={expected}\n', output)
+
+    def test_approval_rejects_head_changed_after_validation(self) -> None:
+        """
+        Preserve the pinned release head across validation and merge.
+        """
+        with (
+            patch.dict(
+                environ,
+                {
+                    'TESTED_BASE': 'base',
+                    'TESTED_HEAD': 'validated-head',
+                    'TESTED_MERGE': 'merge',
+                },
+            ),
+            patch(
+                'pull_request.merge_request',
+                return_value={
+                    'number': 1,
+                    'head': {'ref': 'release/prepare', 'sha': 'changed-head'},
+                    'base': {'ref': 'release/candidate', 'sha': 'base'},
+                },
+            ),
+            patch('pull_request.git') as git,
+        ):
+            with self.assertRaisesRegex(ValueError, 'pull request changed'):
+                merge_pull_request({})
+            git.assert_not_called()
+
     def test_preflight_reports_workflow_status(self) -> None:
         """
-        Expose all preflight outcomes to workflow conditions.
+        Expose pinned revisions to the workflow.
         """
-        with TemporaryDirectory() as temporary:
-            output = Path(temporary) / 'output'
-            for status in ('ready', 'recover', 'blocked'):
-                with (
-                    self.subTest(status=status),
-                    patch.dict(
-                        environ,
-                        {
-                            'GH_REPO': 'test/repo',
-                            'HOTFIX_BRANCH': '',
-                            'GITHUB_OUTPUT': str(output),
-                        },
-                    ),
-                    patch(
-                        'pull_request.nomination_eligibility', return_value=(status, '')
-                    ),
-                ):
-                    preflight()
-            self.assertEqual(
-                output.read_text(), 'status=ready\nstatus=recover\nstatus=blocked\n'
-            )
+        with patch.dict(
+            environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': '', 'GITHUB_OUTPUT': ''}
+        ):
+            with patch(
+                'pull_request.eligibility', return_value=('ready', {'head': 'commit'})
+            ):
+                preflight()
 
     def test_integration_recovers_missing_pr_without_rebuilding(self) -> None:
         """

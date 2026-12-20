@@ -63,7 +63,7 @@ release.pypi.publish: venv.ensure
 	"$(PYTHON)" -B src/release.py publish-pypi
 
 VERSION_BUMP ?= auto
-.PHONY: release.version.next release.candidate.prepare release.candidate.submit test.automation
+.PHONY: release.version.next release.candidate.prepare release.candidate.submit release.candidate.validate test.automation
 
 release.version.next: venv
 	@"$(PYTHON)" -B src/release.py next-version $(VERSION_BUMP) $(VERSION_ARGS)
@@ -71,8 +71,11 @@ release.version.next: venv
 release.candidate.prepare: venv.ensure
 	"$(PYTHON)" -B src/release.py prepare-candidate $(VERSION_BUMP) $(VERSION_ARGS)
 
-release.candidate.submit: venv
+release.candidate.submit: venv.ensure
 	"$(PYTHON)" -B src/pull_request.py submit-candidate
+
+release.candidate.validate: venv.ensure
+	"$(PYTHON)" -B src/release.py validate-revision "$(RELEASE_REVISION)"
 
 test.automation: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests

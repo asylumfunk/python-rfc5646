@@ -3,11 +3,14 @@ Publish prepared reference data and release metadata through pull requests.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
+from contextlib import chdir
 from pathlib import Path
 
 from release import BACKPORT_BRANCH
@@ -16,6 +19,7 @@ from release import CANDIDATE
 from release import CHANGELOG
 from release import HOTFIX_PREFIX
 from release import MAIN
+from release import METADATA
 from release import NOMINATION
 from release import PRODUCTION
 from release import SYNC_BRANCH
@@ -24,10 +28,12 @@ from release import ReleaseTransition
 from release import classify_transition
 from release import git_succeeds
 from release import git_text as git
+from release import prepare
 from release import published_release
 from release import recorded_version
 from release import revision_version
 from release import tag_message
+from release import validate
 from release import validate_release_notes
 from release import version_tuple
 
@@ -203,10 +209,10 @@ def nomination_eligibility() -> tuple[str, str]:
     if not is_ancestor(candidate, production):
         print('Preserving active release candidate.')
         return 'blocked', ''
+    previous = remote_branch_tip(NOMINATION)
     if find_open_pull_requests(NOMINATION, CANDIDATE):
         print('Preserving active nomination PR.')
         return 'blocked', ''
-    previous = remote_branch_tip(NOMINATION)
     if previous:
         git('fetch', 'origin', previous, remote=True)
         if not is_ancestor(previous, candidate):
@@ -261,55 +267,231 @@ def validate_submission(production: str, ref: str | None = None) -> bool:
     return True
 
 
+PREPARATION = Path('var/release/prepared.json')
+
+
+def submission_context(branch: str) -> dict[str, str]:
+    """
+    Pin source, production and destination revisions.
+    """
+    base = CANDIDATE if branch == NOMINATION else PRODUCTION
+    context = {
+        'head': git('rev-parse', 'HEAD'),
+        'production': remote_branch_tip(PRODUCTION),
+        'base': remote_branch_tip(base),
+        'target': remote_branch_tip(branch),
+        'branch': branch,
+    }
+    return context
+
+
+def eligibility(branch: str) -> tuple[str, dict[str, str]]:
+    """
+    Determine eligibility using a stable set of observed remote revisions.
+    """
+    if not os.environ.get('GH_REPO'):
+        raise ValueError('Set GH_REPO to the target repository.')
+    context = submission_context(branch)
+    if branch == NOMINATION:
+        status, previous = nomination_eligibility()
+        if status != 'blocked' and previous != context['target']:
+            raise ValueError('Nomination revisions changed. Retry preparation.')
+    else:
+        revisions = hotfix_eligibility(branch)
+        status = 'ready' if revisions else 'blocked'
+        if revisions and revisions != (
+            context['head'],
+            context['production'],
+            context['target'],
+        ):
+            raise ValueError('Hotfix revisions changed. Retry preparation.')
+    if submission_context(branch) != context:
+        raise ValueError('Release revisions changed. Retry preparation.')
+    return status, context
+
+
+def check_expected(
+    context: dict[str, str], previous: dict[str, str] | None = None
+) -> None:
+    """
+    Reject revisions that differ from preflight.
+    """
+    for key in ('head', 'production', 'base', 'target'):
+        expected = os.environ.get(f'EXPECTED_{key.upper()}')
+        if (
+            expected is not None
+            and expected != context[key]
+            and (previous is None or expected != previous[key])
+        ):
+            raise ValueError(
+                'Release revisions changed since preflight. Retry preparation.'
+            )
+    expected = os.environ.get('EXPECTED_HOTFIX')
+    if (
+        expected is not None
+        and expected != context['target']
+        and (previous is None or expected != previous['target'])
+    ):
+        raise ValueError('Hotfix revisions changed since preflight. Retry preparation.')
+
+
+def source_fingerprint() -> str:
+    """
+    Identify tracked working-tree changes without staging them.
+    """
+    digest = hashlib.sha256(
+        subprocess.check_output(('git', 'diff', '--binary', 'HEAD', '--'))
+    )
+    for path in (METADATA, CHANGELOG):
+        digest.update(b'present' if path.exists() else b'missing')
+        if path.exists():
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def prepare_candidate(mode: str, minimum: str | None = None) -> None:
+    """
+    Validate an immutable commit while preserving the original checkout.
+    """
+    PREPARATION.unlink(missing_ok=True)
+    branch = os.environ.get('HOTFIX_BRANCH') or NOMINATION
+    status, context = eligibility(branch)
+    check_expected(context)
+    if status == 'blocked':
+        return
+    fingerprint = source_fingerprint()
+    commit = ''
+    production = context['production']
+    if status == 'recover':
+        commit = context['target']
+    else:
+        originals = {
+            path: path.read_bytes() if path.exists() else None
+            for path in (METADATA, CHANGELOG)
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory) / 'candidate'
+            git('worktree', 'add', '--detach', str(checkout), context['head'])
+            try:
+                with chdir(checkout):
+                    for path, content in originals.items():
+                        if content is None:
+                            path.unlink(missing_ok=True)
+                        else:
+                            path.write_bytes(content)
+                    prepare(mode, minimum)
+                    if validate_submission(production):
+                        if not diff_is_empty('--', str(METADATA), str(CHANGELOG)):
+                            git('add', '--', str(METADATA), str(CHANGELOG))
+                            bot_commit('build(release): prepare release candidate')
+                        commit = git('rev-parse', 'HEAD')
+            finally:
+                git('worktree', 'remove', '--force', str(checkout))
+    if commit:
+        validate_submission(production, commit)
+        validate(revision_version(commit), commit)
+    if submission_context(branch) != context or source_fingerprint() != fingerprint:
+        raise ValueError('Release inputs changed during preparation.')
+    PREPARATION.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode='w', dir=PREPARATION.parent, delete=False
+    ) as stream:
+        json.dump(
+            {
+                'context': context,
+                'fingerprint': fingerprint,
+                'commit': commit,
+            },
+            stream,
+        )
+        temporary = Path(stream.name)
+    temporary.replace(PREPARATION)
+
+
+def submit_candidate(branch: str) -> None:
+    """
+    Publish only the validated commit under the existing branch lease.
+    """
+    status, context = eligibility(branch)
+    if status == 'blocked':
+        return
+    record = json.loads(PREPARATION.read_text()) if PREPARATION.exists() else None
+    previous = context['target']
+    if record and record['context'] == context:
+        check_expected(context)
+        if record['fingerprint'] != source_fingerprint():
+            raise ValueError(
+                'Working tree changed since validation. Retry preparation.'
+            )
+        commit = record['commit']
+        if not commit:
+            print('No version increase required.')
+            return
+    elif record and previous and record['commit'] == previous:
+        # A successful push followed by failed PR creation advances the target.
+        original = record['context']
+        if any(
+            original[key] != context[key] for key in ('branch', 'production', 'base')
+        ):
+            raise ValueError('Release revisions changed since preparation.')
+        check_expected(context, original)
+        commit = previous
+    elif (
+        not record and previous and (status == 'recover' or context['head'] == previous)
+    ):
+        check_expected(context)
+        commit = previous
+        validate_submission(context['production'], commit)
+        validate(revision_version(commit), commit)
+    else:
+        check_expected(context)
+        raise ValueError('Missing or stale preparation. Run release.candidate.prepare.')
+    validate_submission(context['production'], commit)
+    if submission_context(branch) != context:
+        raise ValueError('Release revisions changed before submission.')
+    if commit != previous:
+        target_ref = f'refs/heads/{branch}'
+        git(
+            'push',
+            f'--force-with-lease={target_ref}:{previous}',
+            'origin',
+            f'{commit}:{target_ref}',
+            remote=True,
+        )
+    if (
+        remote_branch_tip(branch) != commit
+        or remote_branch_tip(PRODUCTION) != context['production']
+        or remote_branch_tip(CANDIDATE if branch == NOMINATION else PRODUCTION)
+        != context['base']
+    ):
+        raise ValueError('Release revisions changed before pull request creation.')
+    transition = (
+        ReleaseTransition.NOMINATE if branch == NOMINATION else ReleaseTransition.HOTFIX
+    )
+    ensure_pull_request(
+        branch,
+        CANDIDATE if branch == NOMINATION else PRODUCTION,
+        transition.capitalize(),
+    )
+
+
 def escalate(hotfix: str) -> None:
     """
-    Escalate prepared hotfix commits using the revisions observed in preflight.
+    Submit an immutable hotfix candidate.
     """
-    expected = tuple(
-        os.environ.get(name)
-        for name in ('EXPECTED_HEAD', 'EXPECTED_PRODUCTION', 'EXPECTED_HOTFIX')
-    )
-    revisions = hotfix_eligibility(hotfix)
-    if any(value is not None for value in expected) and expected != revisions:
-        raise ValueError('Hotfix revisions changed since preflight. Retry preparation.')
-    if revisions is None:
-        return
-    head, production, previous = revisions
-    if not validate_submission(production):
-        return
-    if not diff_is_empty('--', 'pyproject.toml', 'CHANGELOG.markdown'):
-        git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
-        bot_commit('build(release): prepare hotfix')
-    if (
-        remote_branch_tip(PRODUCTION) != production
-        or remote_branch_tip(hotfix) != previous
-        or not is_ancestor(head, 'HEAD')
-    ):
-        raise ValueError(
-            'Hotfix revisions changed during escalation. Retry preparation.'
-        )
-    if git('rev-parse', 'HEAD') != previous:
-        push_branch(hotfix, previous)
-    ensure_pull_request(hotfix, PRODUCTION, ReleaseTransition.HOTFIX.capitalize())
+    submit_candidate(hotfix)
 
 
 def preflight() -> None:
     """
-    Report release eligibility without creating or modifying remote branches.
+    Report pinned release revisions for preparation and submission.
     """
     if not os.environ.get('GH_REPO'):
         raise ValueError('Set GH_REPO to the target repository.')
-    hotfix = os.environ.get('HOTFIX_BRANCH', '')
-    revisions = None
-    if hotfix:
-        revisions = hotfix_eligibility(hotfix)
-        status = 'ready' if revisions is not None else 'blocked'
-    else:
-        status, _ = nomination_eligibility()
+    status, context = eligibility(os.environ.get('HOTFIX_BRANCH') or NOMINATION)
     report = f'status={status}\n'
-    if revisions is not None:
-        head, production, previous = revisions
-        report += f'head={head}\nproduction={production}\nhotfix={previous}\n'
+    for key, value in context.items():
+        report += f'{key}={value}\n'
     print(report, end='')
     output = os.environ.get('GITHUB_OUTPUT')
     if output:
@@ -319,29 +501,9 @@ def preflight() -> None:
 
 def nominate() -> None:
     """
-    Publish a frozen candidate without changing an active nomination.
+    Submit an immutable regular candidate.
     """
-    status, previous = nomination_eligibility()
-    if status == 'blocked':
-        return
-    production = remote_branch_tip(PRODUCTION)
-    if not production:
-        raise ValueError('Initialize release branches from the latest published tag.')
-    git('fetch', 'origin', production, remote=True)
-    if status == 'recover':
-        validate_submission(production, previous)
-        ensure_pull_request(
-            NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize()
-        )
-        return
-    if diff_is_empty('--', 'pyproject.toml', 'CHANGELOG.markdown'):
-        return
-    if not validate_submission(production):
-        return
-    git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
-    bot_commit('build(release): prepare release candidate')
-    push_branch(NOMINATION, previous)
-    ensure_pull_request(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
+    submit_candidate(NOMINATION)
 
 
 def bot_commit(message: str) -> None:
@@ -377,6 +539,8 @@ def verify_transition(pr: dict, merge: str) -> None:
         raise ValueError(
             'Production publication on PyPI is incomplete. Retry after publication.'
         )
+    if kind is ReleaseTransition.NOMINATE:
+        validate_submission(production, pr['head']['sha'])
     if pr['base']['ref'] == PRODUCTION:
         validate_submission(production, merge)
 
@@ -615,10 +779,15 @@ def prepare_merge(event: dict) -> None:
             matching = api(f'repos/{repo}/actions/runs/{matching["id"]}')
         if matching['conclusion'] != 'success':
             raise ValueError('Pull request tests did not pass.')
+    validate_release = classify_transition(pr) in (
+        ReleaseTransition.NOMINATE,
+        ReleaseTransition.HOTFIX,
+    )
     with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
         output.write(
             f'eligible=true\nbase={base}\nhead={head}\nmerge={merge}\n'
             f'reuse={"true" if matching else "false"}\n'
+            f'validate_release={str(validate_release).lower()}\n'
         )
 
 

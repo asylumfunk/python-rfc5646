@@ -29,6 +29,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: python3 -B src/pull_request.py prepare-merge
+      - name: Validate release distributions
+        if: steps.prepare.outputs.validate_release == 'true'
+        env:
+          RELEASE_REVISION: ${{ steps.prepare.outputs.head }}
+        run: make release.candidate.validate
   tests:
     needs: prepare
     if: needs.prepare.outputs.eligible == 'true' && needs.prepare.outputs.reuse != 'true'

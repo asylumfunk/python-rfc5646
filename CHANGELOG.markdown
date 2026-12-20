@@ -17,6 +17,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Bind candidate submission and approval to the exact distribution-validated
+  commit using isolated preparation and revalidation during recovery and approval.
+
 - Require an increasing, untagged release version with matching changelog notes
   before nomination, escalation, and production merge approval.
 
