@@ -523,6 +523,78 @@ class PullRequestTests(TestCase):
         )
         self.assertIn('1.1.0', self.metadata.read_text())
 
+    def test_reconciliation_rejects_local_changes(self) -> None:
+        """
+        Preserve staged, unstaged, and untracked changes before reconciliation.
+        """
+        head = self.git('rev-parse', 'HEAD')
+        tracked = self.repo / 'unrelated'
+        new = self.repo / 'new-notes.markdown'
+        for change in ('staged', 'unstaged', 'untracked'):
+            with self.subTest(change=change):
+                path = new if change == 'untracked' else tracked
+                path.write_text(f'{change} local work\n')
+                if change == 'staged':
+                    self.git('add', 'unrelated')
+                status = self.git('status', '--porcelain=v1')
+                staged = self.git('diff', '--cached')
+                with (
+                    chdir(self.repo),
+                    patch('pull_request.remote_branch_tip') as remote,
+                ):
+                    with self.assertRaisesRegex(ValueError, 'git stash -u'):
+                        reconcile()
+                    with self.assertRaisesRegex(ValueError, 'git stash -u'):
+                        integrate('production', 'target', 'main')
+                    remote.assert_not_called()
+                self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+                self.assertEqual(self.git('status', '--porcelain=v1'), status)
+                self.assertEqual(self.git('diff', '--cached'), staged)
+                self.assertEqual(path.read_text(), f'{change} local work\n')
+                if change == 'untracked':
+                    new.unlink()
+                else:
+                    self.git('restore', '--staged', '--worktree', 'unrelated')
+
+    def test_integration_rechecks_local_changes_before_checkout(self) -> None:
+        """
+        Detect edits made while remote integration revisions are checked.
+        """
+        head = self.git('rev-parse', 'HEAD')
+        tracked = self.repo / 'unrelated'
+
+        def observe_remote(branch: str) -> str:
+            tracked.write_text('new local work')
+            return ''
+
+        with (
+            chdir(self.repo),
+            patch('pull_request.check_integration_pull_request', return_value=False),
+            patch('pull_request.remote_branch_tip', side_effect=observe_remote),
+            self.assertRaisesRegex(ValueError, 'git stash -u'),
+        ):
+            integrate('production', 'target', 'main')
+        self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+        self.assertEqual(tracked.read_text(), 'new local work')
+        self.assertEqual(self.git('diff', '--cached'), '')
+
+    def test_reconciliation_allows_ignored_files(self) -> None:
+        """
+        Allow ignored development files in an otherwise clean checkout.
+        """
+        (self.repo / '.gitignore').write_text('var/\n')
+        self.git('add', '.gitignore')
+        self.git('commit', '-m', 'Ignore development artifacts')
+        (self.repo / 'var').mkdir()
+        (self.repo / 'var' / 'artifact').write_text('ignored development data')
+        with (
+            chdir(self.repo),
+            patch('pull_request.remote_branch_tip', return_value='') as remote,
+        ):
+            reconcile()
+            remote.assert_called()
+        self.assertEqual(self.git('status', '--porcelain=v1'), '')
+
     def test_reuses_integration_pr_and_preserves_manual_edits(self) -> None:
         """
         Refresh the same backport PR as production and development advance.
@@ -878,7 +950,7 @@ class MergeRequestTests(TestCase):
                 'pull_request.remote_branch_tip',
                 side_effect=('existing', 'production', 'target') * 2,
             ),
-            patch('pull_request.git'),
+            patch('pull_request.git', return_value=''),
             patch('pull_request.is_ancestor', return_value=True),
             patch('pull_request.push_branch') as push,
             patch(
@@ -911,7 +983,9 @@ class MergeRequestTests(TestCase):
                 ),
                 patch(
                     'pull_request.git',
-                    return_value='application.py' if conflict else '',
+                    side_effect=lambda *args, **kwargs: (
+                        'application.py' if conflict and args[0] == 'diff' else ''
+                    ),
                 ) as git,
                 patch(
                     'pull_request.subprocess.run',
@@ -968,7 +1042,7 @@ class MergeRequestTests(TestCase):
                     'pull_request.remote_branch_tip',
                     side_effect=('new-production', 'candidate', 'main'),
                 ),
-                patch('pull_request.git'),
+                patch('pull_request.git', return_value=''),
                 patch('pull_request.is_ancestor', return_value=False),
                 patch(
                     'pull_request.published_release', return_value=published

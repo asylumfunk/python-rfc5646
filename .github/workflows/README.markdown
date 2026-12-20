@@ -40,7 +40,10 @@ fixes, and dispatch the version workflow on that branch with a patch bump.
 The workflow prepares metadata and opens the production PR. Production changes
 are integrated into active candidates through an approved synchronization PR.
 Run `make release.reconcile GH_REPO=asylumfunk/python-rfc5646` to recover missing
-integration or promotion PRs. Automation reuses `release/sync/current` and
+integration or promotion PRs. Reconciliation requires a clean working tree.
+Commit local changes or run `git stash -u` before starting locally. Staged,
+unstaged, and untracked changes prevent reconciliation. Ignored development files
+are allowed. Automation reuses `release/sync/current` and
 `release/backport/current`, refreshing the same PR when revisions advance.
 Manual conflict-resolution commits are preserved and must be refreshed by the
 maintainer if outdated. Resolve conflicts using the current production and

@@ -545,10 +545,22 @@ def verify_transition(pr: dict, merge: str) -> None:
         validate_submission(production, merge)
 
 
+def require_clean_worktree() -> None:
+    """
+    Protect local changes before reconciliation uses the checkout.
+    """
+    if git('--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all'):
+        raise ValueError(
+            'Reconciliation requires a clean working tree. '
+            'Commit or stash changes (git stash -u) before retrying.'
+        )
+
+
 def reconcile() -> None:
     """
     Open eligible production integration and promotion pull requests.
     """
+    require_clean_worktree()
     production = remote_branch_tip(PRODUCTION)
     candidate = remote_branch_tip(CANDIDATE)
     main = remote_branch_tip(MAIN)
@@ -634,6 +646,7 @@ def integrate(production: str, target: str, branch: str) -> None:
     """
     from release import reconcile_metadata
 
+    require_clean_worktree()
     name = SYNC_BRANCH if branch == CANDIDATE else BACKPORT_BRANCH
     check_integration_pull_request(branch, name)
     previous = remote_branch_tip(name)
@@ -648,6 +661,7 @@ def integrate(production: str, target: str, branch: str) -> None:
                 'Refresh the existing PR manually.'
             )
     if refresh:
+        require_clean_worktree()
         git('checkout', '--detach', target)
         result = subprocess.run(
             (

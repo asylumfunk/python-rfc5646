@@ -17,6 +17,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Require a clean working tree before release reconciliation to protect local changes.
+
 - Bind candidate submission and approval to the exact distribution-validated
   commit using isolated preparation and revalidation during recovery and approval.
 
