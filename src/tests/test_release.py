@@ -39,15 +39,43 @@ class ReleaseTests(unittest.TestCase):
         publish.assert_not_called()
 
     def test_version_matches_head_tag(self) -> None:
-        with patch(
-            'release.git',
-            side_effect=[
+        for actions in ('false', 'true'):
+            outputs = [
                 b'commit\n',
                 b'commit\n',
-                b'[project]\nversion = "0.1.0"\n',
-            ],
+            ]
+            if actions == 'true':
+                outputs.append(b'')
+            outputs.append(b'[project]\nversion = "0.1.0"\n')
+            with (
+                self.subTest(actions=actions),
+                patch.dict('os.environ', {'GITHUB_ACTIONS': actions}),
+                patch('release.git', side_effect=outputs) as git,
+            ):
+                self.assertEqual(release.release_commit('v0.1.0'), 'commit')
+                if actions == 'true':
+                    git.assert_any_call(
+                        'merge-base', '--is-ancestor', 'commit', 'origin/release/main'
+                    )
+                self.assertEqual(git.call_count, len(outputs))
+
+    def test_ci_rejects_tag_outside_production(self) -> None:
+        """
+        Reject a tag whose commit is outside the production branch in CI.
+        """
+        with (
+            patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}),
+            patch(
+                'release.git',
+                side_effect=[
+                    b'commit',
+                    b'commit',
+                    subprocess.CalledProcessError(1, 'git merge-base'),
+                ],
+            ),
+            self.assertRaises(subprocess.CalledProcessError),
         ):
-            self.assertEqual(release.release_commit('v0.1.0'), 'commit')
+            release.release_commit('v0.1.0')
 
     def test_invalid_tags(self) -> None:
         for tag in (
@@ -73,15 +101,20 @@ class ReleaseTests(unittest.TestCase):
                 release.release_commit('v0.1.0')
 
     def test_version_mismatch(self) -> None:
-        with patch(
-            'release.git',
-            side_effect=[
+        for actions in ('false', 'true'):
+            outputs = [
                 b'commit',
                 b'commit',
-                b'[project]\nversion = "0.2.0"\n',
-            ],
-        ):
-            with self.assertRaisesRegex(ValueError, 'must match'):
+            ]
+            if actions == 'true':
+                outputs.append(b'')
+            outputs.append(b'[project]\nversion = "0.2.0"\n')
+            with (
+                self.subTest(actions=actions),
+                patch.dict('os.environ', {'GITHUB_ACTIONS': actions}),
+                patch('release.git', side_effect=outputs),
+                self.assertRaisesRegex(ValueError, 'must match'),
+            ):
                 release.release_commit('v0.1.0')
 
     def test_invalid_check_only_values(self) -> None:
