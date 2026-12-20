@@ -19,20 +19,23 @@ from urllib.error import URLError
 from urllib.parse import quote
 from urllib.request import urlopen
 
-NUMBER = r'(0|[1-9][0-9]*)'
-VERSION_PATTERN = rf'{NUMBER}\.{NUMBER}\.{NUMBER}'
-METADATA = Path('pyproject.toml')
-CHANGELOG = Path('CHANGELOG.markdown')
-MAIN = 'main'
-RELEASE_PREFIX = 'release/'
-CANDIDATE = RELEASE_PREFIX + 'candidate'
-PRODUCTION = RELEASE_PREFIX + 'stable'
-NOMINATION = RELEASE_PREFIX + 'prepare'
-HOTFIX_PREFIX = RELEASE_PREFIX + 'hotfix/'
-SYNC_PREFIX = RELEASE_PREFIX + 'sync/'
-BACKPORT_PREFIX = RELEASE_PREFIX + 'backport/'
-SYNC_BRANCH = SYNC_PREFIX + 'current'
-BACKPORT_BRANCH = BACKPORT_PREFIX + 'current'
+VERSION_COMPONENT_PATTERN = r'(0|[1-9][0-9]*)'
+VERSION_PATTERN = (
+    rf'{VERSION_COMPONENT_PATTERN}\.{VERSION_COMPONENT_PATTERN}'
+    rf'\.{VERSION_COMPONENT_PATTERN}'
+)
+PROJECT_METADATA_PATH = Path('pyproject.toml')
+CHANGELOG_PATH = Path('CHANGELOG.markdown')
+MAIN_BRANCH = 'main'
+RELEASE_BRANCH_PREFIX = 'release/'
+CANDIDATE_BRANCH = RELEASE_BRANCH_PREFIX + 'candidate'
+PRODUCTION_BRANCH = RELEASE_BRANCH_PREFIX + 'stable'
+NOMINATION_BRANCH = RELEASE_BRANCH_PREFIX + 'prepare'
+HOTFIX_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'hotfix/'
+SYNC_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'sync/'
+BACKPORT_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'backport/'
+SYNC_BRANCH = SYNC_BRANCH_PREFIX + 'current'
+BACKPORT_BRANCH = BACKPORT_BRANCH_PREFIX + 'current'
 
 
 class VersionBumpMode(StrEnum):
@@ -67,7 +70,7 @@ class ReleaseTransition(StrEnum):
     DEVELOPMENT = 'development'
     NOMINATE = 'nominate release candidate'
     PROMOTE = 'promote release candidate'
-    HOTFIX = 'escalate release candidate'
+    ESCALATE = 'escalate release candidate'
     SYNCHRONIZE = 'synchronize release candidate'
     BACKPORT = 'backport release candidate'
 
@@ -78,20 +81,20 @@ def classify_transition(pr: dict) -> ReleaseTransition | None:
     """
     base = pr['base']['ref']
     head = pr.get('head', {}).get('ref', '')
-    if base == CANDIDATE:
-        if head == NOMINATION:
+    if base == CANDIDATE_BRANCH:
+        if head == NOMINATION_BRANCH:
             return ReleaseTransition.NOMINATE
-        if head == PRODUCTION or head.startswith(SYNC_PREFIX):
+        if head == PRODUCTION_BRANCH or head.startswith(SYNC_BRANCH_PREFIX):
             return ReleaseTransition.SYNCHRONIZE
-    elif base == PRODUCTION:
-        if head == CANDIDATE:
+    elif base == PRODUCTION_BRANCH:
+        if head == CANDIDATE_BRANCH:
             return ReleaseTransition.PROMOTE
-        if head.startswith(HOTFIX_PREFIX):
-            return ReleaseTransition.HOTFIX
-    elif base == MAIN:
-        if head == PRODUCTION or head.startswith(BACKPORT_PREFIX):
+        if head.startswith(HOTFIX_BRANCH_PREFIX):
+            return ReleaseTransition.ESCALATE
+    elif base == MAIN_BRANCH:
+        if head == PRODUCTION_BRANCH or head.startswith(BACKPORT_BRANCH_PREFIX):
             return ReleaseTransition.BACKPORT
-        if not head.startswith(RELEASE_PREFIX):
+        if not head.startswith(RELEASE_BRANCH_PREFIX):
             return ReleaseTransition.DEVELOPMENT
     return None
 
@@ -137,7 +140,7 @@ def project_version(document: dict[str, object]) -> str:
     value = project.get('version') if isinstance(project, dict) else None
     if not isinstance(value, str):
         raise ValueError('Missing or invalid project.version.')
-    version_tuple(value)
+    parse_version(value)
     return value
 
 
@@ -145,14 +148,18 @@ def revision_version(ref: str) -> str:
     """
     Read package version metadata from a Git revision.
     """
-    return project_version(tomllib.loads(git('show', f'{ref}:{METADATA}').decode()))
+    return project_version(
+        tomllib.loads(git('show', f'{ref}:{PROJECT_METADATA_PATH}').decode())
+    )
 
 
-def published_release(production: str) -> bool:
+def is_release_published(production: str) -> bool:
     """
     Confirm the tagged production version has both distributions on PyPI.
     """
-    document = tomllib.loads(git('show', f'{production}:{METADATA}').decode())
+    document = tomllib.loads(
+        git('show', f'{production}:{PROJECT_METADATA_PATH}').decode()
+    )
     version = project_version(document)
     name = document['project']['name']
     ref = f'refs/tags/v{version}'
@@ -238,13 +245,13 @@ def format_changelog(body: str, links: list[str]) -> str:
     return body.rstrip() + '\n'
 
 
-def tag_message(tag: str, ref: str = 'HEAD') -> str:
+def format_tag_message(tag: str, ref: str = 'HEAD') -> str:
     """
     Format a release annotation from the specified commit's changelog.
     """
     if not re.fullmatch(rf'v{VERSION_PATTERN}', tag):
         raise ValueError(f'Invalid release tag: {tag}')
-    text = git('show', f'{ref}:{CHANGELOG}').decode()
+    text = git('show', f'{ref}:{CHANGELOG_PATH}').decode()
     _, _, sections = parse_changelog(text)
     entries = [section for section in sections if section['version'] == tag[1:]]
     if len(entries) != 1:
@@ -260,7 +267,7 @@ def tag_message(tag: str, ref: str = 'HEAD') -> str:
     return f'{subject}\n\n{notes}' if notes else subject
 
 
-def release_commit(tag: str) -> str:
+def resolve_release_commit(tag: str) -> str:
     """
     Resolve a stable release tag at HEAD and validate its package version.
     """
@@ -273,13 +280,13 @@ def release_commit(tag: str) -> str:
 
     revision = commit.decode().strip()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
-        git('merge-base', '--is-ancestor', revision, f'origin/{PRODUCTION}')
+        git('merge-base', '--is-ancestor', revision, f'origin/{PRODUCTION_BRANCH}')
     if revision_version(revision) != tag[1:]:
         raise ValueError(f'{tag} must match the tagged pyproject.toml version.')
     return revision
 
 
-def version_tuple(value: str) -> tuple[int, int, int]:
+def parse_version(value: str) -> tuple[int, int, int]:
     """
     Parse a stable semantic version.
     """
@@ -289,7 +296,7 @@ def version_tuple(value: str) -> tuple[int, int, int]:
     return int(match[1]), int(match[2]), int(match[3])
 
 
-def release_history(ref: str = 'HEAD') -> tuple[str, list[str]]:
+def get_release_history(ref: str = 'HEAD') -> tuple[str, list[str]]:
     """
     Find the highest reachable stable tag and all commits after it.
     """
@@ -300,7 +307,7 @@ def release_history(ref: str = 'HEAD') -> tuple[str, list[str]]:
     )
     tags = git('tag', '--merged', revision).decode().splitlines()
     stable = [tag for tag in tags if re.fullmatch(rf'v{VERSION_PATTERN}', tag)]
-    tag = max(stable, key=lambda item: version_tuple(item[1:]), default='')
+    tag = max(stable, key=lambda item: parse_version(item[1:]), default='')
     selection = f'refs/tags/{tag}..{revision}' if tag else revision
     messages = git('log', '-z', '--format=%B', selection).decode().split('\0')
     return tag[1:] if tag else '0.0.0', [
@@ -318,8 +325,8 @@ def next_version(
         mode = VersionBumpMode(mode)
     except ValueError as error:
         raise ValueError(f'Invalid bump mode: {mode}') from error
-    previous, messages = release_history(ref)
-    parts = list(version_tuple(previous))
+    previous, messages = get_release_history(ref)
+    parts = list(parse_version(previous))
     if mode == VersionBumpMode.AUTO:
         level = 0
         for message in messages:
@@ -341,18 +348,18 @@ def next_version(
     return '.'.join(map(str, parts))
 
 
-def recorded_version() -> str:
+def working_tree_version() -> str:
     """
     Read the authoritative package version.
     """
-    return project_version(tomllib.loads(METADATA.read_text()))
+    return project_version(tomllib.loads(PROJECT_METADATA_PATH.read_text()))
 
 
 def replace_project_version(text: str, value: str) -> str:
     """
     Replace the conventional project version assignment and verify the result.
     """
-    version_tuple(value)
+    parse_version(value)
     document = tomllib.loads(text)
     previous = project_version(document)
     section = re.search(
@@ -384,14 +391,14 @@ def update_version(value: str) -> None:
     """
     Increase the project version while preserving TOML formatting.
     """
-    text = METADATA.read_text()
+    text = PROJECT_METADATA_PATH.read_text()
     previous = project_version(tomllib.loads(text))
-    if version_tuple(value) <= version_tuple(previous):
+    if parse_version(value) <= parse_version(previous):
         raise ValueError(f'Version must increase from {previous}.')
-    METADATA.write_text(replace_project_version(text, value))
+    PROJECT_METADATA_PATH.write_text(replace_project_version(text, value))
 
 
-def changelog_sections(sections: list[re.Match[str]]) -> dict[str, re.Match[str]]:
+def index_changelog_sections(sections: list[re.Match[str]]) -> dict[str, re.Match[str]]:
     """
     Index version sections, rejecting ambiguous changelog history.
     """
@@ -408,13 +415,15 @@ def validate_release_notes(value: str, text: str) -> None:
     """
     Require an unambiguous changelog section for the prospective release.
     """
-    version_tuple(value)
+    parse_version(value)
     _, _, sections = parse_changelog(text)
-    if value not in changelog_sections(sections):
+    if value not in index_changelog_sections(sections):
         raise ValueError(f'Expected exactly one changelog entry for v{value}.')
 
 
-def insert_unreleased(body: str, section: re.Match[str] | None, entry: str) -> str:
+def replace_unreleased_section(
+    body: str, section: re.Match[str] | None, entry: str
+) -> str:
     """
     Replace Unreleased or insert it above published history.
     """
@@ -429,11 +438,11 @@ def update_changelog(value: str, ref: str = 'HEAD') -> None:
     """
     Move Unreleased notes into a dated release and refresh comparison links.
     """
-    version_tuple(value)
-    previous, messages = release_history(ref)
-    text = CHANGELOG.read_text() if CHANGELOG.exists() else '# Changelog\n'
+    parse_version(value)
+    previous, messages = get_release_history(ref)
+    text = CHANGELOG_PATH.read_text() if CHANGELOG_PATH.exists() else '# Changelog\n'
     body, links, sections = parse_changelog(text)
-    indexed = changelog_sections(sections)
+    indexed = index_changelog_sections(sections)
     if value in indexed:
         raise ValueError(f'Changelog already contains {value}.')
     unreleased = indexed.get('Unreleased')
@@ -442,8 +451,10 @@ def update_changelog(value: str, ref: str = 'HEAD') -> None:
         notes = '\n'.join(f'- {message.splitlines()[0]}' for message in messages)
     date = datetime.now(UTC).date().isoformat()
     entry = f'## [Unreleased]\n\n## [{value}] - {date}\n\n{notes}\n\n'
-    body = insert_unreleased(body, unreleased, entry)
-    repository = tomllib.loads(METADATA.read_text())['project']['urls']['Repository']
+    body = replace_unreleased_section(body, unreleased, entry)
+    repository = tomllib.loads(PROJECT_METADATA_PATH.read_text())['project']['urls'][
+        'Repository'
+    ]
     links = [link for link in links if not link.startswith('[Unreleased]:')]
     release_url = (
         f'{repository}/compare/v{previous}...v{value}'
@@ -454,10 +465,10 @@ def update_changelog(value: str, ref: str = 'HEAD') -> None:
         f'[Unreleased]: {repository}/compare/v{value}...HEAD',
         f'[{value}]: {release_url}',
     ]
-    CHANGELOG.write_text(format_changelog(body, links))
+    CHANGELOG_PATH.write_text(format_changelog(body, links))
 
 
-def changelog_entries(notes: str) -> list[tuple[str, re.Match[str]]]:
+def parse_changelog_entries(notes: str) -> list[tuple[str, re.Match[str]]]:
     """
     Identify complete list entries and their enclosing category headings.
     """
@@ -476,22 +487,22 @@ def changelog_entries(notes: str) -> list[tuple[str, re.Match[str]]]:
     return entries
 
 
-def unreleased_notes(notes: str, published: list[str]) -> str:
+def remove_published_notes(notes: str, published: list[str]) -> str:
     """
     Remove complete entries published under the same category.
     """
     released = {
         (category, entry[0].strip())
         for section in published
-        for category, entry in changelog_entries(section)
+        for category, entry in parse_changelog_entries(section)
     }
-    for category, entry in reversed(changelog_entries(notes)):
+    for category, entry in reversed(parse_changelog_entries(notes)):
         if (category, entry[0].strip()) in released:
             notes = notes[: entry.start()] + notes[entry.end() :]
     return notes.strip()
 
 
-def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
+def reconcile_release_metadata(production: str, target: str, candidate: bool) -> None:
     """
     Reconcile published history and destination release notes.
     """
@@ -499,34 +510,36 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
     def snapshot(ref: str, path: Path) -> str:
         return git('show', f'{ref}:{path}').decode()
 
-    published = snapshot(production, CHANGELOG)
-    destination = snapshot(target, CHANGELOG)
+    published = snapshot(production, CHANGELOG_PATH)
+    destination = snapshot(target, CHANGELOG_PATH)
     current = revision_version(production)
     pending = revision_version(target)
     body, links, published_entries = parse_changelog(published)
     _, _, target_entries = parse_changelog(destination)
-    production_sections = changelog_sections(published_entries)
-    target_sections = changelog_sections(target_entries)
+    production_sections = index_changelog_sections(published_entries)
+    target_sections = index_changelog_sections(target_entries)
     section = target_sections.get(pending if candidate else 'Unreleased')
     notes = section['notes'].strip() if section else ''
     if not candidate:
         released = [
             section['notes']
             for key, section in production_sections.items()
-            if key != 'Unreleased' and version_tuple(key) > version_tuple(pending)
+            if key != 'Unreleased' and parse_version(key) > parse_version(pending)
         ]
-        notes = unreleased_notes(notes, released)
+        notes = remove_published_notes(notes, released)
     unreleased = production_sections.get('Unreleased')
     heading = unreleased['heading'] if unreleased else '## [Unreleased]'
     entry = f'{heading}\n\n{notes}'.rstrip() + '\n\n'
-    body = insert_unreleased(body, unreleased, entry)
+    body = replace_unreleased_section(body, unreleased, entry)
     conflicts = git('diff', '--name-only', '--diff-filter=U').decode().splitlines()
-    if str(METADATA) in conflicts:
+    if str(PROJECT_METADATA_PATH) in conflicts:
         # Merge non-version changes normally after normalizing the version field.
         base = git('merge-base', production, target).decode().strip()
 
         def normalized(ref: str) -> str:
-            return replace_project_version(snapshot(ref, METADATA), current)
+            return replace_project_version(
+                snapshot(ref, PROJECT_METADATA_PATH), current
+            )
 
         with tempfile.TemporaryDirectory() as directory:
             paths = [
@@ -546,16 +559,16 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
                 raise ValueError('Merged metadata does not match production version.')
             updated = result.stdout
     else:
-        updated = replace_project_version(METADATA.read_text(), current)
+        updated = replace_project_version(PROJECT_METADATA_PATH.read_text(), current)
     if not any(link.startswith('[Unreleased]:') for link in links):
         repository = tomllib.loads(updated)['project']['urls']['Repository']
         links.insert(0, f'[Unreleased]: {repository}/compare/v{current}...HEAD')
-    METADATA.write_text(updated)
-    CHANGELOG.write_text(format_changelog(body, links))
+    PROJECT_METADATA_PATH.write_text(updated)
+    CHANGELOG_PATH.write_text(format_changelog(body, links))
     if candidate:
         value = (
             pending
-            if version_tuple(pending) > version_tuple(current)
+            if parse_version(pending) > parse_version(current)
             else next_version(VersionBumpMode.PATCH, production)
         )
         update_version(value)
@@ -598,13 +611,13 @@ def build_distributions(commit: str, tag: str) -> tuple[Path, Path]:
     return artifacts
 
 
-def publish(tag: str, check_only: str) -> None:
+def publish_pypi(tag: str, check_only: str) -> None:
     """
     Build and check tagged artifacts, uploading only on explicit opt-in.
     """
     if check_only not in ('0', '1'):
         raise ValueError('PUBLISH_CHECK_ONLY must be 0 or 1.')
-    commit = release_commit(tag)
+    commit = resolve_release_commit(tag)
 
     artifacts = build_distributions(commit, tag)
     for artifact in artifacts:
@@ -625,7 +638,7 @@ def publish(tag: str, check_only: str) -> None:
         )
 
 
-def validate(value: str, commit: str) -> None:
+def validate_distributions(value: str, commit: str) -> None:
     """
     Build and install both candidate archives from a tracked source snapshot.
     """
@@ -653,15 +666,15 @@ def validate(value: str, commit: str) -> None:
     print(f'Validated distributions in {output}')
 
 
-def prepare(mode: VersionBumpMode, minimum: str | None = None) -> None:
+def prepare_release_metadata(mode: VersionBumpMode, minimum: str | None = None) -> None:
     """
     Update release metadata in the isolated candidate checkout.
     """
     value = next_version(mode)
-    if minimum and version_tuple(minimum) > version_tuple(value):
+    if minimum and parse_version(minimum) > parse_version(value):
         value = minimum
-    recorded = recorded_version()
-    if version_tuple(value) > version_tuple(recorded):
+    recorded = working_tree_version()
+    if parse_version(value) > parse_version(recorded):
         update_version(value)
         update_changelog(value)
 
@@ -714,9 +727,9 @@ def main() -> None:
                 '--end-of-options',
                 f'{arguments.revision}^{{commit}}',
             )
-            validate(revision_version(commit), commit)
+            validate_distributions(revision_version(commit), commit)
         elif command == ReleaseCommand.PUBLISH_PYPI:
-            publish(
+            publish_pypi(
                 os.environ.get('RELEASE_TAG', ''),
                 os.environ.get('PUBLISH_CHECK_ONLY', '1'),
             )

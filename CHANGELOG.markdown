@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Clarify internal release and pull request automation identifier names.
+
 - Organize Make targets, run both Python suites through `make test.python`,
   and standardize release and merge workflows on Make entry points with Python 3.14.
 

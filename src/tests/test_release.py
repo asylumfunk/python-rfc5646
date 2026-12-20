@@ -52,7 +52,7 @@ class ReleaseTests(unittest.TestCase):
             '### Fixed\n\n- another release\n',
         ]
         self.assertEqual(
-            release.unreleased_notes(notes, published),
+            release.remove_published_notes(notes, published),
             '### Added\n\n'
             '- short\n'
             '- multiline\n  different continuation\n'
@@ -66,7 +66,7 @@ class ReleaseTests(unittest.TestCase):
         Keep an uncategorized entry distinct from a categorized one.
         """
         self.assertEqual(
-            release.unreleased_notes(
+            release.remove_published_notes(
                 '### Fixed\n\n- same\n',
                 [
                     '### Fixed\n\n- other\n',
@@ -107,7 +107,7 @@ class ReleaseTests(unittest.TestCase):
                     return_value=BytesIO(json.dumps(payload).encode()),
                 ) as request,
             ):
-                self.assertEqual(release.published_release('commit'), expected)
+                self.assertEqual(release.is_release_published('commit'), expected)
                 request.assert_called_once_with(
                     'https://pypi.org/pypi/rfc5646/1.2.3/json', timeout=15
                 )
@@ -126,7 +126,7 @@ class ReleaseTests(unittest.TestCase):
                 patch('release.urlopen') as request,
                 self.assertRaisesRegex(ValueError, 'must point to'),
             ):
-                release.published_release('commit')
+                release.is_release_published('commit')
             request.assert_not_called()
 
     def test_published_release_handles_pending_and_api_errors(self) -> None:
@@ -151,10 +151,10 @@ class ReleaseTests(unittest.TestCase):
                 ),
             ):
                 if code == 404:
-                    self.assertFalse(release.published_release('commit'))
+                    self.assertFalse(release.is_release_published('commit'))
                 else:
                     with self.assertRaisesRegex(ValueError, 'Unable to verify'):
-                        release.published_release('commit')
+                        release.is_release_published('commit')
         for response in (
             URLError('offline'),
             BytesIO(b'bad json'),
@@ -177,7 +177,7 @@ class ReleaseTests(unittest.TestCase):
                     request.side_effect = response
                 else:
                     request.return_value = response
-                release.published_release('commit')
+                release.is_release_published('commit')
 
     def test_git_uses_ci_credentials_for_remote_operations(self) -> None:
         """
@@ -241,10 +241,10 @@ class ReleaseTests(unittest.TestCase):
             (('update-changelog', '1.2.3'), 'update_changelog', ('1.2.3',)),
             (
                 ('prepare-candidate', 'patch'),
-                'prepare',
+                'prepare_candidate',
                 (release.VersionBumpMode.PATCH, None),
             ),
-            (('publish-pypi',), 'publish', ('v1.2.3', '1')),
+            (('publish-pypi',), 'publish_pypi', ('v1.2.3', '1')),
         ):
             with (
                 self.subTest(arguments=arguments),
@@ -254,14 +254,14 @@ class ReleaseTests(unittest.TestCase):
                 ),
                 patch(
                     'pull_request.prepare_candidate'
-                    if function == 'prepare'
+                    if function == 'prepare_candidate'
                     else f'release.{function}'
                 ) as command,
                 patch('builtins.print'),
             ):
                 release.main()
                 command.assert_called_once_with(*expected)
-                if function in ('next_version', 'prepare'):
+                if function in ('next_version', 'prepare_candidate'):
                     self.assertIsInstance(
                         command.call_args.args[0], release.VersionBumpMode
                     )
@@ -274,7 +274,7 @@ class ReleaseTests(unittest.TestCase):
             patch('sys.argv', ['release.py', 'validate-revision', 'pinned-head']),
             patch('release.git_text', return_value='resolved-sha') as resolve,
             patch('release.revision_version', return_value='1.2.3') as version,
-            patch('release.validate') as validate,
+            patch('release.validate_distributions') as validate,
         ):
             release.main()
             resolve.assert_called_once_with(
@@ -292,7 +292,7 @@ class ReleaseTests(unittest.TestCase):
             patch.dict(
                 'os.environ', {'RELEASE_TAG': 'v1.2.3', 'PUBLISH_CHECK_ONLY': '0'}
             ),
-            patch('release.publish') as publish,
+            patch('release.publish_pypi') as publish,
             redirect_stderr(StringIO()),
             self.assertRaises(SystemExit) as error,
         ):
@@ -305,11 +305,11 @@ class ReleaseTests(unittest.TestCase):
         Move unreleased notes into a release and annotate the same content.
         """
         with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
-            release.METADATA.write_text(
+            release.PROJECT_METADATA_PATH.write_text(
                 '[project]\nversion = "0.3.0"\n[project.urls]\n'
                 'Repository = "https://example.com/repo"\n'
             )
-            release.CHANGELOG.write_text(
+            release.CHANGELOG_PATH.write_text(
                 '# Changelog\n\nIntroductory text.\n\n'
                 '## [Unreleased]\n\n### Added\n\n'
                 '- Locale support with\n  continued text.\n\n'
@@ -319,10 +319,10 @@ class ReleaseTests(unittest.TestCase):
                 '[0.2.0]: https://example.com/repo/releases/tag/v0.2.0\n'
             )
             with patch(
-                'release.release_history', return_value=('0.2.0', ['feat: new'])
+                'release.get_release_history', return_value=('0.2.0', ['feat: new'])
             ):
                 release.update_changelog('0.3.0')
-            text = release.CHANGELOG.read_text()
+            text = release.CHANGELOG_PATH.read_text()
             self.assertIn('Introductory text.', text)
             self.assertIn('## [Unreleased]\n\n## [0.3.0]', text)
             self.assertIn('## [0.2.0] - 2026-12-19\n\n- Older release.', text)
@@ -335,7 +335,7 @@ class ReleaseTests(unittest.TestCase):
             )
             with patch('release.git', return_value=text.encode()):
                 self.assertEqual(
-                    release.tag_message('v0.3.0'),
+                    release.format_tag_message('v0.3.0'),
                     'build(release): v0.3.0\n\nAdded\n=====\n'
                     '- Locale support with\n  continued text.\n\n'
                     'Fixed\n=====\n- Validation.',
@@ -346,18 +346,18 @@ class ReleaseTests(unittest.TestCase):
         Insert release notes from history when the unreleased section is missing.
         """
         with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
-            release.METADATA.write_text(
+            release.PROJECT_METADATA_PATH.write_text(
                 '[project]\nversion = "0.1.0"\n[project.urls]\n'
                 'Repository = "https://example.com/repo"\n'
             )
-            release.CHANGELOG.write_text('# Changelog\n')
+            release.CHANGELOG_PATH.write_text('# Changelog\n')
             with patch(
-                'release.release_history', return_value=('0.0.0', ['feat: new'])
+                'release.get_release_history', return_value=('0.0.0', ['feat: new'])
             ):
                 release.update_changelog('0.1.0')
                 with self.assertRaisesRegex(ValueError, 'already contains'):
                     release.update_changelog('0.1.0')
-            text = release.CHANGELOG.read_text()
+            text = release.CHANGELOG_PATH.read_text()
             self.assertIn('## [Unreleased]\n\n## [0.1.0]', text)
             self.assertIn('- feat: new', text)
             self.assertIn('[0.1.0]: https://example.com/repo/releases/tag/v0.1.0', text)
@@ -375,7 +375,7 @@ class ReleaseTests(unittest.TestCase):
         )
         with patch('release.git', return_value=changelog.encode()) as git:
             self.assertEqual(
-                release.tag_message('v0.3.0', 'production'),
+                release.format_tag_message('v0.3.0', 'production'),
                 'build(release): v0.3.0\n\nAdded\n=====\n'
                 '- Locale support with\n  continued text.\n\n'
                 'Fixed\n=====\n- Validation.',
@@ -392,7 +392,7 @@ class ReleaseTests(unittest.TestCase):
         )
         with patch('release.git', return_value=changelog.encode()):
             self.assertEqual(
-                release.tag_message('v0.1.0'),
+                release.format_tag_message('v0.1.0'),
                 'build(release): v0.1.0\n\n- Initial release.',
             )
 
@@ -407,7 +407,7 @@ class ReleaseTests(unittest.TestCase):
                 patch('release.git', return_value=changelog.encode()),
                 self.assertRaisesRegex(ValueError, 'exactly one changelog entry'),
             ):
-                release.tag_message('v0.3.0')
+                release.format_tag_message('v0.3.0')
 
     def test_version_matches_head_tag(self) -> None:
         for actions in ('false', 'true'):
@@ -423,7 +423,7 @@ class ReleaseTests(unittest.TestCase):
                 patch.dict('os.environ', {'GITHUB_ACTIONS': actions}),
                 patch('release.git', side_effect=outputs) as git,
             ):
-                self.assertEqual(release.release_commit('v0.1.0'), 'commit')
+                self.assertEqual(release.resolve_release_commit('v0.1.0'), 'commit')
                 if actions == 'true':
                     git.assert_any_call(
                         'merge-base', '--is-ancestor', 'commit', 'origin/release/stable'
@@ -446,7 +446,7 @@ class ReleaseTests(unittest.TestCase):
             ),
             self.assertRaises(subprocess.CalledProcessError),
         ):
-            release.release_commit('v0.1.0')
+            release.resolve_release_commit('v0.1.0')
 
     def test_invalid_tags(self) -> None:
         for tag in (
@@ -458,7 +458,7 @@ class ReleaseTests(unittest.TestCase):
                 self.subTest(tag=tag),
                 self.assertRaisesRegex(ValueError, 'stable tag'),
             ):
-                release.release_commit(tag)
+                release.resolve_release_commit(tag)
 
     def test_tag_at_another_commit(self) -> None:
         with patch(
@@ -469,7 +469,7 @@ class ReleaseTests(unittest.TestCase):
             ],
         ):
             with self.assertRaisesRegex(ValueError, 'point to HEAD'):
-                release.release_commit('v0.1.0')
+                release.resolve_release_commit('v0.1.0')
 
     def test_version_mismatch(self) -> None:
         for actions in ('false', 'true'):
@@ -486,7 +486,7 @@ class ReleaseTests(unittest.TestCase):
                 patch('release.git', side_effect=outputs),
                 self.assertRaisesRegex(ValueError, 'must match'),
             ):
-                release.release_commit('v0.1.0')
+                release.resolve_release_commit('v0.1.0')
 
     def test_invalid_check_only_values(self) -> None:
         for value in (
@@ -497,7 +497,7 @@ class ReleaseTests(unittest.TestCase):
                 self.subTest(value=value),
                 self.assertRaisesRegex(ValueError, '0 or 1'),
             ):
-                release.publish('v0.1.0', value)
+                release.publish_pypi('v0.1.0', value)
 
     def test_upload_requires_opt_in_and_successful_checks(self) -> None:
         for mode, failure, expected in (
@@ -519,7 +519,7 @@ class ReleaseTests(unittest.TestCase):
                             (Path(args[4]) / 'package.tar.gz').touch()
 
                     with (
-                        patch('release.release_commit', return_value='commit'),
+                        patch('release.resolve_release_commit', return_value='commit'),
                         patch(
                             'release.Path',
                             side_effect=lambda path: (
@@ -531,9 +531,9 @@ class ReleaseTests(unittest.TestCase):
                     ):
                         if failure:
                             with self.assertRaises(subprocess.CalledProcessError):
-                                release.publish('v0.1.0', mode)
+                                release.publish_pypi('v0.1.0', mode)
                         else:
-                            release.publish('v0.1.0', mode)
+                            release.publish_pypi('v0.1.0', mode)
                     uploads = [
                         call.args[0]
                         for call in command.call_args_list
@@ -559,7 +559,7 @@ class ReleaseTests(unittest.TestCase):
                 patch('release.build_distributions', return_value=artifacts) as build,
                 patch('release.subprocess.run') as command,
             ):
-                release.validate('1.2.3', 'validated-commit')
+                release.validate_distributions('1.2.3', 'validated-commit')
             build.assert_called_once_with('validated-commit', 'v1.2.3')
             calls = [call.args[0] for call in command.call_args_list]
             self.assertEqual(sum('install' in args for args in calls), 2)
@@ -612,14 +612,15 @@ class VersionTests(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
             text = '[project]\nversion = "1.2.3"\n'
-            release.METADATA.write_text(text)
+            release.PROJECT_METADATA_PATH.write_text(text)
             for value in ('1.2.3', '1.2.2', 'invalid'):
                 with self.subTest(value=value), self.assertRaises(ValueError):
                     release.update_version(value)
-                self.assertEqual(release.METADATA.read_text(), text)
+                self.assertEqual(release.PROJECT_METADATA_PATH.read_text(), text)
             release.update_version('1.2.4')
             self.assertEqual(
-                release.METADATA.read_text(), text.replace('1.2.3', '1.2.4')
+                release.PROJECT_METADATA_PATH.read_text(),
+                text.replace('1.2.3', '1.2.4'),
             )
 
     def test_reconcile_missing_unreleased(self) -> None:
@@ -663,12 +664,12 @@ class VersionTests(unittest.TestCase):
                         '1.2.0' if candidate else '1.0.0',
                     ),
                 ),
-                patch('release.release_history', return_value=('1.1.0', [])),
+                patch('release.get_release_history', return_value=('1.1.0', [])),
             ):
-                release.METADATA.write_text(metadata)
-                release.CHANGELOG.write_text(destination)
-                release.reconcile_metadata('production', 'target', candidate)
-                result = release.CHANGELOG.read_text()
+                release.PROJECT_METADATA_PATH.write_text(metadata)
+                release.CHANGELOG_PATH.write_text(destination)
+                release.reconcile_release_metadata('production', 'target', candidate)
+                result = release.CHANGELOG_PATH.read_text()
                 self.assertTrue(result.startswith(intro + '## [Unreleased]\n\n'))
                 self.assertIn(history, result)
                 self.assertTrue(result.endswith(link))
@@ -703,12 +704,18 @@ class VersionTests(unittest.TestCase):
                     patch('release.git', side_effect=lambda *args: snapshots[args[1]]),
                     patch('release.revision_version', return_value='1.1.0'),
                 ):
-                    release.METADATA.write_text('original metadata')
-                    release.CHANGELOG.write_text('original notes')
+                    release.PROJECT_METADATA_PATH.write_text('original metadata')
+                    release.CHANGELOG_PATH.write_text('original notes')
                     with self.assertRaisesRegex(ValueError, 'duplicate section'):
-                        release.reconcile_metadata('production', 'target', False)
-                    self.assertEqual(release.METADATA.read_text(), 'original metadata')
-                    self.assertEqual(release.CHANGELOG.read_text(), 'original notes')
+                        release.reconcile_release_metadata(
+                            'production', 'target', False
+                        )
+                    self.assertEqual(
+                        release.PROJECT_METADATA_PATH.read_text(), 'original metadata'
+                    )
+                    self.assertEqual(
+                        release.CHANGELOG_PATH.read_text(), 'original notes'
+                    )
 
     def test_reconcile_metadata_validates_conflict_resolution(self) -> None:
         """
@@ -754,16 +761,22 @@ class VersionTests(unittest.TestCase):
                     ),
                 ),
             ):
-                release.METADATA.write_text('original')
-                release.CHANGELOG.write_text('original notes')
+                release.PROJECT_METADATA_PATH.write_text('original')
+                release.CHANGELOG_PATH.write_text('original notes')
                 if merged == valid:
-                    release.reconcile_metadata('production', 'target', False)
-                    self.assertEqual(release.METADATA.read_text(), valid)
+                    release.reconcile_release_metadata('production', 'target', False)
+                    self.assertEqual(release.PROJECT_METADATA_PATH.read_text(), valid)
                 else:
                     with self.assertRaises(ValueError):
-                        release.reconcile_metadata('production', 'target', False)
-                    self.assertEqual(release.METADATA.read_text(), 'original')
-                    self.assertEqual(release.CHANGELOG.read_text(), 'original notes')
+                        release.reconcile_release_metadata(
+                            'production', 'target', False
+                        )
+                    self.assertEqual(
+                        release.PROJECT_METADATA_PATH.read_text(), 'original'
+                    )
+                    self.assertEqual(
+                        release.CHANGELOG_PATH.read_text(), 'original notes'
+                    )
 
     def test_bumps(self) -> None:
         for message, expected in (
@@ -775,12 +788,12 @@ class VersionTests(unittest.TestCase):
         ):
             with (
                 self.subTest(message=message),
-                patch('release.release_history', return_value=('1.2.3', [message])),
+                patch('release.get_release_history', return_value=('1.2.3', [message])),
             ):
                 self.assertEqual(release.next_version(), expected)
 
     def test_explicit(self) -> None:
-        with patch('release.release_history', return_value=('1.2.3', [])):
+        with patch('release.get_release_history', return_value=('1.2.3', [])):
             self.assertEqual(release.next_version('major'), '2.0.0')
             self.assertEqual(release.next_version('minor'), '1.3.0')
             self.assertEqual(release.next_version('patch'), '1.2.4')
@@ -788,7 +801,7 @@ class VersionTests(unittest.TestCase):
     def test_invalid_versions(self) -> None:
         for value in ('1.0', '01.2.3', '1.2.3-rc1'):
             with self.subTest(value=value), self.assertRaises(ValueError):
-                release.version_tuple(value)
+                release.parse_version(value)
 
     def release_repository(self) -> Path:
         """

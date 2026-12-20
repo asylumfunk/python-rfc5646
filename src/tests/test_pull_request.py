@@ -14,20 +14,20 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import pull_request
+from pull_request import check_hotfix_eligibility
 from pull_request import check_integration_pull_request
+from pull_request import check_nomination_eligibility
 from pull_request import ensure_pull_request
-from pull_request import fetch_merge
-from pull_request import hotfix_eligibility
-from pull_request import integrate
+from pull_request import fetch_proposed_merge
+from pull_request import get_approved_pull_request
+from pull_request import integrate_production
 from pull_request import merge_pull_request
-from pull_request import merge_request
-from pull_request import nominate
-from pull_request import nomination_eligibility
-from pull_request import preflight
+from pull_request import nominate_candidate
 from pull_request import prepare_candidate
 from pull_request import push_branch
-from pull_request import reconcile
-from pull_request import validate_submission
+from pull_request import reconcile_releases
+from pull_request import report_release_eligibility
+from pull_request import validate_candidate_metadata
 from pull_request import verify_transition
 
 
@@ -120,16 +120,16 @@ class PullRequestTests(TestCase):
         for operation, function, expected in (
             (
                 'submit-data-refresh',
-                'publish',
-                (pull_request.PullRequestOperation.SUBMIT_DATA_REFRESH,),
+                'submit_prepared_changes',
+                (pull_request.PullRequestCommand.SUBMIT_DATA_REFRESH,),
             ),
             (
                 'submit-candidate',
-                'publish',
-                (pull_request.PullRequestOperation.SUBMIT_CANDIDATE,),
+                'submit_prepared_changes',
+                (pull_request.PullRequestCommand.SUBMIT_CANDIDATE,),
             ),
-            ('check-release-eligibility', 'preflight', ()),
-            ('reconcile-releases', 'reconcile', ()),
+            ('check-release-eligibility', 'report_release_eligibility', ()),
+            ('reconcile-releases', 'reconcile_releases', ()),
             ('prepare-merge', 'prepare_merge', ({},)),
             ('merge-pull-request', 'merge_pull_request', ({},)),
         ):
@@ -141,9 +141,9 @@ class PullRequestTests(TestCase):
             ):
                 pull_request.main()
                 command.assert_called_once_with(*expected)
-                if function == 'publish':
+                if function == 'submit_prepared_changes':
                     self.assertIsInstance(
-                        command.call_args.args[0], pull_request.PullRequestOperation
+                        command.call_args.args[0], pull_request.PullRequestCommand
                     )
 
     def test_unchanged_files_skip_github(self) -> None:
@@ -253,7 +253,7 @@ class PullRequestTests(TestCase):
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
             patch('pull_request.find_open_pull_requests', return_value=''),
-            patch('pull_request.validate') as validate,
+            patch('pull_request.validate_distributions') as validate,
             patch(
                 'pull_request.ensure_pull_request',
                 side_effect=(CalledProcessError(1, 'gh'), None, None),
@@ -266,17 +266,17 @@ class PullRequestTests(TestCase):
             self.assertEqual(self.git('diff', '--cached'), '')
             self.metadata.write_text(original + '# edited\n')
             with self.assertRaisesRegex(ValueError, 'Working tree changed'):
-                nominate()
+                nominate_candidate()
             self.metadata.write_text(original)
             with self.assertRaises(CalledProcessError):
-                nominate()
+                nominate_candidate()
             with patch.dict(environ, {'EXPECTED_TARGET': commit}):
-                nominate()
+                nominate_candidate()
             validate.assert_called_once()
             self.assertEqual(create.call_count, 2)
             # A fresh runner has no local evidence and validates the frozen SHA.
-            pull_request.PREPARATION.unlink()
-            nominate()
+            pull_request.PREPARATION_RECORD_PATH.unlink()
+            nominate_candidate()
             self.assertEqual(validate.call_count, 2)
             validate.assert_called_with('1.0.1', commit)
             self.assertEqual(create.call_count, 3)
@@ -321,7 +321,7 @@ class PullRequestTests(TestCase):
             ),
             patch('pull_request.find_open_pull_requests', return_value=''),
             patch(
-                'pull_request.validate',
+                'pull_request.validate_distributions',
                 side_effect=(
                     ValueError('build failed'),
                     ValueError('build failed'),
@@ -333,10 +333,10 @@ class PullRequestTests(TestCase):
             with self.assertRaisesRegex(ValueError, 'build failed'):
                 prepare_candidate('patch')
             with self.assertRaisesRegex(ValueError, 'build failed'):
-                nominate()
+                nominate_candidate()
             create.assert_not_called()
             prepare_candidate('patch')
-            nominate()
+            nominate_candidate()
             self.assertEqual(validate.call_count, 3)
             create.assert_called_once()
             self.assertEqual(
@@ -360,29 +360,29 @@ class PullRequestTests(TestCase):
             patch.dict(
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': branch}, clear=True
             ),
-            patch('pull_request.validate') as validate,
+            patch('pull_request.validate_distributions') as validate,
             patch('pull_request.ensure_pull_request') as create,
         ):
             prepare_candidate('patch')
             self.git('commit', '--allow-empty', '-m', 'fix: another bug')
             with self.assertRaisesRegex(ValueError, 'Missing or stale preparation'):
-                pull_request.escalate(branch)
+                pull_request.escalate_hotfix(branch)
             create.assert_not_called()
             self.git('checkout', '--detach', head)
-            pull_request.escalate(branch)
+            pull_request.escalate_hotfix(branch)
             commit = validate.call_args.args[1]
             self.assertEqual(
                 self.git('ls-remote', 'origin', f'refs/heads/{branch}').split()[0],
                 commit,
             )
-            pull_request.PREPARATION.unlink()
+            pull_request.PREPARATION_RECORD_PATH.unlink()
             self.assertEqual(
-                pull_request.eligibility(branch).status,
-                pull_request.EligibilityStatus.RECOVER,
+                pull_request.check_release_eligibility(branch).status,
+                pull_request.ReleaseEligibilityStatus.RECOVER,
             )
-            pull_request.escalate(branch)
+            pull_request.escalate_hotfix(branch)
             self.git('checkout', '--detach', commit)
-            pull_request.escalate(branch)
+            pull_request.escalate_hotfix(branch)
             self.assertEqual(validate.call_count, 3)
             validate.assert_called_with('1.0.1', commit)
 
@@ -405,7 +405,7 @@ class PullRequestTests(TestCase):
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
             patch('pull_request.find_open_pull_requests', return_value=''),
-            patch('pull_request.validate'),
+            patch('pull_request.validate_distributions'),
             patch('pull_request.ensure_pull_request') as create,
         ):
             prepare_candidate('patch')
@@ -413,12 +413,12 @@ class PullRequestTests(TestCase):
             hook.write_text(f'#!/bin/sh\nif [ "$1" = "{target}" ]; then exit 1; fi\n')
             hook.chmod(0o755)
             with self.assertRaises(CalledProcessError):
-                nominate()
+                nominate_candidate()
             self.assertEqual(self.git('ls-remote', 'origin', target), '')
             hook.unlink()
             self.git('push', 'origin', f'HEAD:{target}')
             with self.assertRaisesRegex(ValueError, 'Missing or stale preparation'):
-                nominate()
+                nominate_candidate()
             self.assertEqual(
                 self.git('ls-remote', 'origin', target).split()[0],
                 self.git('rev-parse', 'HEAD'),
@@ -456,11 +456,11 @@ class PullRequestTests(TestCase):
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
             patch('pull_request.find_open_pull_requests', return_value=''),
-            patch('pull_request.validate', side_effect=change_target),
+            patch('pull_request.validate_distributions', side_effect=change_target),
             patch('pull_request.ensure_pull_request') as create,
         ):
             with self.assertRaisesRegex(ValueError, 'Release revisions changed'):
-                nominate()
+                nominate_candidate()
             create.assert_not_called()
             self.assertEqual(
                 self.git('ls-remote', 'origin', 'refs/heads/release/prepare').split()[
@@ -486,11 +486,11 @@ class PullRequestTests(TestCase):
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
             patch('pull_request.find_open_pull_requests', return_value=''),
-            patch('pull_request.validate') as validate,
+            patch('pull_request.validate_distributions') as validate,
             patch('pull_request.ensure_pull_request') as create,
         ):
             prepare_candidate('auto')
-            nominate()
+            nominate_candidate()
             validate.assert_not_called()
             create.assert_not_called()
 
@@ -535,8 +535,8 @@ class PullRequestTests(TestCase):
                 sys.executable,
                 '-B',
                 '-c',
-                'from release import reconcile_metadata; import sys; '
-                'reconcile_metadata(sys.argv[1], sys.argv[2], False)',
+                'from release import reconcile_release_metadata; import sys; '
+                'reconcile_release_metadata(sys.argv[1], sys.argv[2], False)',
                 production,
                 target,
             ),
@@ -579,9 +579,9 @@ class PullRequestTests(TestCase):
                     patch('pull_request.remote_branch_tip') as remote,
                 ):
                     with self.assertRaisesRegex(ValueError, 'git stash -u'):
-                        reconcile()
+                        reconcile_releases()
                     with self.assertRaisesRegex(ValueError, 'git stash -u'):
-                        integrate('production', 'target', 'main')
+                        integrate_production('production', 'target', 'main')
                     remote.assert_not_called()
                 self.assertEqual(self.git('rev-parse', 'HEAD'), head)
                 self.assertEqual(self.git('status', '--porcelain=v1'), status)
@@ -609,7 +609,7 @@ class PullRequestTests(TestCase):
             patch('pull_request.remote_branch_tip', side_effect=observe_remote),
             self.assertRaisesRegex(ValueError, 'git stash -u'),
         ):
-            integrate('production', 'target', 'main')
+            integrate_production('production', 'target', 'main')
         self.assertEqual(self.git('rev-parse', 'HEAD'), head)
         self.assertEqual(tracked.read_text(), 'new local work')
         self.assertEqual(self.git('diff', '--cached'), '')
@@ -627,7 +627,7 @@ class PullRequestTests(TestCase):
             chdir(self.repo),
             patch('pull_request.remote_branch_tip', return_value='') as remote,
         ):
-            reconcile()
+            reconcile_releases()
             remote.assert_called()
         self.assertEqual(self.git('status', '--porcelain=v1'), '')
 
@@ -663,9 +663,9 @@ class PullRequestTests(TestCase):
             ),
             patch('pull_request.create_pull_request', side_effect=create) as pr,
         ):
-            integrate(production, base, 'main')
+            integrate_production(production, base, 'main')
             first = self.git('rev-parse', f'origin/{name}')
-            integrate(production, base, 'main')
+            integrate_production(production, base, 'main')
             self.assertEqual(self.git('rev-parse', f'origin/{name}'), first)
             self.git('checkout', '--detach', base)
             (self.repo / 'unrelated').write_text('new development')
@@ -673,7 +673,7 @@ class PullRequestTests(TestCase):
             self.git('commit', '-m', 'Development')
             target = self.git('rev-parse', 'HEAD')
             self.git('push', 'origin', 'HEAD:main')
-            integrate(production, target, 'main')
+            integrate_production(production, target, 'main')
             refreshed = self.git('rev-parse', f'origin/{name}')
             self.assertNotEqual(first, refreshed)
             self.assertEqual(
@@ -690,7 +690,7 @@ class PullRequestTests(TestCase):
             self.git('commit', '-m', 'New production')
             production = self.git('rev-parse', 'HEAD')
             self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
-            integrate(production, target, 'main')
+            integrate_production(production, target, 'main')
             updated = self.git('rev-parse', f'origin/{name}')
             self.assertNotEqual(updated, refreshed)
             self.assertEqual(
@@ -706,7 +706,7 @@ class PullRequestTests(TestCase):
             target = self.git('rev-parse', 'HEAD')
             self.git('push', 'origin', 'HEAD:main')
             with self.assertRaisesRegex(ValueError, 'Preserving manual changes'):
-                integrate(production, target, 'main')
+                integrate_production(production, target, 'main')
             self.assertEqual(self.git('rev-parse', f'origin/{name}'), manual)
             pr.assert_called_once()
 
@@ -741,7 +741,7 @@ class PullRequestTests(TestCase):
                 patch('pull_request.push_branch', push_branch),
                 patch.dict(environ, {'GIT_COMMITTER_DATE': '2026-01-01T00:00:00Z'}),
             ):
-                reconcile()
+                reconcile_releases()
                 winning_revision = pull_request.remote_branch_tip(name)
             self.assertNotEqual(self.git('rev-parse', 'HEAD'), winning_revision)
             push_branch(name, previous)
@@ -749,13 +749,13 @@ class PullRequestTests(TestCase):
         with (
             chdir(self.repo),
             patch.dict(environ, {'GITHUB_ACTIONS': 'false'}),
-            patch('pull_request.published_release', return_value=True),
+            patch('pull_request.is_release_published', return_value=True),
             patch('pull_request.find_integration_pull_requests', return_value=opened),
             patch('pull_request.create_pull_request', side_effect=create) as pr,
             patch('pull_request.push_branch', side_effect=overlap),
         ):
             with self.assertRaises(CalledProcessError):
-                reconcile()
+                reconcile_releases()
             self.assertTrue(winning_revision)
             self.assertEqual(
                 pull_request.remote_branch_tip('release/backport/current'),
@@ -839,7 +839,7 @@ class MergeRequestTests(TestCase):
                 (False,),
                 '',
                 pull_request.NominationEligibility(
-                    pull_request.EligibilityStatus.BLOCKED, ''
+                    pull_request.ReleaseEligibilityStatus.BLOCKED, ''
                 ),
             ),
             (
@@ -847,7 +847,7 @@ class MergeRequestTests(TestCase):
                 (True,),
                 'open',
                 pull_request.NominationEligibility(
-                    pull_request.EligibilityStatus.BLOCKED, ''
+                    pull_request.ReleaseEligibilityStatus.BLOCKED, ''
                 ),
             ),
             (
@@ -855,7 +855,7 @@ class MergeRequestTests(TestCase):
                 (True, False),
                 '',
                 pull_request.NominationEligibility(
-                    pull_request.EligibilityStatus.RECOVER, 'prepared'
+                    pull_request.ReleaseEligibilityStatus.RECOVER, 'prepared'
                 ),
             ),
             (
@@ -863,7 +863,7 @@ class MergeRequestTests(TestCase):
                 (True, False),
                 '',
                 pull_request.NominationEligibility(
-                    pull_request.EligibilityStatus.BLOCKED, ''
+                    pull_request.ReleaseEligibilityStatus.BLOCKED, ''
                 ),
             ),
             (
@@ -871,7 +871,7 @@ class MergeRequestTests(TestCase):
                 (True, True, True),
                 '',
                 pull_request.NominationEligibility(
-                    pull_request.EligibilityStatus.READY, 'previous'
+                    pull_request.ReleaseEligibilityStatus.READY, 'previous'
                 ),
             ),
         ):
@@ -884,8 +884,10 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.find_open_pull_requests', return_value=pr),
                 patch('pull_request.ensure_pull_request') as create,
             ):
-                result = nomination_eligibility()
-                self.assertIsInstance(result.status, pull_request.EligibilityStatus)
+                result = check_nomination_eligibility()
+                self.assertIsInstance(
+                    result.status, pull_request.ReleaseEligibilityStatus
+                )
                 self.assertEqual(result, expected)
                 create.assert_not_called()
 
@@ -913,9 +915,11 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.remote_branch_tip', side_effect=refs),
                 patch('pull_request.git', return_value='head'),
                 patch('pull_request.is_ancestor', side_effect=ancestors),
-                patch('pull_request.nomination_eligibility') as regular,
+                patch('pull_request.check_nomination_eligibility') as regular,
             ):
-                self.assertEqual(hotfix_eligibility('release/hotfix/example'), expected)
+                self.assertEqual(
+                    check_hotfix_eligibility('release/hotfix/example'), expected
+                )
                 regular.assert_not_called()
 
     def test_release_workflows_share_queued_concurrency(self) -> None:
@@ -951,16 +955,18 @@ class MergeRequestTests(TestCase):
             with (
                 self.subTest(value=value, notes=notes, tag=tag),
                 patch('pull_request.revision_version', return_value='1.0.0'),
-                patch('pull_request.recorded_version', return_value=value),
-                patch('pull_request.CHANGELOG') as changelog,
+                patch('pull_request.working_tree_version', return_value=value),
+                patch('pull_request.CHANGELOG_PATH') as changelog,
                 patch('pull_request.git', return_value=tag),
             ):
                 changelog.read_text.return_value = notes
                 if expected is None:
                     with self.assertRaises(ValueError):
-                        validate_submission('production')
+                        validate_candidate_metadata('production')
                 else:
-                    self.assertEqual(validate_submission('production'), expected)
+                    self.assertEqual(
+                        validate_candidate_metadata('production'), expected
+                    )
 
     def test_production_approval_checks_release_notes(self) -> None:
         """
@@ -1005,14 +1011,14 @@ class MergeRequestTests(TestCase):
                     },
                 ),
                 patch(
-                    'pull_request.merge_request',
+                    'pull_request.get_approved_pull_request',
                     return_value={
                         'number': 1,
                         'head': {'ref': branch, 'sha': 'pinned-head'},
                         'base': {'ref': base, 'sha': 'pinned-base'},
                     },
                 ),
-                patch('pull_request.fetch_merge', return_value='pinned-merge'),
+                patch('pull_request.fetch_proposed_merge', return_value='pinned-merge'),
                 patch('pull_request.verify_transition'),
                 patch('pull_request.diff_is_empty', return_value=False),
             ):
@@ -1028,18 +1034,18 @@ class MergeRequestTests(TestCase):
         with (
             patch.dict(environ, {'GH_REPO': 'test/repo'}),
             patch(
-                'pull_request.merge_request',
+                'pull_request.get_approved_pull_request',
                 return_value={
                     'number': 1,
                     'head': {'sha': 'head'},
                     'base': {'sha': 'base'},
                 },
             ),
-            patch('pull_request.fetch_merge', return_value='merge'),
+            patch('pull_request.fetch_proposed_merge', return_value='merge'),
             patch('pull_request.verify_transition'),
             patch('pull_request.diff_is_empty', return_value=True),
             patch(
-                'pull_request.api',
+                'pull_request.github_api',
                 return_value={
                     'workflow_runs': [
                         {
@@ -1068,7 +1074,7 @@ class MergeRequestTests(TestCase):
                 },
             ),
             patch(
-                'pull_request.merge_request',
+                'pull_request.get_approved_pull_request',
                 return_value={
                     'number': 1,
                     'head': {'ref': 'release/prepare', 'sha': 'changed-head'},
@@ -1097,16 +1103,16 @@ class MergeRequestTests(TestCase):
                     },
                 ),
                 patch(
-                    'pull_request.eligibility',
+                    'pull_request.check_release_eligibility',
                     return_value=pull_request.SubmissionEligibility(
-                        pull_request.EligibilityStatus.READY,
+                        pull_request.ReleaseEligibilityStatus.READY,
                         pull_request.SubmissionContext(
                             'commit', 'production', 'base', 'target', 'branch'
                         ),
                     ),
                 ),
             ):
-                preflight()
+                report_release_eligibility()
             self.assertEqual(
                 output.read_text(),
                 'status=ready\nhead=commit\nproduction=production\n'
@@ -1132,8 +1138,8 @@ class MergeRequestTests(TestCase):
             ) as create,
         ):
             with self.assertRaises(CalledProcessError):
-                integrate('production', 'target', 'release/candidate')
-            integrate('production', 'target', 'release/candidate')
+                integrate_production('production', 'target', 'release/candidate')
+            integrate_production('production', 'target', 'release/candidate')
             push.assert_not_called()
             self.assertEqual(create.call_count, 2)
             self.assertEqual(
@@ -1164,13 +1170,13 @@ class MergeRequestTests(TestCase):
                     'pull_request.subprocess.run',
                     return_value=CompletedProcess(('git', 'merge'), int(conflict)),
                 ),
-                patch('release.reconcile_metadata'),
-                patch('pull_request.bot_commit'),
+                patch('release.reconcile_release_metadata'),
+                patch('pull_request.commit_as_bot'),
                 patch('pull_request.push_branch') as push,
                 patch('pull_request.create_pull_request') as create,
                 self.assertRaises(ValueError),
             ):
-                integrate('production', 'target', 'main')
+                integrate_production('production', 'target', 'main')
             if conflict:
                 git.assert_any_call('merge', '--abort')
             push.assert_not_called()
@@ -1191,8 +1197,8 @@ class MergeRequestTests(TestCase):
                 'pull_request.subprocess.run',
                 return_value=CompletedProcess(('git', 'merge'), 0),
             ),
-            patch('release.reconcile_metadata'),
-            patch('pull_request.bot_commit'),
+            patch('release.reconcile_release_metadata'),
+            patch('pull_request.commit_as_bot'),
             patch(
                 'pull_request.push_branch',
                 side_effect=CalledProcessError(1, 'git push'),
@@ -1200,7 +1206,7 @@ class MergeRequestTests(TestCase):
             patch('pull_request.create_pull_request') as create,
             self.assertRaises(CalledProcessError),
         ):
-            integrate('production', 'target', 'main')
+            integrate_production('production', 'target', 'main')
         push.assert_called_once_with('release/backport/current', '')
         create.assert_not_called()
 
@@ -1218,12 +1224,12 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.git', return_value=''),
                 patch('pull_request.is_ancestor', return_value=False),
                 patch(
-                    'pull_request.published_release', return_value=published
+                    'pull_request.is_release_published', return_value=published
                 ) as verify,
-                patch('pull_request.integrate') as integrate,
+                patch('pull_request.integrate_production') as integrate,
                 patch('pull_request.ensure_pull_request') as ensure_pull_request,
             ):
-                reconcile()
+                reconcile_releases()
                 verify.assert_called_once_with('new-production')
                 if published:
                     integrate.assert_any_call('new-production', 'main', 'main')
@@ -1255,7 +1261,7 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.git'),
                 patch('pull_request.is_ancestor', return_value=True),
                 patch(
-                    'pull_request.published_release', side_effect=(False, True)
+                    'pull_request.is_release_published', side_effect=(False, True)
                 ) as verify,
             ):
                 with self.assertRaisesRegex(
@@ -1308,7 +1314,7 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.git', side_effect=outputs),
                 self.assertRaisesRegex(ValueError, message),
             ):
-                fetch_merge(23, 'base', 'head', expected)
+                fetch_proposed_merge(23, 'base', 'head', expected)
 
     def test_open_pr_reuses_existing_pull_request(self) -> None:
         """
@@ -1356,8 +1362,8 @@ class MergeRequestTests(TestCase):
                 'issue': {'pull_request': True},
                 'comment': {'body': body},
             }
-            with patch('pull_request.api') as api:
-                self.assertIsNone(merge_request(event))
+            with patch('pull_request.github_api') as api:
+                self.assertIsNone(get_approved_pull_request(event))
                 api.assert_not_called()
 
     def test_authorized_comment(self) -> None:
@@ -1376,22 +1382,24 @@ class MergeRequestTests(TestCase):
                 with self.subTest(body=body):
                     event['comment']['body'] = body
                     with patch(
-                        'pull_request.api', side_effect=({'permission': 'write'}, pr)
+                        'pull_request.github_api',
+                        side_effect=({'permission': 'write'}, pr),
                     ):
-                        self.assertEqual(merge_request(event), pr)
+                        self.assertEqual(get_approved_pull_request(event), pr)
                     for permission in ('read', 'unknown'):
                         with patch(
-                            'pull_request.api', return_value={'permission': permission}
+                            'pull_request.github_api',
+                            return_value={'permission': permission},
                         ):
-                            self.assertIsNone(merge_request(event))
+                            self.assertIsNone(get_approved_pull_request(event))
                     with patch(
-                        'pull_request.api',
+                        'pull_request.github_api',
                         side_effect=(
                             {'permission': 'write'},
                             dict(pr, state='unknown'),
                         ),
                     ):
-                        self.assertIsNone(merge_request(event))
+                        self.assertIsNone(get_approved_pull_request(event))
 
     def test_merge_attribution(self) -> None:
         """
@@ -1413,8 +1421,8 @@ class MergeRequestTests(TestCase):
             with self.subTest(committer=committer):
                 with (
                     patch.dict(environ, variables),
-                    patch('pull_request.merge_request', return_value=pr),
-                    patch('pull_request.api', return_value=committer) as api,
+                    patch('pull_request.get_approved_pull_request', return_value=pr),
+                    patch('pull_request.github_api', return_value=committer) as api,
                     patch('pull_request.git') as git,
                 ):
                     git.side_effect = (
