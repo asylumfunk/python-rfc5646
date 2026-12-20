@@ -1,7 +1,7 @@
 # About
 # =====
 # This workflow runs daily.
-# It opens or updates a pull request when a release candidate version changes.
+# It prepares and nominates a release when eligible.
 # Reserve branch `release/prepare` for the workflow.
 #
 # Setup
@@ -42,6 +42,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    env:
+      HOTFIX_BRANCH: ${{ startsWith(github.ref, 'refs/heads/release/hotfix/') && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -58,14 +60,21 @@ jobs:
         run: |
           python3 -B src/pull_request.py release.reconcile
           git checkout --detach "$GITHUB_SHA"
+      - name: Check release eligibility
+        id: eligibility
+        env:
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: make release.preflight
       - name: Prepare release candidate
+        if: steps.eligibility.outputs.status == 'ready'
         env:
           VERSION_BUMP: ${{ startsWith(github.ref, 'refs/heads/release/hotfix/') && (inputs.bump == 'auto' && 'patch' || inputs.bump) || inputs.bump || 'auto' }}
         run: make release.candidate
       - name: Publish release candidate
+        if: steps.eligibility.outputs.status == 'ready' || steps.eligibility.outputs.status == 'recover'
         env:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           BASE_BRANCH: main
-          HOTFIX_BRANCH: ${{ startsWith(github.ref, 'refs/heads/release/hotfix/') && github.ref_name || '' }}
         run: make release.candidate.pr

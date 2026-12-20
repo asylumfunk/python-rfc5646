@@ -14,11 +14,15 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from pull_request import fetch_merge
+from pull_request import hotfix_eligibility
 from pull_request import integrate
 from pull_request import integration_pr
 from pull_request import merge_pull_request
 from pull_request import merge_request
+from pull_request import nominate
+from pull_request import nomination_eligibility
 from pull_request import open_pr
+from pull_request import preflight
 from pull_request import push_branch
 from pull_request import reconcile
 from pull_request import verify_transition
@@ -364,6 +368,115 @@ class MergeRequestTests(TestCase):
     """
     Verify rocket comment authorization.
     """
+
+    def test_nomination_eligibility(self) -> None:
+        """
+        Skip active candidates, open nominations and pending backports.
+        """
+        for refs, ancestors, pr, expected in (
+            (('production', 'candidate'), (False,), '', ('blocked', '')),
+            (('production', 'candidate'), (True,), 'open', ('blocked', '')),
+            (
+                ('production', 'candidate', 'prepared'),
+                (True, False),
+                '',
+                ('recover', 'prepared'),
+            ),
+            (('production', 'candidate', ''), (True, False), '', ('blocked', '')),
+            (
+                ('production', 'candidate', 'previous'),
+                (True, True, True),
+                '',
+                ('ready', 'previous'),
+            ),
+        ):
+            with (
+                self.subTest(expected=expected, refs=refs),
+                patch('pull_request.unchanged', return_value=True),
+                patch('pull_request.remote_tip', side_effect=refs),
+                patch('pull_request.git'),
+                patch('pull_request.ancestor', side_effect=ancestors),
+                patch('pull_request.git_prs', return_value=pr),
+                patch('pull_request.open_pr') as create,
+            ):
+                self.assertEqual(nomination_eligibility(), expected)
+                create.assert_not_called()
+
+    def test_nomination_rechecks_status_and_uses_observed_lease(self) -> None:
+        """
+        Recover prepared metadata or publish only an eligible new nomination.
+        """
+        for status in ('blocked', 'recover', 'ready'):
+            with (
+                self.subTest(status=status),
+                patch(
+                    'pull_request.nomination_eligibility',
+                    return_value=(status, 'observed'),
+                ),
+                patch('pull_request.unchanged', return_value=False),
+                patch('pull_request.git'),
+                patch('pull_request.bot_commit') as commit,
+                patch('pull_request.push_branch') as push,
+                patch('pull_request.open_pr') as create,
+            ):
+                nominate()
+                if status == 'ready':
+                    commit.assert_called_once()
+                    push.assert_called_once_with('release/prepare', 'observed')
+                else:
+                    commit.assert_not_called()
+                    push.assert_not_called()
+                if status == 'blocked':
+                    create.assert_not_called()
+                else:
+                    create.assert_called_once()
+
+    def test_hotfix_eligibility_checks_current_production_and_remote_head(self) -> None:
+        """
+        Reject stale hotfixes independently of regular candidate eligibility.
+        """
+        for refs, ancestors, expected in (
+            (('production',), (False,), None),
+            (('production', 'remote'), (True, False), None),
+            (('production', 'remote'), (True, True), 'remote'),
+            (('production', ''), (True,), ''),
+        ):
+            with (
+                self.subTest(refs=refs, ancestors=ancestors),
+                patch('pull_request.unchanged', return_value=True),
+                patch('pull_request.remote_tip', side_effect=refs),
+                patch('pull_request.git'),
+                patch('pull_request.ancestor', side_effect=ancestors),
+                patch('pull_request.nomination_eligibility') as regular,
+            ):
+                self.assertEqual(hotfix_eligibility('release/hotfix/example'), expected)
+                regular.assert_not_called()
+
+    def test_preflight_reports_workflow_status(self) -> None:
+        """
+        Expose all preflight outcomes to workflow conditions.
+        """
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'output'
+            for status in ('ready', 'recover', 'blocked'):
+                with (
+                    self.subTest(status=status),
+                    patch.dict(
+                        environ,
+                        {
+                            'GH_REPO': 'test/repo',
+                            'HOTFIX_BRANCH': '',
+                            'GITHUB_OUTPUT': str(output),
+                        },
+                    ),
+                    patch(
+                        'pull_request.nomination_eligibility', return_value=(status, '')
+                    ),
+                ):
+                    preflight()
+            self.assertEqual(
+                output.read_text(), 'status=ready\nstatus=recover\nstatus=blocked\n'
+            )
 
     def test_integration_recovers_missing_pr_without_rebuilding(self) -> None:
         """

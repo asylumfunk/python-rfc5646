@@ -52,14 +52,13 @@ def publish(operation: str) -> None:
     if operation == 'release.candidate':
         hotfix = os.environ.get('HOTFIX_BRANCH', '')
         if hotfix:
-            if not hotfix.startswith(HOTFIX):
-                raise ValueError('Invalid hotfix branch.')
-            if not unchanged('--cached'):
-                raise ValueError('The staging area must be empty.')
+            previous = hotfix_eligibility(hotfix)
+            if previous is None:
+                return
             if not unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
                 git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
                 bot_commit('build(release): prepare hotfix')
-                push_branch(hotfix)
+                push_branch(hotfix, previous)
             open_pr(hotfix, PRODUCTION, ReleaseTransition.HOTFIX.capitalize())
         else:
             nominate()
@@ -194,9 +193,9 @@ def git_prs(head: str, base: str) -> str:
     ).strip()
 
 
-def nominate() -> None:
+def nomination_eligibility() -> tuple[str, str]:
     """
-    Publish a frozen candidate without changing an active nomination.
+    Determine whether to prepare, recover or defer a regular release candidate.
     """
     if not unchanged('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
@@ -207,20 +206,76 @@ def nominate() -> None:
     git('fetch', 'origin', production, candidate, remote=True)
     if not ancestor(candidate, production):
         print('Preserving active release candidate.')
-        return
+        return 'blocked', ''
     if git_prs(NOMINATION, CANDIDATE):
-        return
+        print('Preserving active nomination PR.')
+        return 'blocked', ''
     previous = remote_tip(NOMINATION)
     if previous:
         git('fetch', 'origin', previous, remote=True)
         if not ancestor(previous, candidate):
-            open_pr(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
-            return
+            print('Recovering a previously prepared nomination.')
+            return 'recover', previous
+    if not ancestor(production, 'HEAD'):
+        print('Waiting for production backport before nomination.')
+        return 'blocked', previous
+    return 'ready', previous
+
+
+def hotfix_eligibility(hotfix: str) -> str | None:
+    """
+    Check a hotfix independently of the current release candidate.
+    """
+    if not hotfix.startswith(HOTFIX):
+        raise ValueError('Invalid hotfix branch.')
+    if not unchanged('--cached'):
+        raise ValueError('The staging area must be empty.')
+    production = remote_tip(PRODUCTION)
+    if not production:
+        raise ValueError('Initialize release branches from the latest published tag.')
+    git('fetch', 'origin', production, remote=True)
+    if not ancestor(production, 'HEAD'):
+        print('Integrate current production before preparing the hotfix.')
+        return None
+    previous = remote_tip(hotfix)
+    if previous:
+        git('fetch', 'origin', previous, remote=True)
+        if not ancestor(previous, 'HEAD'):
+            print('Include existing remote hotfix changes before preparation.')
+            return None
+    return previous
+
+
+def preflight() -> None:
+    """
+    Report release eligibility without creating or modifying remote branches.
+    """
+    if not os.environ.get('GH_REPO'):
+        raise ValueError('Set GH_REPO to the target repository.')
+    hotfix = os.environ.get('HOTFIX_BRANCH', '')
+    if hotfix:
+        status = 'ready' if hotfix_eligibility(hotfix) is not None else 'blocked'
+    else:
+        status, _ = nomination_eligibility()
+    print(f'status={status}')
+    output = os.environ.get('GITHUB_OUTPUT')
+    if output:
+        with Path(output).open('a') as stream:
+            stream.write(f'status={status}\n')
+
+
+def nominate() -> None:
+    """
+    Publish a frozen candidate without changing an active nomination.
+    """
+    status, previous = nomination_eligibility()
+    if status == 'blocked':
+        return
+    if status == 'recover':
+        open_pr(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
+        return
     if unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
         return
-    if not ancestor(production, 'HEAD'):
-        raise ValueError('Backport production into main before nomination.')
-    previous = remote_tip(NOMINATION)
     git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
     bot_commit('build(release): prepare release candidate')
     push_branch(NOMINATION, previous)
@@ -591,6 +646,7 @@ def main() -> None:
             'merge.prepare',
             'merge',
             'release.reconcile',
+            'release.preflight',
         ),
     )
     try:
@@ -603,6 +659,8 @@ def main() -> None:
                 merge_pull_request(event)
         elif operation == 'release.reconcile':
             reconcile()
+        elif operation == 'release.preflight':
+            preflight()
         else:
             publish(operation)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
