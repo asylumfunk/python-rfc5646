@@ -395,6 +395,7 @@ class ReleaseTests(unittest.TestCase):
             ('0', None, True),
             ('0', 'build', False),
             ('0', 'check', False),
+            ('0', 'upload', True),
         ):
             with self.subTest(mode=mode, failure=failure):
                 with tempfile.TemporaryDirectory() as temporary:
@@ -424,14 +425,15 @@ class ReleaseTests(unittest.TestCase):
                         else:
                             release.publish('v0.1.0', mode)
                     uploads = [
-                        call.args[0][-2:]
+                        call.args[0]
                         for call in command.call_args_list
                         if 'upload' in call.args[0]
                     ]
                     self.assertEqual(len(uploads), int(expected))
                     if expected:
-                        self.assertEqual(uploads[0][0].name, 'package.whl')
-                        self.assertEqual(uploads[0][1].name, 'package.tar.gz')
+                        self.assertIn('--skip-existing', uploads[0])
+                        self.assertEqual(uploads[0][-2].name, 'package.whl')
+                        self.assertEqual(uploads[0][-1].name, 'package.tar.gz')
 
     def test_candidate_build_overrides_and_install_checks(self) -> None:
         """

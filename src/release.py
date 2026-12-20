@@ -523,6 +523,7 @@ def publish(tag: str, check_only: str) -> None:
                 '-m',
                 'twine',
                 'upload',
+                '--skip-existing',
                 '--repository-url',
                 'https://upload.pypi.org/legacy/',
                 *artifacts,
