@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Rename release automation commands and Make targets for clearer operation names.
+
 - Introduce isolated release branches, tested promotions, and production backports.
 
 - Validate absolute repository links in published documentation.

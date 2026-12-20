@@ -14,12 +14,12 @@
 # Local preparation
 # =================
 # From a checkout of main with an empty staging area, run:
-# `make release.candidate`
-# `make release.candidate.pr GH_REPO=asylumfunk/python-rfc5646`
+# `make release.candidate.prepare`
+# `make release.candidate.submit GH_REPO=asylumfunk/python-rfc5646`
 # This nominates release/prepare into release/candidate.
 # For a hotfix, use a checkout of release/hotfix/NAME and run:
-# `make release.candidate VERSION_BUMP=patch`
-# `make release.candidate.pr HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646`
+# `make release.candidate.prepare VERSION_BUMP=patch`
+# `make release.candidate.submit HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646`
 # This escalates the hotfix into release/stable.
 # Git uses your configured credentials for origin. Release metadata commits
 # use the GitHub Actions bot identity, and the GitHub CLI uses your local
@@ -66,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          python3 -B src/pull_request.py release.reconcile
+          python3 -B src/pull_request.py reconcile-releases
           git checkout --detach "$GITHUB_SHA"
       - name: Check release eligibility
         id: eligibility
@@ -78,7 +78,7 @@ jobs:
         if: steps.eligibility.outputs.status == 'ready'
         env:
           VERSION_BUMP: ${{ startsWith(github.ref, 'refs/heads/release/hotfix/') && (inputs.bump == 'auto' && 'patch' || inputs.bump) || inputs.bump || 'auto' }}
-        run: make release.candidate
+        run: make release.candidate.prepare
       - name: Nominate or escalate release candidate
         if: steps.eligibility.outputs.status == 'ready' || steps.eligibility.outputs.status == 'recover'
         env:
@@ -87,4 +87,4 @@ jobs:
           EXPECTED_HEAD: ${{ steps.eligibility.outputs.head }}
           EXPECTED_PRODUCTION: ${{ steps.eligibility.outputs.production }}
           EXPECTED_HOTFIX: ${{ steps.eligibility.outputs.hotfix }}
-        run: make release.candidate.pr
+        run: make release.candidate.submit

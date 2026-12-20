@@ -20,7 +20,7 @@ from urllib.parse import quote
 from urllib.request import urlopen
 
 NUMBER = r'(0|[1-9][0-9]*)'
-VERSION = rf'{NUMBER}\.{NUMBER}\.{NUMBER}'
+VERSION_PATTERN = rf'{NUMBER}\.{NUMBER}\.{NUMBER}'
 MODES = ('auto', 'major', 'minor', 'patch')
 METADATA = Path('pyproject.toml')
 CHANGELOG = Path('CHANGELOG.markdown')
@@ -29,11 +29,11 @@ RELEASE_PREFIX = 'release/'
 CANDIDATE = RELEASE_PREFIX + 'candidate'
 PRODUCTION = RELEASE_PREFIX + 'stable'
 NOMINATION = RELEASE_PREFIX + 'prepare'
-HOTFIX = RELEASE_PREFIX + 'hotfix/'
-SYNC = RELEASE_PREFIX + 'sync/'
-BACKPORT = RELEASE_PREFIX + 'backport/'
-SYNC_BRANCH = SYNC + 'current'
-BACKPORT_BRANCH = BACKPORT + 'current'
+HOTFIX_PREFIX = RELEASE_PREFIX + 'hotfix/'
+SYNC_PREFIX = RELEASE_PREFIX + 'sync/'
+BACKPORT_PREFIX = RELEASE_PREFIX + 'backport/'
+SYNC_BRANCH = SYNC_PREFIX + 'current'
+BACKPORT_BRANCH = BACKPORT_PREFIX + 'current'
 
 
 class ReleaseTransition(StrEnum):
@@ -49,7 +49,7 @@ class ReleaseTransition(StrEnum):
     BACKPORT = 'backport release candidate'
 
 
-def transition(pr: dict) -> ReleaseTransition | None:
+def classify_transition(pr: dict) -> ReleaseTransition | None:
     """
     Classify permitted pull request source and destination branches.
     """
@@ -58,15 +58,15 @@ def transition(pr: dict) -> ReleaseTransition | None:
     if base == CANDIDATE:
         if head == NOMINATION:
             return ReleaseTransition.NOMINATE
-        if head == PRODUCTION or head.startswith(SYNC):
+        if head == PRODUCTION or head.startswith(SYNC_PREFIX):
             return ReleaseTransition.SYNCHRONIZE
     elif base == PRODUCTION:
         if head == CANDIDATE:
             return ReleaseTransition.PROMOTE
-        if head.startswith(HOTFIX):
+        if head.startswith(HOTFIX_PREFIX):
             return ReleaseTransition.HOTFIX
     elif base == MAIN:
-        if head == PRODUCTION or head.startswith(BACKPORT):
+        if head == PRODUCTION or head.startswith(BACKPORT_PREFIX):
             return ReleaseTransition.BACKPORT
         if not head.startswith(RELEASE_PREFIX):
             return ReleaseTransition.DEVELOPMENT
@@ -219,7 +219,7 @@ def tag_message(tag: str, ref: str = 'HEAD') -> str:
     """
     Format a release annotation from the specified commit's changelog.
     """
-    if not re.fullmatch(rf'v{VERSION}', tag):
+    if not re.fullmatch(rf'v{VERSION_PATTERN}', tag):
         raise ValueError(f'Invalid release tag: {tag}')
     text = git('show', f'{ref}:{CHANGELOG}').decode()
     _, _, sections = parse_changelog(text)
@@ -241,7 +241,7 @@ def release_commit(tag: str) -> str:
     """
     Resolve a stable release tag at HEAD and validate its package version.
     """
-    if not re.fullmatch(rf'v{VERSION}', tag):
+    if not re.fullmatch(rf'v{VERSION_PATTERN}', tag):
         raise ValueError('Set RELEASE_TAG to a stable tag such as v0.1.0.')
 
     commit = git('rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}')
@@ -260,13 +260,13 @@ def version_tuple(value: str) -> tuple[int, int, int]:
     """
     Parse a stable semantic version.
     """
-    match = re.fullmatch(VERSION, value)
+    match = re.fullmatch(VERSION_PATTERN, value)
     if not match:
         raise ValueError(f'Invalid stable version: {value}')
     return int(match[1]), int(match[2]), int(match[3])
 
 
-def history(ref: str = 'HEAD') -> tuple[str, list[str]]:
+def release_history(ref: str = 'HEAD') -> tuple[str, list[str]]:
     """
     Find the highest reachable stable tag and all commits after it.
     """
@@ -276,7 +276,7 @@ def history(ref: str = 'HEAD') -> tuple[str, list[str]]:
         .strip()
     )
     tags = git('tag', '--merged', revision).decode().splitlines()
-    stable = [tag for tag in tags if re.fullmatch(rf'v{VERSION}', tag)]
+    stable = [tag for tag in tags if re.fullmatch(rf'v{VERSION_PATTERN}', tag)]
     tag = max(stable, key=lambda item: version_tuple(item[1:]), default='')
     selection = f'refs/tags/{tag}..{revision}' if tag else revision
     messages = git('log', '-z', '--format=%B', selection).decode().split('\0')
@@ -285,13 +285,13 @@ def history(ref: str = 'HEAD') -> tuple[str, list[str]]:
     ]
 
 
-def bump(mode: str = 'auto', ref: str = 'HEAD') -> str:
+def next_version(mode: str = 'auto', ref: str = 'HEAD') -> str:
     """
     Calculate the next stable version from commit messages or an explicit mode.
     """
     if mode not in MODES:
         raise ValueError(f'Invalid bump mode: {mode}')
-    previous, messages = history(ref)
+    previous, messages = release_history(ref)
     parts = list(version_tuple(previous))
     if mode == 'auto':
         level = 0
@@ -353,7 +353,7 @@ def replace_project_version(text: str, value: str) -> str:
     return result
 
 
-def change(value: str) -> None:
+def update_version(value: str) -> None:
     """
     Increase the project version while preserving TOML formatting.
     """
@@ -364,12 +364,12 @@ def change(value: str) -> None:
     METADATA.write_text(replace_project_version(text, value))
 
 
-def log(value: str, ref: str = 'HEAD') -> None:
+def update_changelog(value: str, ref: str = 'HEAD') -> None:
     """
     Move Unreleased notes into a dated release and refresh comparison links.
     """
     version_tuple(value)
-    previous, messages = history(ref)
+    previous, messages = release_history(ref)
     text = CHANGELOG.read_text() if CHANGELOG.exists() else '# Changelog\n'
     body, links, sections = parse_changelog(text)
     if any(section['version'] == value for section in sections):
@@ -504,10 +504,10 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
         value = (
             pending
             if version_tuple(pending) > version_tuple(current)
-            else bump('patch', production)
+            else next_version('patch', production)
         )
-        change(value)
-        log(value, production)
+        update_version(value)
+        update_changelog(value, production)
 
 
 def build_distributions(
@@ -609,7 +609,7 @@ def prepare(mode: str, minimum: str | None = None) -> None:
     """
     Prepare a candidate and restore metadata if any preparation step fails.
     """
-    value = bump(mode)
+    value = next_version(mode)
     if minimum and version_tuple(minimum) > version_tuple(value):
         value = minimum
     if version_tuple(value) <= version_tuple(recorded_version()):
@@ -620,8 +620,8 @@ def prepare(mode: str, minimum: str | None = None) -> None:
         for path in (METADATA, CHANGELOG)
     }
     try:
-        change(value)
-        log(value)
+        update_version(value)
+        update_changelog(value)
         validate(value)
     except BaseException:
         for path, content in originals.items():
@@ -638,26 +638,26 @@ def main() -> None:
     """
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('publish')
-    calculate = commands.add_parser('bump')
+    commands.add_parser('publish-pypi')
+    calculate = commands.add_parser('next-version')
     calculate.add_argument('mode', nargs='?', choices=MODES, default='auto')
     calculate.add_argument('--ref', default='HEAD')
-    for name in ('change', 'log'):
+    for name in ('update-version', 'update-changelog'):
         commands.add_parser(name).add_argument('version')
-    make = commands.add_parser('make')
+    make = commands.add_parser('prepare-candidate')
     make.add_argument('mode', nargs='?', choices=MODES, default='auto')
     make.add_argument('--minimum-version')
     arguments = parser.parse_args()
     try:
-        if arguments.command == 'bump':
-            print(bump(arguments.mode, arguments.ref))
-        elif arguments.command == 'change':
-            change(arguments.version)
-        elif arguments.command == 'log':
-            log(arguments.version)
-        elif arguments.command == 'make':
+        if arguments.command == 'next-version':
+            print(next_version(arguments.mode, arguments.ref))
+        elif arguments.command == 'update-version':
+            update_version(arguments.version)
+        elif arguments.command == 'update-changelog':
+            update_changelog(arguments.version)
+        elif arguments.command == 'prepare-candidate':
             prepare(arguments.mode, arguments.minimum_version)
-        elif arguments.command == 'publish':
+        elif arguments.command == 'publish-pypi':
             publish(
                 os.environ.get('RELEASE_TAG', ''),
                 os.environ.get('PUBLISH_CHECK_ONLY', '1'),

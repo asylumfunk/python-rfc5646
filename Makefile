@@ -7,7 +7,7 @@ BOOTSTRAP_PYTHON ?= python3
 PUBLISH_CHECK_ONLY ?= 1
 FORMAT_CHECK_ONLY ?= 0
 export PUBLISH_CHECK_ONLY RELEASE_TAG
-.PHONY: venv venv.install venv.ensure refresh refresh.data refresh.data.pr refresh.corpus test test.lint test.format test.python docs.build release.pypi
+.PHONY: venv venv.install venv.ensure refresh refresh.data refresh.data.submit refresh.corpus test test.lint test.format test.python docs.build release.pypi.publish
 
 venv:
 	@if [ ! -x "$(PYTHON)" ]; then \
@@ -35,8 +35,8 @@ refresh:
 refresh.data: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_data $(DATA_ARGS)
 
-refresh.data.pr: venv
-	"$(PYTHON)" -B src/pull_request.py refresh.data
+refresh.data.submit: venv
+	"$(PYTHON)" -B src/pull_request.py submit-data-refresh
 
 refresh.corpus: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_corpus $(CORPUS_ARGS)
@@ -45,7 +45,7 @@ test:
 	$(MAKE) test.format
 	$(MAKE) test.lint
 	$(MAKE) test.python
-	$(MAKE) test.build
+	$(MAKE) test.automation
 
 test.lint: venv.ensure
 	"$(PYTHON)" -m ruff check --no-cache src/
@@ -59,27 +59,27 @@ test.python: venv.ensure
 docs.build: venv.ensure
 	PYTHONDONTWRITEBYTECODE=1 "$(PYTHON)" -B -m mkdocs build --strict
 
-release.pypi: venv.ensure
-	"$(PYTHON)" -B src/release.py publish
+release.pypi.publish: venv.ensure
+	"$(PYTHON)" -B src/release.py publish-pypi
 
 VERSION_BUMP ?= auto
-.PHONY: release.number release.candidate release.candidate.pr test.build
+.PHONY: release.version.next release.candidate.prepare release.candidate.submit test.automation
 
-release.number: venv
-	@"$(PYTHON)" -B src/release.py bump $(VERSION_BUMP) $(VERSION_ARGS)
+release.version.next: venv
+	@"$(PYTHON)" -B src/release.py next-version $(VERSION_BUMP) $(VERSION_ARGS)
 
-release.candidate: venv.ensure
-	"$(PYTHON)" -B src/release.py make $(VERSION_BUMP) $(VERSION_ARGS)
+release.candidate.prepare: venv.ensure
+	"$(PYTHON)" -B src/release.py prepare-candidate $(VERSION_BUMP) $(VERSION_ARGS)
 
-release.candidate.pr: venv
-	"$(PYTHON)" -B src/pull_request.py release.candidate
+release.candidate.submit: venv
+	"$(PYTHON)" -B src/pull_request.py submit-candidate
 
-test.build: venv.ensure
+test.automation: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests
 
 .PHONY: release.reconcile release.preflight
 release.preflight: venv
-	"$(PYTHON)" -B src/pull_request.py release.preflight
+	"$(PYTHON)" -B src/pull_request.py check-release-eligibility
 
 release.reconcile: venv
-	"$(PYTHON)" -B src/pull_request.py release.reconcile
+	"$(PYTHON)" -B src/pull_request.py reconcile-releases

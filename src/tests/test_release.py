@@ -227,6 +227,33 @@ class ReleaseTests(unittest.TestCase):
                         release.git_succeeds('diff', '--quiet'), status == 0
                     )
 
+    def test_release_command_dispatch(self) -> None:
+        """
+        Dispatch each renamed release command with its original arguments.
+        """
+        for arguments, function, expected in (
+            (
+                ('next-version', 'minor', '--ref', 'main'),
+                'next_version',
+                ('minor', 'main'),
+            ),
+            (('update-version', '1.2.3'), 'update_version', ('1.2.3',)),
+            (('update-changelog', '1.2.3'), 'update_changelog', ('1.2.3',)),
+            (('prepare-candidate', 'patch'), 'prepare', ('patch', None)),
+            (('publish-pypi',), 'publish', ('v1.2.3', '1')),
+        ):
+            with (
+                self.subTest(arguments=arguments),
+                patch('sys.argv', ['release.py', *arguments]),
+                patch.dict(
+                    os.environ, {'RELEASE_TAG': 'v1.2.3', 'PUBLISH_CHECK_ONLY': '1'}
+                ),
+                patch(f'release.{function}') as command,
+                patch('builtins.print'),
+            ):
+                release.main()
+                command.assert_called_once_with(*expected)
+
     def test_publish_requires_explicit_subcommand(self) -> None:
         """
         Reject a missing subcommand even when upload is enabled.
@@ -262,8 +289,10 @@ class ReleaseTests(unittest.TestCase):
                 '[Unreleased]: https://example.com/repo/compare/v0.2.0...HEAD\n'
                 '[0.2.0]: https://example.com/repo/releases/tag/v0.2.0\n'
             )
-            with patch('release.history', return_value=('0.2.0', ['feat: new'])):
-                release.log('0.3.0')
+            with patch(
+                'release.release_history', return_value=('0.2.0', ['feat: new'])
+            ):
+                release.update_changelog('0.3.0')
             text = release.CHANGELOG.read_text()
             self.assertIn('Introductory text.', text)
             self.assertIn('## [Unreleased]\n\n## [0.3.0]', text)
@@ -293,10 +322,12 @@ class ReleaseTests(unittest.TestCase):
                 'Repository = "https://example.com/repo"\n'
             )
             release.CHANGELOG.write_text('# Changelog\n')
-            with patch('release.history', return_value=('0.0.0', ['feat: new'])):
-                release.log('0.1.0')
+            with patch(
+                'release.release_history', return_value=('0.0.0', ['feat: new'])
+            ):
+                release.update_changelog('0.1.0')
                 with self.assertRaisesRegex(ValueError, 'already contains'):
-                    release.log('0.1.0')
+                    release.update_changelog('0.1.0')
             text = release.CHANGELOG.read_text()
             self.assertIn('## [Unreleased]\n\n## [0.1.0]', text)
             self.assertIn('- feat: new', text)
@@ -526,7 +557,7 @@ class ReleaseTests(unittest.TestCase):
             release.METADATA.write_text(metadata)
             release.CHANGELOG.write_text(notes)
             with (
-                patch('release.history', return_value=('1.2.3', ['feat: new'])),
+                patch('release.release_history', return_value=('1.2.3', ['feat: new'])),
                 patch('release.validate', side_effect=ValueError('build failed')),
                 self.assertRaisesRegex(ValueError, 'build failed'),
             ):
@@ -583,9 +614,9 @@ class VersionTests(unittest.TestCase):
             release.METADATA.write_text(text)
             for value in ('1.2.3', '1.2.2', 'invalid'):
                 with self.subTest(value=value), self.assertRaises(ValueError):
-                    release.change(value)
+                    release.update_version(value)
                 self.assertEqual(release.METADATA.read_text(), text)
-            release.change('1.2.4')
+            release.update_version('1.2.4')
             self.assertEqual(
                 release.METADATA.read_text(), text.replace('1.2.3', '1.2.4')
             )
@@ -652,15 +683,15 @@ class VersionTests(unittest.TestCase):
         ):
             with (
                 self.subTest(message=message),
-                patch('release.history', return_value=('1.2.3', [message])),
+                patch('release.release_history', return_value=('1.2.3', [message])),
             ):
-                self.assertEqual(release.bump(), expected)
+                self.assertEqual(release.next_version(), expected)
 
     def test_explicit(self) -> None:
-        with patch('release.history', return_value=('1.2.3', [])):
-            self.assertEqual(release.bump('major'), '2.0.0')
-            self.assertEqual(release.bump('minor'), '1.3.0')
-            self.assertEqual(release.bump('patch'), '1.2.4')
+        with patch('release.release_history', return_value=('1.2.3', [])):
+            self.assertEqual(release.next_version('major'), '2.0.0')
+            self.assertEqual(release.next_version('minor'), '1.3.0')
+            self.assertEqual(release.next_version('patch'), '1.2.4')
 
     def test_invalid_versions(self) -> None:
         for value in ('1.0', '01.2.3', '1.2.3-rc1'):
@@ -705,7 +736,7 @@ class VersionTests(unittest.TestCase):
                         (
                             'make',
                             '--no-print-directory',
-                            'release.number',
+                            'release.version.next',
                             f'PYTHON={sys.executable}',
                             f'VERSION_BUMP={mode}',
                             f'VERSION_ARGS=--ref {ref}',
@@ -726,7 +757,7 @@ class VersionTests(unittest.TestCase):
                     (
                         'make',
                         '--no-print-directory',
-                        'release.number',
+                        'release.version.next',
                         f'PYTHON={sys.executable}',
                         argument,
                     ),
@@ -876,7 +907,7 @@ class VersionTests(unittest.TestCase):
                 '-n',
                 '-o',
                 'venv.ensure',
-                'release.candidate',
+                'release.candidate.prepare',
                 f'PYTHON={sys.executable}',
                 'VERSION_BUMP=minor',
                 'VERSION_ARGS=--minimum-version 2.0.0',
@@ -884,5 +915,7 @@ class VersionTests(unittest.TestCase):
             cwd=root,
             text=True,
         )
-        self.assertIn('src/release.py make minor --minimum-version 2.0.0', command)
+        self.assertIn(
+            'src/release.py prepare-candidate minor --minimum-version 2.0.0', command
+        )
         self.assertNotIn('pull_request.py', command)

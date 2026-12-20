@@ -10,22 +10,22 @@ import sys
 import time
 from pathlib import Path
 
-from release import BACKPORT
 from release import BACKPORT_BRANCH
+from release import BACKPORT_PREFIX
 from release import CANDIDATE
-from release import HOTFIX
+from release import HOTFIX_PREFIX
 from release import MAIN
 from release import NOMINATION
 from release import PRODUCTION
-from release import SYNC
 from release import SYNC_BRANCH
+from release import SYNC_PREFIX
 from release import ReleaseTransition
+from release import classify_transition
 from release import git_succeeds
 from release import git_text as git
 from release import published_release
 from release import revision_version
 from release import tag_message
-from release import transition
 from release import version_tuple
 
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
@@ -38,7 +38,7 @@ BOT_IDENTITY = (
 )
 
 
-def unchanged(*args: str) -> bool:
+def diff_is_empty(*args: str) -> bool:
     """
     Check whether a Git diff is empty.
     """
@@ -49,7 +49,7 @@ def publish(operation: str) -> None:
     """
     Compare prepared changes with the open PR and publish eligible updates.
     """
-    if operation == 'release.candidate':
+    if operation == 'submit-candidate':
         hotfix = os.environ.get('HOTFIX_BRANCH', '')
         if hotfix:
             escalate(hotfix)
@@ -64,24 +64,24 @@ def publish(operation: str) -> None:
     )
     paths = ('src/rfc5646/data/', 'LICENSES/README.markdown')
     stage = ('add', '-u', '--', *paths)
-    if not unchanged('--cached'):
+    if not diff_is_empty('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
-    if unchanged('--', *paths):
+    if diff_is_empty('--', *paths):
         print('Prepared files are unchanged.')
         return
     base = os.environ.get('BASE_BRANCH')
     repository = os.environ.get('GH_REPO')
     if not base or not repository:
         raise ValueError('Set BASE_BRANCH and GH_REPO to the target repository.')
-    previous = remote_tip(branch)
-    existing_pr = git_prs(branch, base)
+    previous = remote_branch_tip(branch)
+    existing_pr = find_open_pull_requests(branch, base)
     if existing_pr:
         if not previous:
             raise ValueError('The open pull request has no remote branch.')
         git('fetch', '--no-tags', 'origin', previous, remote=True)
     git(*stage)
-    if unchanged('--cached') or (
-        existing_pr and unchanged('--cached', previous, '--', *paths)
+    if diff_is_empty('--cached') or (
+        existing_pr and diff_is_empty('--cached', previous, '--', *paths)
     ):
         git('restore', '--staged', '--', *paths)
         print('The prepared files already match the existing candidate.')
@@ -92,17 +92,17 @@ def publish(operation: str) -> None:
     if existing_pr:
         print(f'Updated {existing_pr}')
     else:
-        create_pr(branch, base, message, body)
+        create_pull_request(branch, base, message, body)
 
 
-def ancestor(old: str, new: str) -> bool:
+def is_ancestor(old: str, new: str) -> bool:
     """
     Check whether a revision is included in another revision.
     """
     return git_succeeds('merge-base', '--is-ancestor', old, new)
 
 
-def remote_tip(branch: str) -> str:
+def remote_branch_tip(branch: str) -> str:
     """
     Resolve the remote branch tip, if present.
     """
@@ -128,7 +128,7 @@ def push_branch(
     git('push', *options, 'origin', *refs, remote=True)
 
 
-def create_pr(head: str, base: str, title: str, body: str) -> None:
+def create_pull_request(head: str, base: str, title: str, body: str) -> None:
     """
     Create a pull request on the configured repository.
     """
@@ -152,15 +152,15 @@ def create_pr(head: str, base: str, title: str, body: str) -> None:
     )
 
 
-def open_pr(head: str, base: str, title: str) -> None:
+def ensure_pull_request(head: str, base: str, title: str) -> None:
     """
     Create a release transition PR if one does not already exist.
     """
-    if not git_prs(head, base):
-        create_pr(head, base, title, title)
+    if not find_open_pull_requests(head, base):
+        create_pull_request(head, base, title, title)
 
 
-def git_prs(head: str, base: str) -> str:
+def find_open_pull_requests(head: str, base: str) -> str:
     """
     Find an open same-repository transition PR.
     """
@@ -190,26 +190,26 @@ def nomination_eligibility() -> tuple[str, str]:
     """
     Determine whether to prepare, recover or defer a regular release candidate.
     """
-    if not unchanged('--cached'):
+    if not diff_is_empty('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
-    production = remote_tip(PRODUCTION)
-    candidate = remote_tip(CANDIDATE)
+    production = remote_branch_tip(PRODUCTION)
+    candidate = remote_branch_tip(CANDIDATE)
     if not production or not candidate:
         raise ValueError('Initialize release branches from the latest published tag.')
     git('fetch', 'origin', production, candidate, remote=True)
-    if not ancestor(candidate, production):
+    if not is_ancestor(candidate, production):
         print('Preserving active release candidate.')
         return 'blocked', ''
-    if git_prs(NOMINATION, CANDIDATE):
+    if find_open_pull_requests(NOMINATION, CANDIDATE):
         print('Preserving active nomination PR.')
         return 'blocked', ''
-    previous = remote_tip(NOMINATION)
+    previous = remote_branch_tip(NOMINATION)
     if previous:
         git('fetch', 'origin', previous, remote=True)
-        if not ancestor(previous, candidate):
+        if not is_ancestor(previous, candidate):
             print('Recovering a previously prepared nomination.')
             return 'recover', previous
-    if not ancestor(production, 'HEAD'):
+    if not is_ancestor(production, 'HEAD'):
         print('Waiting for production backport before nomination.')
         return 'blocked', previous
     return 'ready', previous
@@ -219,22 +219,22 @@ def hotfix_eligibility(hotfix: str) -> tuple[str, str, str] | None:
     """
     Check a hotfix independently of the current release candidate.
     """
-    if not hotfix.startswith(HOTFIX):
+    if not hotfix.startswith(HOTFIX_PREFIX):
         raise ValueError('Invalid hotfix branch.')
-    if not unchanged('--cached'):
+    if not diff_is_empty('--cached'):
         raise ValueError('The staging area must be empty.')
     head = git('rev-parse', 'HEAD')
-    production = remote_tip(PRODUCTION)
+    production = remote_branch_tip(PRODUCTION)
     if not production:
         raise ValueError('Initialize release branches from the latest published tag.')
     git('fetch', 'origin', production, remote=True)
-    if not ancestor(production, head):
+    if not is_ancestor(production, head):
         print('Integrate current production before preparing the hotfix.')
         return None
-    previous = remote_tip(hotfix)
+    previous = remote_branch_tip(hotfix)
     if previous:
         git('fetch', 'origin', previous, remote=True)
-        if not ancestor(previous, head):
+        if not is_ancestor(previous, head):
             print('Include existing remote hotfix changes before preparation.')
             return None
     return head, production, previous
@@ -254,20 +254,20 @@ def escalate(hotfix: str) -> None:
     if revisions is None:
         return
     head, production, previous = revisions
-    if not unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
+    if not diff_is_empty('--', 'pyproject.toml', 'CHANGELOG.markdown'):
         git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
         bot_commit('build(release): prepare hotfix')
     if (
-        remote_tip(PRODUCTION) != production
-        or remote_tip(hotfix) != previous
-        or not ancestor(head, 'HEAD')
+        remote_branch_tip(PRODUCTION) != production
+        or remote_branch_tip(hotfix) != previous
+        or not is_ancestor(head, 'HEAD')
     ):
         raise ValueError(
             'Hotfix revisions changed during escalation. Retry preparation.'
         )
     if git('rev-parse', 'HEAD') != previous:
         push_branch(hotfix, previous)
-    open_pr(hotfix, PRODUCTION, ReleaseTransition.HOTFIX.capitalize())
+    ensure_pull_request(hotfix, PRODUCTION, ReleaseTransition.HOTFIX.capitalize())
 
 
 def preflight() -> None:
@@ -302,14 +302,16 @@ def nominate() -> None:
     if status == 'blocked':
         return
     if status == 'recover':
-        open_pr(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
+        ensure_pull_request(
+            NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize()
+        )
         return
-    if unchanged('--', 'pyproject.toml', 'CHANGELOG.markdown'):
+    if diff_is_empty('--', 'pyproject.toml', 'CHANGELOG.markdown'):
         return
     git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
     bot_commit('build(release): prepare release candidate')
     push_branch(NOMINATION, previous)
-    open_pr(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
+    ensure_pull_request(NOMINATION, CANDIDATE, ReleaseTransition.NOMINATE.capitalize())
 
 
 def bot_commit(message: str) -> None:
@@ -323,18 +325,18 @@ def verify_transition(pr: dict, merge: str) -> None:
     """
     Ensure promotion and hotfixes contain the current production revision.
     """
-    kind = transition(pr)
+    kind = classify_transition(pr)
     if kind is None:
         raise ValueError('Invalid release transition.')
     if kind is ReleaseTransition.DEVELOPMENT:
         return
-    production = remote_tip(PRODUCTION)
+    production = remote_branch_tip(PRODUCTION)
     git('fetch', 'origin', production, remote=True)
-    if kind is not ReleaseTransition.NOMINATE and not ancestor(
+    if kind is not ReleaseTransition.NOMINATE and not is_ancestor(
         production, pr['head']['sha']
     ):
         raise ValueError('Integrate current production before merging this release PR.')
-    if pr['head']['ref'].startswith((SYNC, BACKPORT)) and not ancestor(
+    if pr['head']['ref'].startswith((SYNC_PREFIX, BACKPORT_PREFIX)) and not is_ancestor(
         pr['base']['sha'], pr['head']['sha']
     ):
         raise ValueError('Refresh the integration PR from the current destination.')
@@ -357,15 +359,15 @@ def reconcile() -> None:
     """
     Open eligible production integration and promotion pull requests.
     """
-    production = remote_tip(PRODUCTION)
-    candidate = remote_tip(CANDIDATE)
-    main = remote_tip(MAIN)
+    production = remote_branch_tip(PRODUCTION)
+    candidate = remote_branch_tip(CANDIDATE)
+    main = remote_branch_tip(MAIN)
     if not all((production, candidate, main)):
         return
     git('fetch', 'origin', production, candidate, main, remote=True)
-    backport = not ancestor(production, main)
-    active_candidate = not ancestor(candidate, production)
-    synchronize = active_candidate and not ancestor(production, candidate)
+    backport = not is_ancestor(production, main)
+    active_candidate = not is_ancestor(candidate, production)
+    synchronize = active_candidate and not is_ancestor(production, candidate)
     if backport or synchronize:
         if published_release(production):
             if backport:
@@ -377,10 +379,12 @@ def reconcile() -> None:
                 'Deferring production integration until PyPI publication is complete.'
             )
     if active_candidate and not synchronize:
-        open_pr(CANDIDATE, PRODUCTION, ReleaseTransition.PROMOTE.capitalize())
+        ensure_pull_request(
+            CANDIDATE, PRODUCTION, ReleaseTransition.PROMOTE.capitalize()
+        )
 
 
-def integration_prs(branch: str) -> list[dict]:
+def find_integration_pull_requests(branch: str) -> list[dict]:
     """
     List open same-repository integration PRs targeting a destination.
     """
@@ -402,16 +406,16 @@ def integration_prs(branch: str) -> list[dict]:
         for page in pages
         for pr in page
         if (pr['head'].get('repo') or {}).get('full_name') == repository
-        and transition(pr)
+        and classify_transition(pr)
         in (ReleaseTransition.BACKPORT, ReleaseTransition.SYNCHRONIZE)
     ]
 
 
-def integration_pr(branch: str, name: str) -> bool:
+def check_integration_pull_request(branch: str, name: str) -> bool:
     """
     Check for an existing integration, deferring legacy or competing PRs.
     """
-    existing = integration_prs(branch)
+    existing = find_integration_pull_requests(branch)
     if len(existing) > 1 or (existing and existing[0]['head']['ref'] != name):
         numbers = ', '.join(f'#{pr["number"]}' for pr in existing)
         raise ValueError(
@@ -441,14 +445,14 @@ def integrate(production: str, target: str, branch: str) -> None:
     from release import reconcile_metadata
 
     name = SYNC_BRANCH if branch == CANDIDATE else BACKPORT_BRANCH
-    integration_pr(branch, name)
-    previous = remote_tip(name)
+    check_integration_pull_request(branch, name)
+    previous = remote_branch_tip(name)
     refresh = True
     if previous:
         git('fetch', 'origin', previous, remote=True)
-        if ancestor(production, previous) and ancestor(target, previous):
+        if is_ancestor(production, previous) and is_ancestor(target, previous):
             refresh = False
-        elif not ancestor(previous, target) and not generated_integration(previous):
+        elif not is_ancestor(previous, target) and not generated_integration(previous):
             raise ValueError(
                 f'Preserving manual changes on {name}. '
                 'Refresh the existing PR manually.'
@@ -481,20 +485,23 @@ def integrate(production: str, target: str, branch: str) -> None:
         except (ValueError, OSError, subprocess.CalledProcessError):
             git('merge', '--abort')
             raise
-    if remote_tip(PRODUCTION) != production or remote_tip(branch) != target:
+    if (
+        remote_branch_tip(PRODUCTION) != production
+        or remote_branch_tip(branch) != target
+    ):
         raise ValueError('Production or destination changed. Retry reconciliation.')
     if refresh:
         push_branch(name, previous)
-    if not integration_pr(branch, name):
+    if not check_integration_pull_request(branch, name):
         try:
-            create_pr(
+            create_pull_request(
                 name,
                 branch,
                 'Integrate production release',
                 'Integrate production release',
             )
         except subprocess.CalledProcessError:
-            if not integration_pr(branch, name):
+            if not check_integration_pull_request(branch, name):
                 raise
 
 
@@ -520,7 +527,7 @@ def merge_request(event: dict) -> dict | None:
         return None
     number = event['issue']['number']
     pr = api(f'repos/{repo}/pulls/{number}')
-    kind = transition(pr)
+    kind = classify_transition(pr)
     if (
         pr['state'] != 'open'
         or pr['draft']
@@ -564,7 +571,7 @@ def prepare_merge(event: dict) -> None:
     repo = os.environ['GH_REPO']
     # Only reuse runs whose workflow definition matches the trusted base.
     matching = None
-    if unchanged(base, merge, '--', '.github/workflows/test.yml'):
+    if diff_is_empty(base, merge, '--', '.github/workflows/test.yml'):
         runs = api(
             f'repos/{repo}/actions/workflows/test.yml/runs'
             f'?event=pull_request&head_sha={head}&per_page=100'
@@ -607,7 +614,7 @@ def merge_pull_request(event: dict) -> None:
     verify_transition(pr, merge)
     subjects = git('log', f'{base}..{head}', '--pretty=format:- %<(80,trunc)%s')
     message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
-    kind = transition(pr)
+    kind = classify_transition(pr)
     if kind is not ReleaseTransition.DEVELOPMENT:
         message = (
             f'merge(#{number}): {kind}, v{revision_version(merge)}'
@@ -671,25 +678,25 @@ def main() -> None:
     parser.add_argument(
         'operation',
         choices=(
-            'refresh.data',
-            'release.candidate',
-            'merge.prepare',
-            'merge',
-            'release.reconcile',
-            'release.preflight',
+            'submit-data-refresh',
+            'submit-candidate',
+            'prepare-merge',
+            'merge-pull-request',
+            'reconcile-releases',
+            'check-release-eligibility',
         ),
     )
     try:
         operation = parser.parse_args().operation
-        if operation in ('merge.prepare', 'merge'):
+        if operation in ('prepare-merge', 'merge-pull-request'):
             event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
-            if operation == 'merge.prepare':
+            if operation == 'prepare-merge':
                 prepare_merge(event)
             else:
                 merge_pull_request(event)
-        elif operation == 'release.reconcile':
+        elif operation == 'reconcile-releases':
             reconcile()
-        elif operation == 'release.preflight':
+        elif operation == 'check-release-eligibility':
             preflight()
         else:
             publish(operation)

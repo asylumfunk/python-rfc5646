@@ -28,7 +28,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python3 -B src/pull_request.py merge.prepare
+        run: python3 -B src/pull_request.py prepare-merge
   tests:
     needs: prepare
     if: needs.prepare.outputs.eligible == 'true' && needs.prepare.outputs.reuse != 'true'
@@ -58,4 +58,4 @@ jobs:
           TESTED_BASE: ${{ needs.prepare.outputs.base }}
           TESTED_HEAD: ${{ needs.prepare.outputs.head }}
           TESTED_MERGE: ${{ needs.prepare.outputs.merge }}
-        run: python3 -B src/pull_request.py merge
+        run: python3 -B src/pull_request.py merge-pull-request

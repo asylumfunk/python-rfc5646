@@ -27,7 +27,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           TWINE_NON_INTERACTIVE: '1'
-        run: make release.pypi PUBLISH_CHECK_ONLY=0
+        run: make release.pypi.publish PUBLISH_CHECK_ONLY=0
 
   release:
     needs: publish
@@ -64,4 +64,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: python3 -B src/pull_request.py release.reconcile
+        run: python3 -B src/pull_request.py reconcile-releases

@@ -187,7 +187,7 @@ access. Keep PyPI Trusted Publishing configured for `publish.yml`.
 
 ## Local preparation
 
-Use `make release.number VERSION_BUMP=auto` to calculate a version.
+Use `make release.version.next VERSION_BUMP=auto` to calculate a version.
 For nominations, start from a checkout of `main` with an empty staging area.
 Git uses your configured credentials for `origin`, and the GitHub CLI uses
 your local authentication. Release metadata commits use the GitHub Actions
@@ -203,8 +203,8 @@ Preflight reports `ready`, `recover`, or `blocked`. CI checks automatically
 and builds only when ready. Locally, when ready, run:
 
 ```sh
-make release.candidate
-make release.candidate.pr GH_REPO=asylumfunk/python-rfc5646
+make release.candidate.prepare
+make release.candidate.submit GH_REPO=asylumfunk/python-rfc5646
 ```
 
 The PR nominates `release/prepare` into `release/candidate`. A recovery
@@ -215,8 +215,8 @@ staging area. Optionally run preflight first, then prepare and escalate:
 
 ```sh
 make release.preflight HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646
-make release.candidate VERSION_BUMP=patch
-make release.candidate.pr HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646
+make release.candidate.prepare VERSION_BUMP=patch
+make release.candidate.submit HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646
 ```
 
 The hotfix PR targets `release/stable`. Supply `HOTFIX_BRANCH` to both
@@ -229,9 +229,9 @@ The hotfix push uses a Git lease. If PR creation fails after the push, rerun
 preparation from the updated remote hotfix branch to recover the escalation.
 To pin local revisions across commands, supply `EXPECTED_HEAD`,
 `EXPECTED_PRODUCTION`, and `EXPECTED_HOTFIX` from preflight output.
-Use `make release.pypi RELEASE_TAG=vX.Y.Z` to check tagged distributions.
+Use `make release.pypi.publish RELEASE_TAG=vX.Y.Z` to check tagged distributions.
 If publication fails, rerun the failed GitHub Actions jobs or repeat
-`make release.pypi RELEASE_TAG=vX.Y.Z PUBLISH_CHECK_ONLY=0` locally.
+`make release.pypi.publish RELEASE_TAG=vX.Y.Z PUBLISH_CHECK_ONLY=0` locally.
 Twine skips distributions already present on PyPI and uploads any missing
 distributions. Other upload errors still fail publication.
 
