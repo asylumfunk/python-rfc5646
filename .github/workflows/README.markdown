@@ -34,6 +34,72 @@ Run `make release.reconcile GH_REPO=asylumfunk/python-rfc5646` to recover missin
 integration or promotion PRs. Resolve application conflicts on an integration
 branch based on the destination, including the current production revision.
 
+### Branch history
+
+![Release branching strategy showing candidate nomination, an intervening hotfix, candidate synchronization, promotion and production backports](branching.svg)
+
+The example starts from `v0.2.0`, publishes a hotfix `v0.2.1` while
+`v0.3.0` is under test, and integrates production into the candidate before
+promotion. Each production tag triggers PyPI publication, followed by
+both documentation deployment and a backport PR.
+
+The [Graphviz source](branching.dot) can be regenerated from the repository
+root using Graphviz.
+
+```sh
+neato -n2 -Tsvg .github/workflows/branching.dot -o .github/workflows/branching.svg
+```
+
+<details>
+<summary>Mermaid GitGraph representation</summary>
+
+```mermaid
+gitGraph
+    commit id: "Published snapshot" tag: "v0.2.0"
+    branch "release/main"
+    checkout main
+    branch "release/dev"
+    checkout main
+    commit id: "Development"
+    branch "release/nominate"
+    commit id: "Freeze candidate"
+    commit id: "Prepare v0.3.0"
+    checkout "release/dev"
+    merge "release/nominate" id: "Nominate PR"
+    checkout main
+    branch "feature/example"
+    commit id: "Feature work"
+    checkout main
+    merge "feature/example" id: "Feature PR"
+    checkout "release/main"
+    branch "release/fix/example"
+    commit id: "Hotfix"
+    commit id: "Prepare v0.2.1"
+    checkout "release/main"
+    merge "release/fix/example" id: "Escalate PR" tag: "v0.2.1"
+    checkout main
+    commit id: "More development"
+    branch "release/integrate/main/hotfix"
+    merge "release/main" id: "Integrate hotfix into main"
+    checkout main
+    merge "release/integrate/main/hotfix" id: "Hotfix backport PR"
+    checkout "release/dev"
+    branch "release/integrate/dev/hotfix"
+    merge "release/main" id: "Integrate hotfix into candidate"
+    checkout "release/dev"
+    merge "release/integrate/dev/hotfix" id: "Synchronize PR"
+    checkout "release/main"
+    merge "release/dev" id: "Promote PR" tag: "v0.3.0"
+    checkout main
+    commit id: "Further development"
+    branch "release/integrate/main/candidate"
+    merge "release/main" id: "Integrate promoted release"
+    checkout main
+    merge "release/integrate/main/candidate" id: "Release backport PR"
+```
+
+</details>
+
 ## Repository rules
 
 In GitHub Settings → Rules → Rulesets, protect `release/main` and `release/dev`
