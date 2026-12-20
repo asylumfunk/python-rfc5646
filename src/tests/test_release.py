@@ -540,6 +540,108 @@ class VersionTests(unittest.TestCase):
     Verify automatic and explicit increments.
     """
 
+    def test_version_replacement_preserves_metadata(self) -> None:
+        """
+        Preserve comments, quotes, whitespace and unrelated version fields.
+        """
+        for quote in ("'", '"'):
+            with self.subTest(quote=quote):
+                text = (
+                    '[tool.example]\nversion = "9.0.0"\n\n'
+                    '[project] # metadata\n'
+                    f'  version  = {quote}2.0.0{quote} # release\n'
+                    'name = "example"\n'
+                )
+                self.assertEqual(
+                    release.replace_project_version(text, '1.2.3'),
+                    text.replace('2.0.0', '1.2.3'),
+                )
+                self.assertEqual(release.replace_project_version(text, '2.0.0'), text)
+
+    def test_version_replacement_rejects_invalid_metadata(self) -> None:
+        """
+        Reject missing, invalid and unsupported project version assignments.
+        """
+        for text in (
+            '[project]\nname = "example"\n',
+            '[project]\nversion = 123\n',
+            '[project]\nversion = "1.0"\n',
+            '[project]\nversion = "1.2.3"\nversion = "2.0.0"\n',
+            'project.version = "1.2.3"\n',
+            '[project]\n"version" = "1.2.3"\n',
+            '[tool.example]\nversion = "1.2.3"\n',
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                release.replace_project_version(text, '2.0.0')
+
+    def test_change_preserves_file_on_validation_failure(self) -> None:
+        """
+        Require an increasing valid version before writing metadata.
+        """
+        with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
+            text = '[project]\nversion = "1.2.3"\n'
+            release.METADATA.write_text(text)
+            for value in ('1.2.3', '1.2.2', 'invalid'):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    release.change(value)
+                self.assertEqual(release.METADATA.read_text(), text)
+            release.change('1.2.4')
+            self.assertEqual(
+                release.METADATA.read_text(), text.replace('1.2.3', '1.2.4')
+            )
+
+    def test_reconcile_metadata_validates_conflict_resolution(self) -> None:
+        """
+        Validate merged metadata before writing it during reconciliation.
+        """
+        notes = b'# Changelog\n\n## [Unreleased]\n'
+        snapshots = {
+            'production:pyproject.toml': b'[project]\nversion = "2.0.0"\n',
+            'target:pyproject.toml': b'[project]\nversion = "1.1.0"\n',
+            'base:pyproject.toml': b'[project]\nversion = "1.0.0"\n',
+            'production:CHANGELOG.markdown': notes,
+            'target:CHANGELOG.markdown': notes,
+        }
+
+        def git(*args: str) -> bytes:
+            if args[0] == 'show':
+                return snapshots[args[1]]
+            if args[0] == 'diff':
+                return b'pyproject.toml'
+            return b'base'
+
+        valid = '[project]\nversion = "2.0.0"\nname = "merged"\n'
+        for status, merged in (
+            (0, valid),
+            (0, '[project]\nversion = "1.0.0"\n'),
+            (0, '[project]\nversion = invalid\n'),
+            (1, 'conflict'),
+        ):
+            with (
+                self.subTest(status=status, merged=merged),
+                tempfile.TemporaryDirectory() as temporary,
+                chdir(temporary),
+                patch('release.git', side_effect=git),
+                patch(
+                    'release.subprocess.run',
+                    return_value=subprocess.CompletedProcess(
+                        ('git', 'merge-file'),
+                        status,
+                        stdout=merged,
+                    ),
+                ),
+            ):
+                release.METADATA.write_text('original')
+                release.CHANGELOG.write_text('original notes')
+                if merged == valid:
+                    release.reconcile_metadata('production', 'target', False)
+                    self.assertEqual(release.METADATA.read_text(), valid)
+                else:
+                    with self.assertRaises(ValueError):
+                        release.reconcile_metadata('production', 'target', False)
+                    self.assertEqual(release.METADATA.read_text(), 'original')
+                    self.assertEqual(release.CHANGELOG.read_text(), 'original notes')
+
     def test_bumps(self) -> None:
         for message, expected in (
             ('docs: notes', '1.2.3'),

@@ -106,23 +106,32 @@ def git_succeeds(*args: str) -> bool:
     return result.returncode == 0
 
 
+def project_version(document: dict[str, object]) -> str:
+    """
+    Read and validate the version in parsed project metadata.
+    """
+    project = document.get('project')
+    value = project.get('version') if isinstance(project, dict) else None
+    if not isinstance(value, str):
+        raise ValueError('Missing or invalid project.version.')
+    version_tuple(value)
+    return value
+
+
 def revision_version(ref: str) -> str:
     """
     Read package version metadata from a Git revision.
     """
-    return tomllib.loads(git('show', f'{ref}:{METADATA}').decode())['project'][
-        'version'
-    ]
+    return project_version(tomllib.loads(git('show', f'{ref}:{METADATA}').decode()))
 
 
 def published_release(production: str) -> bool:
     """
     Confirm the tagged production version has both distributions on PyPI.
     """
-    project = tomllib.loads(git('show', f'{production}:{METADATA}').decode())['project']
-    name = project['name']
-    version = project['version']
-    version_tuple(version)
+    document = tomllib.loads(git('show', f'{production}:{METADATA}').decode())
+    version = project_version(document)
+    name = document['project']['name']
     ref = f'refs/tags/v{version}'
     peeled = f'{ref}^{{}}'
     refs = {
@@ -309,35 +318,50 @@ def recorded_version() -> str:
     """
     Read the authoritative package version.
     """
-    return tomllib.loads(METADATA.read_text())['project']['version']
+    return project_version(tomllib.loads(METADATA.read_text()))
+
+
+def replace_project_version(text: str, value: str) -> str:
+    """
+    Replace the conventional project version assignment and verify the result.
+    """
+    version_tuple(value)
+    document = tomllib.loads(text)
+    previous = project_version(document)
+    section = re.search(
+        r'^[ \t]*\[project\][ \t]*(?:#[^\n]*)?\n.*?(?=^[ \t]*\[|\Z)',
+        text,
+        re.M | re.S,
+    )
+    if section is None:
+        raise ValueError('Missing conventional project table.')
+    updated, count = re.subn(
+        rf"""^([ \t]*version[ \t]*=[ \t]*)(['"])({re.escape(previous)})\2"""
+        r'(?=[ \t]*(?:#[^\n]*)?$)',
+        lambda match: f'{match[1]}{match[2]}{value}{match[2]}',
+        section[0],
+        flags=re.M,
+    )
+    if count != 1:
+        raise ValueError('Cannot update project version.')
+    result = text[: section.start()] + updated + text[section.end() :]
+    document['project']['version'] = value
+    if tomllib.loads(result) != document:
+        raise ValueError(
+            'Cannot update project version without changing other metadata.'
+        )
+    return result
 
 
 def change(value: str) -> None:
     """
     Increase the project version while preserving TOML formatting.
     """
-    previous = recorded_version()
+    text = METADATA.read_text()
+    previous = project_version(tomllib.loads(text))
     if version_tuple(value) <= version_tuple(previous):
         raise ValueError(f'Version must increase from {previous}.')
-    text = METADATA.read_text()
-    section = re.search(r'^\[project\]\s*\n.*?(?=^\[|\Z)', text, re.M | re.S)
-    if section is None:
-        raise ValueError('Missing project table.')
-    updated, count = re.subn(
-        r'^(\s*version\s*=\s*)([\'\"])[^\n]*?\2',
-        lambda match: f'{match[1]}{match[2]}{value}{match[2]}',
-        section[0],
-        flags=re.M,
-    )
-    if (
-        count != 1
-        or tomllib.loads(text[: section.start()] + updated + text[section.end() :])[
-            'project'
-        ]['version']
-        != value
-    ):
-        raise ValueError('Cannot update project version.')
-    METADATA.write_text(text[: section.start()] + updated + text[section.end() :])
+    METADATA.write_text(replace_project_version(text, value))
 
 
 def log(value: str, ref: str = 'HEAD') -> None:
@@ -447,12 +471,7 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
         base = git('merge-base', production, target).decode().strip()
 
         def normalized(ref: str) -> str:
-            return re.sub(
-                r'(?m)^version\s*=.*$',
-                f"version = '{current}'",
-                snapshot(ref, METADATA),
-                count=1,
-            )
+            return replace_project_version(snapshot(ref, METADATA), current)
 
         with tempfile.TemporaryDirectory() as directory:
             paths = [
@@ -468,16 +487,14 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
             )
             if result.returncode:
                 raise ValueError('Resolve non-version metadata conflicts manually.')
+            if project_version(tomllib.loads(result.stdout)) != current:
+                raise ValueError('Merged metadata does not match production version.')
             METADATA.write_text(result.stdout)
-    elif recorded_version() != current:
-        METADATA.write_text(
-            re.sub(
-                r'(?m)^version\s*=.*$',
-                f"version = '{current}'",
-                METADATA.read_text(),
-                count=1,
-            )
-        )
+    else:
+        text = METADATA.read_text()
+        updated = replace_project_version(text, current)
+        if updated != text:
+            METADATA.write_text(updated)
     for entry in reversed(published_entries):
         if entry['version'] == 'Unreleased':
             updated = f'{entry["heading"]}\n\n{notes}\n\n'

@@ -15,6 +15,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Validate project version updates consistently during release preparation and
+  production reconciliation, preserving unrelated metadata.
+
 - Preserve distinct development changelog entries during production backports
   by matching complete entries within their categories.
 

@@ -29,6 +29,8 @@ production tag to match its commit and both non-yanked distributions to
 be available on PyPI. Pending or failed verification defers integration;
 subsequent reconciliation retries it. Backports retain development notes unless
 production has published the complete entry under the same changelog category.
+Release preparation and integration validate stable versions and preserve
+unrelated TOML metadata when updating the conventional project version assignment.
 
 For hotfixes, branch from `release/stable` using `release/hotfix/NAME`, commit the
 fixes, and dispatch the version workflow on that branch with a patch bump.
