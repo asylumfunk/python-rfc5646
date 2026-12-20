@@ -17,6 +17,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Recover automated pull requests after interrupted creation, preserving pushed
+  commits and revalidating release candidates on fresh runners.
+
 - Serialize post-publication reconciliation with candidate preparation and release
   merges in the shared release concurrency group.
 

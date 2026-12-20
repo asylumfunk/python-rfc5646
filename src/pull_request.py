@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from contextlib import chdir
 from pathlib import Path
 
@@ -75,33 +76,37 @@ def publish(operation: str) -> None:
     stage = ('add', '-u', '--', *paths)
     if not diff_is_empty('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
-    if diff_is_empty('--', *paths):
-        print('Prepared files are unchanged.')
-        return
+    unchanged = diff_is_empty('--', *paths)
     base = os.environ.get('BASE_BRANCH')
     repository = os.environ.get('GH_REPO')
     if not base or not repository:
         raise ValueError('Set BASE_BRANCH and GH_REPO to the target repository.')
     previous = remote_branch_tip(branch)
+    if unchanged and not previous:
+        print('Prepared files are unchanged.')
+        return
     existing_pr = find_open_pull_requests(branch, base)
-    if existing_pr:
-        if not previous:
-            raise ValueError('The open pull request has no remote branch.')
-        git('fetch', '--no-tags', 'origin', previous, remote=True)
+    if existing_pr and not previous:
+        raise ValueError('The open pull request has no remote branch.')
+    if previous:
+        base_tip = remote_branch_tip(base)
+        git('fetch', '--no-tags', 'origin', previous, base_tip, remote=True)
+        pending = not is_ancestor(previous, base_tip) and not diff_is_empty(
+            base_tip, previous, '--', *paths
+        )
+        if unchanged or diff_is_empty(previous, '--', *paths):
+            if pending:
+                if remote_branch_tip(branch) != previous:
+                    raise ValueError('Refresh branch changed. Retry submission.')
+                ensure_pull_request(branch, base, message, body)
+            return
     git(*stage)
-    if diff_is_empty('--cached') or (
-        existing_pr and diff_is_empty('--cached', previous, '--', *paths)
-    ):
-        git('restore', '--staged', '--', *paths)
-        print('The prepared files already match the existing candidate.')
+    if diff_is_empty('--cached'):
         return
     identity = BOT_IDENTITY if os.environ.get('GITHUB_ACTIONS') == 'true' else ()
     git(*identity, 'commit', '-m', message)
     push_branch(branch, previous)
-    if existing_pr:
-        print(f'Updated {existing_pr}')
-    else:
-        create_pull_request(branch, base, message, body)
+    ensure_pull_request(branch, base, message, body)
 
 
 def is_ancestor(old: str, new: str) -> bool:
@@ -161,12 +166,24 @@ def create_pull_request(head: str, base: str, title: str, body: str) -> None:
     )
 
 
-def ensure_pull_request(head: str, base: str, title: str) -> None:
+def ensure_pull_request(
+    head: str,
+    base: str,
+    title: str,
+    body: str | None = None,
+    lookup: Callable[[str, str], str | bool] | None = None,
+) -> None:
     """
-    Create a release transition PR if one does not already exist.
+    Reuse a pull request and resolve ambiguous creation failures.
     """
-    if not find_open_pull_requests(head, base):
-        create_pull_request(head, base, title, title)
+    lookup = lookup or find_open_pull_requests
+    if lookup(head, base):
+        return
+    try:
+        create_pull_request(head, base, title, title if body is None else body)
+    except subprocess.CalledProcessError:
+        if not lookup(head, base):
+            raise
 
 
 def find_open_pull_requests(head: str, base: str) -> str:
@@ -243,10 +260,27 @@ def hotfix_eligibility(hotfix: str) -> tuple[str, str, str] | None:
     previous = remote_branch_tip(hotfix)
     if previous:
         git('fetch', 'origin', previous, remote=True)
-        if not is_ancestor(previous, head):
+        if not is_ancestor(previous, head) and not generated_preparation(
+            previous, head
+        ):
             print('Include existing remote hotfix changes before preparation.')
             return None
     return head, production, previous
+
+
+def generated_preparation(revision: str, parent: str) -> bool:
+    """
+    Recognize a metadata-only release preparation of the original checkout.
+    """
+    if len(parent.split()) != 1:
+        return False
+    identity = git('show', '-s', '--format=%ae%n%ce%n%s%n%P', revision)
+    if identity != (
+        f'{BOT_EMAIL}\n{BOT_EMAIL}\nbuild(release): prepare release candidate\n{parent}'
+    ):
+        return False
+    paths = set(git('diff', '--name-only', parent, revision).splitlines())
+    return bool(paths) and paths <= {str(METADATA), str(CHANGELOG)}
 
 
 def validate_submission(production: str, ref: str | None = None) -> bool:
@@ -299,6 +333,22 @@ def eligibility(branch: str) -> tuple[str, dict[str, str]]:
     else:
         revisions = hotfix_eligibility(branch)
         status = 'ready' if revisions else 'blocked'
+        if (
+            revisions
+            and context['target']
+            and (
+                generated_preparation(context['target'], context['head'])
+                or (
+                    context['head'] == context['target']
+                    and generated_preparation(
+                        context['target'],
+                        git('show', '-s', '--format=%P', context['target']),
+                    )
+                )
+            )
+        ):
+            if validate_submission(context['production'], context['target']):
+                status = 'recover'
         if revisions and revisions != (
             context['head'],
             context['production'],
@@ -427,14 +477,19 @@ def submit_candidate(branch: str) -> None:
         if not commit:
             print('No version increase required.')
             return
-    elif record and previous and record['commit'] == previous:
+    elif record and previous and record['commit'] == previous and status == 'recover':
         # A successful push followed by failed PR creation advances the target.
         original = record['context']
         if any(
-            original[key] != context[key] for key in ('branch', 'production', 'base')
+            original[key] != context[key]
+            for key in ('branch', 'production', 'base', 'head')
         ):
             raise ValueError('Release revisions changed since preparation.')
         check_expected(context, original)
+        if record['fingerprint'] != source_fingerprint():
+            raise ValueError(
+                'Working tree changed since validation. Retry preparation.'
+            )
         commit = previous
     elif (
         not record and previous and (status == 'recover' or context['head'] == previous)
@@ -696,17 +751,12 @@ def integrate(production: str, target: str, branch: str) -> None:
         raise ValueError('Production or destination changed. Retry reconciliation.')
     if refresh:
         push_branch(name, previous)
-    if not check_integration_pull_request(branch, name):
-        try:
-            create_pull_request(
-                name,
-                branch,
-                'Integrate production release',
-                'Integrate production release',
-            )
-        except subprocess.CalledProcessError:
-            if not check_integration_pull_request(branch, name):
-                raise
+    ensure_pull_request(
+        name,
+        branch,
+        'Integrate production release',
+        lookup=lambda head, base: check_integration_pull_request(base, head),
+    )
 
 
 def api(path: str) -> dict:

@@ -178,6 +178,25 @@ class PullRequestTests(TestCase):
         self.assertEqual(self.publish(), 0)
         self.assertEqual(self.log.read_text(encoding='utf-8').count('create\n'), 2)
 
+    def test_refresh_recovers_failed_creation(self) -> None:
+        """
+        Retry from both the pushed checkout and the original base.
+        """
+        self.snapshot.write_text('pending update')
+        original = self.gh.read_text()
+        self.gh.write_text(original + 'if [ "$2" = create ]; then exit 1; fi\n')
+        self.assertNotEqual(self.publish(), 0)
+        tip = self.git('rev-parse', 'origin/chore/data/refresh')
+        self.gh.write_text(original)
+        self.assertEqual(self.publish(), 0)
+        self.git('checkout', '--detach', 'main')
+        self.assertEqual(self.publish(), 0)
+        self.assertEqual(self.git('rev-parse', 'origin/chore/data/refresh'), tip)
+        self.git('push', 'origin', f'{tip}:main')
+        creates = self.log.read_text().count('create\n')
+        self.assertEqual(self.publish(), 0)
+        self.assertEqual(self.log.read_text().count('create\n'), creates)
+
     def test_publish_updates_licensing_metadata_only(self) -> None:
         """
         Publish date changes even when the snapshots are identical.
@@ -344,10 +363,12 @@ class PullRequestTests(TestCase):
                 self.git('ls-remote', 'origin', f'refs/heads/{branch}').split()[0],
                 commit,
             )
-            self.git('checkout', '--detach', commit)
             pull_request.PREPARATION.unlink()
+            self.assertEqual(pull_request.eligibility(branch)[0], 'recover')
             pull_request.escalate(branch)
-            self.assertEqual(validate.call_count, 2)
+            self.git('checkout', '--detach', commit)
+            pull_request.escalate(branch)
+            self.assertEqual(validate.call_count, 3)
             validate.assert_called_with('1.0.1', commit)
 
     def test_candidate_push_failure_and_stale_target(self) -> None:
@@ -1206,6 +1227,20 @@ class MergeRequestTests(TestCase):
             create.assert_not_called()
             ensure_pull_request('head', 'base', 'Title')
             create.assert_called_once_with('head', 'base', 'Title', 'Title')
+
+    def test_ambiguous_creation_failure(self) -> None:
+        """
+        Reuse a PR created before the CLI reported failure.
+        """
+        with (
+            patch('pull_request.find_open_pull_requests', side_effect=('', 'url')),
+            patch(
+                'pull_request.create_pull_request',
+                side_effect=CalledProcessError(1, 'gh'),
+            ) as create,
+        ):
+            ensure_pull_request('head', 'base', 'Title', 'Custom body')
+            create.assert_called_once_with('head', 'base', 'Title', 'Custom body')
 
     def test_only_exact_rocket(self) -> None:
         for body in (

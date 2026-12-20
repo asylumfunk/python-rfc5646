@@ -50,6 +50,17 @@ maintainer if outdated. Resolve conflicts using the current production and
 destination revisions. Finish or close any legacy integration PR before
 creating a reusable one.
 
+If PR creation fails after a successful push, retry the workflow or local
+submission command. Nomination and hotfix retries recover the prepared remote
+commit and validate distributions again when no local preparation record exists.
+Use `make release.candidate.submit GH_REPO=asylumfunk/python-rfc5646` for
+nomination, adding `HOTFIX_BRANCH=release/hotfix/NAME` for a hotfix.
+For reference data, retry
+`make refresh.data.submit BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`.
+Pending updates can be recovered even from a clean checkout, and closed refresh
+PRs can be recreated until their changes are merged. All submission commands
+check for an existing same-repository PR after an ambiguous creation failure.
+
 ### Standard release
 
 ![Standard release branching strategy showing a feature PR, candidate nomination, promotion and production backport](branching-standard.svg)
