@@ -16,17 +16,17 @@ If the package name is available and the project is new,
 
 ## Release branching
 
-Initialize `release/main` and `release/dev` from the latest published tag.
+Initialize `release/stable` and `release/candidate` from the latest published tag.
 Use `main` for development. The daily workflow prepares a frozen nomination
-on `release/nominate` and opens a PR into `release/dev`. Approve it with a
-rocket comment, then approve the promotion PR into `release/main`.
+on `release/prepare` and opens a PR into `release/candidate`. Approve it with a
+rocket comment, then approve the promotion PR into `release/stable`.
 The production merge creates the annotated tag atomically. Its subject is
 `build(release): vX.Y.Z`, followed by the matching changelog entry with
 underlined category headings (for example, `Added` followed by `=====`).
 PyPI publication triggers documentation deployment and the production
 backport PR.
 
-For hotfixes, branch from `release/main` using `release/fix/NAME`, commit the
+For hotfixes, branch from `release/stable` using `release/hotfix/NAME`, commit the
 fixes, and dispatch the version workflow on that branch with a patch bump.
 The workflow prepares metadata and opens the production PR. Production changes
 are integrated into active candidates through an approved synchronization PR.
@@ -57,33 +57,33 @@ neato -n2 -Tsvg .github/workflows/branching-standard.dot -o .github/workflows/br
 ```mermaid
 gitGraph
     commit id: "Published snapshot" tag: "v0.2.0"
-    branch "release/main"
+    branch "release/stable"
     checkout main
-    branch "release/dev"
+    branch "release/candidate"
     checkout main
     commit id: "Development"
     branch "feature/locale"
     commit id: "feat: add locale support"
     checkout main
     merge "feature/locale" id: "Feature PR for v0.3.0"
-    branch "release/nominate"
+    branch "release/prepare"
     commit id: "Freeze candidate"
     commit id: "Prepare v0.3.0"
-    checkout "release/dev"
-    merge "release/nominate" id: "Nominate PR"
+    checkout "release/candidate"
+    merge "release/prepare" id: "Nominate PR"
     checkout main
     branch "feature/next-release"
     commit id: "Feature work"
     checkout main
     merge "feature/next-release" id: "Feature PR for next release"
-    checkout "release/main"
-    merge "release/dev" id: "Promote PR" tag: "v0.3.0"
+    checkout "release/stable"
+    merge "release/candidate" id: "Promote PR" tag: "v0.3.0"
     checkout main
     commit id: "Further development"
-    branch "release/integrate/main/candidate"
-    merge "release/main" id: "Integrate promoted release"
+    branch "release/backport/candidate"
+    merge "release/stable" id: "Integrate promoted release"
     checkout main
-    merge "release/integrate/main/candidate" id: "Release backport PR"
+    merge "release/backport/candidate" id: "Release backport PR"
 ```
 
 </details>
@@ -112,57 +112,57 @@ neato -n2 -Tsvg .github/workflows/branching-hotfix.dot -o .github/workflows/bran
 ```mermaid
 gitGraph
     commit id: "Published snapshot" tag: "v0.2.0"
-    branch "release/main"
+    branch "release/stable"
     checkout main
-    branch "release/dev"
+    branch "release/candidate"
     checkout main
     commit id: "Development"
     branch "feature/locale"
     commit id: "feat: add locale support"
     checkout main
     merge "feature/locale" id: "Feature PR for v0.3.0"
-    branch "release/nominate"
+    branch "release/prepare"
     commit id: "Freeze candidate"
     commit id: "Prepare v0.3.0"
-    checkout "release/dev"
-    merge "release/nominate" id: "Nominate PR"
+    checkout "release/candidate"
+    merge "release/prepare" id: "Nominate PR"
     checkout main
     branch "feature/next-release"
     commit id: "Feature work"
     checkout main
     merge "feature/next-release" id: "Feature PR for next release"
-    checkout "release/main"
-    branch "release/fix/example"
+    checkout "release/stable"
+    branch "release/hotfix/example"
     commit id: "Hotfix"
     commit id: "Prepare v0.2.1"
-    checkout "release/main"
-    merge "release/fix/example" id: "Escalate PR" tag: "v0.2.1"
+    checkout "release/stable"
+    merge "release/hotfix/example" id: "Escalate PR" tag: "v0.2.1"
     checkout main
     commit id: "More development"
-    branch "release/integrate/main/hotfix"
-    merge "release/main" id: "Integrate hotfix into main"
+    branch "release/backport/hotfix"
+    merge "release/stable" id: "Integrate hotfix into main"
     checkout main
-    merge "release/integrate/main/hotfix" id: "Hotfix backport PR"
-    checkout "release/dev"
-    branch "release/integrate/dev/hotfix"
-    merge "release/main" id: "Integrate hotfix into candidate"
-    checkout "release/dev"
-    merge "release/integrate/dev/hotfix" id: "Synchronize PR"
-    checkout "release/main"
-    merge "release/dev" id: "Promote PR" tag: "v0.3.0"
+    merge "release/backport/hotfix" id: "Hotfix backport PR"
+    checkout "release/candidate"
+    branch "release/sync/hotfix"
+    merge "release/stable" id: "Integrate hotfix into candidate"
+    checkout "release/candidate"
+    merge "release/sync/hotfix" id: "Synchronize PR"
+    checkout "release/stable"
+    merge "release/candidate" id: "Promote PR" tag: "v0.3.0"
     checkout main
     commit id: "Further development"
-    branch "release/integrate/main/candidate"
-    merge "release/main" id: "Integrate promoted release"
+    branch "release/backport/candidate"
+    merge "release/stable" id: "Integrate promoted release"
     checkout main
-    merge "release/integrate/main/candidate" id: "Release backport PR"
+    merge "release/backport/candidate" id: "Release backport PR"
 ```
 
 </details>
 
 ## Repository rules
 
-In GitHub Settings → Rules → Rulesets, protect `release/main` and `release/dev`
+In GitHub Settings → Rules → Rulesets, protect `release/stable` and `release/candidate`
 against deletion, non-fast-forward updates and unauthorized updates. Require
 pull requests and permit merge commits. Grant the dedicated merge credential
 owner an always-allow bypass for controlled tested pushes. Restrict creation

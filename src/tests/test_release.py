@@ -102,7 +102,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(release.release_commit('v0.1.0'), 'commit')
                 if actions == 'true':
                     git.assert_any_call(
-                        'merge-base', '--is-ancestor', 'commit', 'origin/release/main'
+                        'merge-base', '--is-ancestor', 'commit', 'origin/release/stable'
                     )
                 self.assertEqual(git.call_count, len(outputs))
 

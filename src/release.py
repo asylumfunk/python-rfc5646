@@ -18,6 +18,7 @@ VERSION = rf'{NUMBER}\.{NUMBER}\.{NUMBER}'
 MODES = ('auto', 'major', 'minor', 'patch')
 METADATA = Path('pyproject.toml')
 CHANGELOG = Path('CHANGELOG.markdown')
+PRODUCTION = 'release/stable'
 
 
 def git(*args: str) -> bytes:
@@ -65,7 +66,7 @@ def release_commit(tag: str) -> str:
 
     revision = commit.decode().strip()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
-        git('merge-base', '--is-ancestor', revision, 'origin/release/main')
+        git('merge-base', '--is-ancestor', revision, f'origin/{PRODUCTION}')
     metadata = tomllib.loads(git('show', f'{revision}:pyproject.toml').decode())
     if metadata['project']['version'] != tag[1:]:
         raise ValueError(f'{tag} must match the tagged pyproject.toml version.')

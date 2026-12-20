@@ -81,24 +81,24 @@ digraph release_flow {
 
     // Labels are separate nodes so the timeline remains stable when text changes.
     node [shape=plaintext, style="", fixedsize=false, fontname="sans-serif", fontsize=13, fontcolor="#26374b"];
-    prod_label [pos="83,390!", label="release/main", fontcolor="#26374b", fontsize=15];
-    dev_label [pos="83,220!", label="release/dev", fontcolor="#235fa3", fontsize=15];
+    prod_label [pos="83,390!", label="release/stable", fontcolor="#26374b", fontsize=15];
+    dev_label [pos="83,220!", label="release/candidate", fontcolor="#235fa3", fontsize=15];
     main_label [pos="83,40!", label="main", fontcolor="#16744d", fontsize=15];
     initial [pos="210,440!", label="Initial published snapshot\nv0.2.0", fontsize=12];
-    nomination [pos="490,173!", label="release/nominate\nPrepare v0.3.0 + changelog", fontcolor="#235fa3"];
+    nomination [pos="490,173!", label="release/prepare\nPrepare v0.3.0 + changelog", fontcolor="#235fa3"];
     nominate_pr [pos="745,180!", label="1. Nominate (PR)", fontcolor="#235fa3"];
     first_feature_label [pos="345,-76!", label="feat: add locale support\nFeature PR → minor bump", fontcolor="#16744d"];
     feature_label [pos="596,-76!", label="Feature development\nfor next release (PR)", fontcolor="#16744d"];
-    hotfix_label [pos="825,530!", label="release/fix/*\nPrepare patch", fontcolor="#ab4227"];
+    hotfix_label [pos="825,530!", label="release/hotfix/*\nPrepare patch", fontcolor="#ab4227"];
     hotfix_pr [pos="947,468!", label="2. Escalate (PR)", fontcolor="#ab4227"];
     hotfix_tag [pos="880,361!", label="v0.2.1", fontsize=12];
-    sync_label [pos="1130,341!", label="release/integrate/dev/*", fontcolor="#235fa3"];
+    sync_label [pos="1130,341!", label="release/sync/*", fontcolor="#235fa3"];
     sync_pr [pos="1270,245!", label="3. Synchronize (PR)", fontcolor="#235fa3"];
     promote_pr [pos="1380,357!", label="4. Promote (PR)", fontcolor="#235fa3"];
     release_tag [pos="1270,420!", label="v0.3.0", fontsize=12];
-    backport_label1 [pos="935,155!", label="release/integrate/main/*", fontcolor="#16744d"];
+    backport_label1 [pos="935,155!", label="release/backport/*", fontcolor="#16744d"];
     backport_pr1 [pos="1155,95!", label="Backport (PR)", fontcolor="#16744d"];
-    backport_label2 [pos="1560,155!", label="release/integrate/main/*", fontcolor="#16744d"];
+    backport_label2 [pos="1560,155!", label="release/backport/*", fontcolor="#16744d"];
     backport_pr2 [pos="1570,95!", label="5. Backport (PR)", fontcolor="#16744d"];
     publishing [pos="1300,495!", shape=box, style="rounded,filled", fillcolor="#eef4fa", color="#a9bbcf", label="After each production tag\nPyPI → documentation + backport PR", margin="0.16,0.09"];
     p3 -> publishing [color="#8196ad", style=dotted, arrowhead=normal, penwidth=1.4];

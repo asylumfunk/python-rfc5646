@@ -2,7 +2,7 @@
 # =====
 # This workflow runs daily.
 # It opens or updates a pull request when a release candidate version changes.
-# Reserve branch `release/nominate` for the workflow.
+# Reserve branch `release/prepare` for the workflow.
 #
 # Setup
 # =====
@@ -37,7 +37,7 @@ concurrency:
   group: release-candidate
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/fix/'))
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/hotfix/'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -60,12 +60,12 @@ jobs:
           git checkout --detach "$GITHUB_SHA"
       - name: Prepare release candidate
         env:
-          VERSION_BUMP: ${{ startsWith(github.ref, 'refs/heads/release/fix/') && (inputs.bump == 'auto' && 'patch' || inputs.bump) || inputs.bump || 'auto' }}
+          VERSION_BUMP: ${{ startsWith(github.ref, 'refs/heads/release/hotfix/') && (inputs.bump == 'auto' && 'patch' || inputs.bump) || inputs.bump || 'auto' }}
         run: make release.candidate
       - name: Publish release candidate
         env:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           BASE_BRANCH: main
-          HOTFIX_BRANCH: ${{ startsWith(github.ref, 'refs/heads/release/fix/') && github.ref_name || '' }}
+          HOTFIX_BRANCH: ${{ startsWith(github.ref, 'refs/heads/release/hotfix/') && github.ref_name || '' }}
         run: make release.candidate.pr

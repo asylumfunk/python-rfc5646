@@ -213,12 +213,20 @@ class PullRequestTests(TestCase):
         from pull_request import transition
 
         for head, base, expected in (
-            ('release/nominate', 'release/dev', 'nominate release candidate'),
-            ('release/dev', 'release/main', 'promote release candidate'),
-            ('release/fix/urgent', 'release/main', 'escalate release candidate'),
-            ('release/main', 'main', 'backport release candidate'),
-            ('release/main', 'release/dev', 'synchronize release candidate'),
-            ('feature', 'release/main', ''),
+            ('release/prepare', 'release/candidate', 'nominate release candidate'),
+            ('release/candidate', 'release/stable', 'promote release candidate'),
+            ('release/hotfix/urgent', 'release/stable', 'escalate release candidate'),
+            ('release/stable', 'main', 'backport release candidate'),
+            ('release/stable', 'release/candidate', 'synchronize release candidate'),
+            (
+                'release/sync/example',
+                'release/candidate',
+                'synchronize release candidate',
+            ),
+            ('release/backport/example', 'main', 'backport release candidate'),
+            ('release/sync/example', 'main', ''),
+            ('release/backport/example', 'release/candidate', ''),
+            ('feature', 'release/stable', ''),
         ):
             with self.subTest(head=head, base=base):
                 self.assertEqual(

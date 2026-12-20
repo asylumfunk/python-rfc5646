@@ -11,15 +11,16 @@ import time
 import tomllib
 from pathlib import Path
 
+from release import PRODUCTION
 from release import tag_message
 from release import version_tuple
 
 MAIN = 'main'
-CANDIDATE = 'release/dev'
-PRODUCTION = 'release/main'
-NOMINATION = 'release/nominate'
-HOTFIX = 'release/fix/'
-INTEGRATION = 'release/integrate/'
+CANDIDATE = 'release/candidate'
+NOMINATION = 'release/prepare'
+HOTFIX = 'release/hotfix/'
+SYNC = 'release/sync/'
+BACKPORT = 'release/backport/'
 
 
 def git(*args: str, remote: bool = False) -> str:
@@ -301,7 +302,7 @@ def transition(pr: dict) -> str:
     if base == CANDIDATE:
         if head == NOMINATION:
             return 'nominate release candidate'
-        if head == PRODUCTION or head.startswith(INTEGRATION + 'dev/'):
+        if head == PRODUCTION or head.startswith(SYNC):
             return 'synchronize release candidate'
         return ''
     if base == PRODUCTION:
@@ -310,7 +311,7 @@ def transition(pr: dict) -> str:
         if head.startswith(HOTFIX):
             return 'escalate release candidate'
         return ''
-    if base == MAIN and (head == PRODUCTION or head.startswith(INTEGRATION + 'main/')):
+    if base == MAIN and (head == PRODUCTION or head.startswith(BACKPORT)):
         return 'backport release candidate'
     return 'development' if base == MAIN and not head.startswith('release/') else ''
 
@@ -328,7 +329,7 @@ def verify_transition(pr: dict, merge: str) -> None:
         production, pr['head']['sha']
     ):
         raise ValueError('Integrate current production before merging this release PR.')
-    if pr['head']['ref'].startswith(INTEGRATION) and not ancestor(
+    if pr['head']['ref'].startswith((SYNC, BACKPORT)) and not ancestor(
         pr['base']['sha'], pr['head']['sha']
     ):
         raise ValueError('Recreate the integration PR from the current destination.')
@@ -365,7 +366,8 @@ def integrate(production: str, target: str, branch: str) -> None:
     """
     from release import reconcile_metadata
 
-    name = f'{INTEGRATION}{branch.split("/")[-1]}/{production[:12]}-{target[:12]}'
+    prefix = SYNC if branch == CANDIDATE else BACKPORT
+    name = f'{prefix}{production[:12]}-{target[:12]}'
     if git_prs(name, branch):
         return
     if not remote_tip(name):
