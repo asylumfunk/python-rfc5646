@@ -108,6 +108,36 @@ def revision_version(ref: str) -> str:
     ]
 
 
+def parse_changelog(text: str) -> tuple[str, list[str], list[re.Match[str]]]:
+    """
+    Extract the changelog body, reference links and version sections.
+
+    Section spans refer to the body without reference links, allowing callers
+    to replace notes while retaining surrounding headings and release history.
+    """
+    link_pattern = r'^\[[^\n]+?\]: .+$'
+    links = re.findall(link_pattern, text, re.M)
+    body = re.sub(link_pattern + r'\n?', '', text, flags=re.M).rstrip()
+    sections = list(
+        re.finditer(
+            r'^(?P<heading>## \[(?P<version>[^\]\n]+)\][^\n]*)'
+            r'(?:\n|\Z)(?P<notes>.*?)(?=^## |\Z)',
+            body,
+            re.M | re.S,
+        )
+    )
+    return body, links, sections
+
+
+def format_changelog(body: str, links: list[str]) -> str:
+    """
+    Render a changelog body followed by its reference links.
+    """
+    if links:
+        return body.rstrip() + '\n\n' + '\n'.join(links) + '\n'
+    return body.rstrip() + '\n'
+
+
 def tag_message(tag: str, ref: str = 'HEAD') -> str:
     """
     Format a release annotation from the specified commit's changelog.
@@ -115,14 +145,11 @@ def tag_message(tag: str, ref: str = 'HEAD') -> str:
     if not re.fullmatch(rf'v{VERSION}', tag):
         raise ValueError(f'Invalid release tag: {tag}')
     text = git('show', f'{ref}:{CHANGELOG}').decode()
-    entries = re.findall(
-        rf'^## \[{re.escape(tag[1:])}\][^\n]*\n(.*?)(?=^## |\Z)',
-        text,
-        re.M | re.S,
-    )
+    _, _, sections = parse_changelog(text)
+    entries = [section for section in sections if section['version'] == tag[1:]]
     if len(entries) != 1:
         raise ValueError(f'Expected exactly one changelog entry for {tag}.')
-    notes = re.sub(r'^\[[^\n]+?\]: .+\n?', '', entries[0], flags=re.M).strip()
+    notes = entries[0]['notes'].strip()
     notes = re.sub(
         r'^### (.+)(?:\n[ \t]*)*$',
         lambda match: f'{match[1]}\n' + '=' * len(match[1]),
@@ -252,14 +279,14 @@ def log(value: str, ref: str = 'HEAD') -> None:
     version_tuple(value)
     previous, messages = history(ref)
     text = CHANGELOG.read_text() if CHANGELOG.exists() else '# Changelog\n'
-    if re.search(rf'^## \[{re.escape(value)}\]', text, re.M):
+    body, links, sections = parse_changelog(text)
+    if any(section['version'] == value for section in sections):
         raise ValueError(f'Changelog already contains {value}.')
-    links = re.findall(r'^\[[^\n]+?\]: .+$', text, re.M)
-    body = re.sub(r'^\[[^\n]+?\]: .+\n?', '', text, flags=re.M).rstrip()
-    unreleased = re.search(
-        r'^## \[Unreleased\][^\n]*\n(.*?)(?=^## |\Z)', body, re.M | re.S
+    unreleased = next(
+        (section for section in sections if section['version'] == 'Unreleased'),
+        None,
     )
-    notes = unreleased[1].strip() if unreleased else ''
+    notes = unreleased['notes'].strip() if unreleased else ''
     if not re.search(r'^\s*[-*+] |^\s*\d+\. |^(?!\s*#)\S', notes, re.M):
         notes = '\n'.join(f'- {message.splitlines()[0]}' for message in messages)
     date = datetime.now(UTC).date().isoformat()
@@ -281,7 +308,7 @@ def log(value: str, ref: str = 'HEAD') -> None:
         f'[Unreleased]: {repository}/compare/v{value}...HEAD',
         f'[{value}]: {release_url}',
     ]
-    CHANGELOG.write_text(body.rstrip() + '\n\n' + '\n'.join(links) + '\n')
+    CHANGELOG.write_text(format_changelog(body, links))
 
 
 def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
@@ -292,21 +319,16 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
     def snapshot(ref: str, path: Path) -> str:
         return git('show', f'{ref}:{path}').decode()
 
-    def sections(text: str) -> dict[str, str]:
-        return dict(
-            re.findall(
-                r'^## \[([^\]]+)\][^\n]*\n(.*?)(?=^## |^\[[^\n]+?\]: |\Z)',
-                text,
-                re.M | re.S,
-            )
-        )
-
     published = snapshot(production, CHANGELOG)
     destination = snapshot(target, CHANGELOG)
     current = revision_version(production)
     pending = revision_version(target)
-    production_sections = sections(published)
-    target_sections = sections(destination)
+    body, links, published_entries = parse_changelog(published)
+    _, _, target_entries = parse_changelog(destination)
+    production_sections = {
+        entry['version']: entry['notes'] for entry in published_entries
+    }
+    target_sections = {entry['version']: entry['notes'] for entry in target_entries}
     notes = target_sections.get('Unreleased', '').strip()
     if candidate:
         notes = target_sections.get(pending, '').strip()
@@ -360,13 +382,11 @@ def reconcile_metadata(production: str, target: str, candidate: bool) -> None:
                 count=1,
             )
         )
-    updated = re.sub(
-        r'(^## \[Unreleased\][^\n]*\n).*?(?=^## |^\[[^\n]+?\]: |\Z)',
-        lambda match: match[1] + '\n' + notes + '\n\n',
-        published,
-        flags=re.M | re.S,
-    )
-    CHANGELOG.write_text(updated)
+    for entry in reversed(published_entries):
+        if entry['version'] == 'Unreleased':
+            updated = f'{entry["heading"]}\n\n{notes}\n\n'
+            body = body[: entry.start()] + updated + body[entry.end() :]
+    CHANGELOG.write_text(format_changelog(body, links))
     if candidate:
         value = (
             pending

@@ -172,6 +172,7 @@ class PullRequestTests(TestCase):
         base = self.git('rev-parse', 'HEAD')
         self.changelog.write_text(
             '# Changelog\n\n## [Unreleased]\n\n- nominated\n- new development\n'
+            '  with continued text.\n'
         )
         self.git('add', 'CHANGELOG.markdown')
         self.git('commit', '-m', 'Development notes')
@@ -179,7 +180,10 @@ class PullRequestTests(TestCase):
         self.git('checkout', '--detach', base)
         self.metadata.write_text('[project]\nversion = "1.1.0"\n')
         self.changelog.write_text(
-            '# Changelog\n\n## [Unreleased]\n\n## [1.1.0] - 2026-12-19\n\n- nominated\n'
+            '# Changelog\n\n## [Unreleased]\n\n'
+            '## [1.1.0] - 2026-12-19\n\n- nominated\n\n'
+            '[Unreleased]: https://example.com/compare/v1.1.0...HEAD\n'
+            '[1.1.0]: https://example.com/releases/v1.1.0\n'
         )
         self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
         self.git('commit', '-m', 'Production release')
@@ -209,7 +213,15 @@ class PullRequestTests(TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.changelog.read_text().count('- nominated'), 1)
-        self.assertIn('- new development', self.changelog.read_text())
+        self.assertIn(
+            '- new development\n  with continued text.', self.changelog.read_text()
+        )
+        self.assertTrue(
+            self.changelog.read_text().endswith(
+                '[Unreleased]: https://example.com/compare/v1.1.0...HEAD\n'
+                '[1.1.0]: https://example.com/releases/v1.1.0\n'
+            )
+        )
         self.assertIn('1.1.0', self.metadata.read_text())
 
     def test_release_transitions(self) -> None:

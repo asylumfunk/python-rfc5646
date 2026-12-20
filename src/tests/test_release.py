@@ -86,6 +86,64 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         publish.assert_not_called()
 
+    def test_release_log_and_tag_share_notes_and_links(self) -> None:
+        """
+        Move unreleased notes into a release and annotate the same content.
+        """
+        with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
+            release.METADATA.write_text(
+                '[project]\nversion = "0.3.0"\n[project.urls]\n'
+                'Repository = "https://example.com/repo"\n'
+            )
+            release.CHANGELOG.write_text(
+                '# Changelog\n\nIntroductory text.\n\n'
+                '## [Unreleased]\n\n### Added\n\n'
+                '- Locale support with\n  continued text.\n\n'
+                '### Fixed\n\n- Validation.\n\n'
+                '## [0.2.0] - 2026-12-19\n\n- Older release.\n\n'
+                '[Unreleased]: https://example.com/repo/compare/v0.2.0...HEAD\n'
+                '[0.2.0]: https://example.com/repo/releases/tag/v0.2.0\n'
+            )
+            with patch('release.history', return_value=('0.2.0', ['feat: new'])):
+                release.log('0.3.0')
+            text = release.CHANGELOG.read_text()
+            self.assertIn('Introductory text.', text)
+            self.assertIn('## [Unreleased]\n\n## [0.3.0]', text)
+            self.assertIn('## [0.2.0] - 2026-12-19\n\n- Older release.', text)
+            self.assertTrue(
+                text.endswith(
+                    '[Unreleased]: https://example.com/repo/compare/v0.3.0...HEAD\n'
+                    '[0.3.0]: https://example.com/repo/compare/v0.2.0...v0.3.0\n'
+                    '[0.2.0]: https://example.com/repo/releases/tag/v0.2.0\n'
+                )
+            )
+            with patch('release.git', return_value=text.encode()):
+                self.assertEqual(
+                    release.tag_message('v0.3.0'),
+                    'build(release): v0.3.0\n\nAdded\n=====\n'
+                    '- Locale support with\n  continued text.\n\n'
+                    'Fixed\n=====\n- Validation.',
+                )
+
+    def test_release_log_falls_back_to_commit_history(self) -> None:
+        """
+        Insert release notes from history when the unreleased section is missing.
+        """
+        with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
+            release.METADATA.write_text(
+                '[project]\nversion = "0.1.0"\n[project.urls]\n'
+                'Repository = "https://example.com/repo"\n'
+            )
+            release.CHANGELOG.write_text('# Changelog\n')
+            with patch('release.history', return_value=('0.0.0', ['feat: new'])):
+                release.log('0.1.0')
+                with self.assertRaisesRegex(ValueError, 'already contains'):
+                    release.log('0.1.0')
+            text = release.CHANGELOG.read_text()
+            self.assertIn('## [Unreleased]\n\n## [0.1.0]', text)
+            self.assertIn('- feat: new', text)
+            self.assertIn('[0.1.0]: https://example.com/repo/releases/tag/v0.1.0', text)
+
     def test_tag_message_from_matching_release(self) -> None:
         """
         Preserve release notes and format category headings.
