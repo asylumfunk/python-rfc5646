@@ -2,6 +2,7 @@
 Test release versioning, candidate validation, and upload gating.
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -475,6 +476,91 @@ class VersionTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, '')
 
+    def test_venv_reuses_successful_dependency_installation(self) -> None:
+        """
+        Reuse development dependencies and retry failed or stale installs.
+        """
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        repository = Path(__file__).resolve().parents[2]
+        shutil.copyfile(repository / 'Makefile', root / 'Makefile')
+        inputs = (
+            'requirements-dev.txt',
+            'requirements.txt',
+            'pyproject.toml',
+        )
+        for name in inputs:
+            (root / name).touch()
+            os.utime(root / name, (1, 1))
+        interpreter = root / '.venv/bin/python'
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text(
+            '#!/bin/sh\n'
+            'case "$*" in\n'
+            '  "-m pip install -r requirements-dev.txt")\n'
+            '    echo install >> attempts\n'
+            '    [ ! -f fail-install ] ;;\n'
+            '  *) exit 0 ;;\n'
+            'esac\n'
+        )
+        interpreter.chmod(0o755)
+        marker = root / '.venv/.requirements-installed'
+        attempts = root / 'attempts'
+
+        def make(target: str, *, check: bool = True) -> subprocess.CompletedProcess:
+            return subprocess.run(
+                ('make', '--no-print-directory', target),
+                cwd=root,
+                capture_output=True,
+                check=check,
+            )
+
+        make('test')
+        self.assertTrue(marker.exists())
+        self.assertEqual(attempts.read_text().splitlines(), ['install'])
+        (root / 'src').mkdir()
+        (root / 'src/example.py').write_text('value = 1\n')
+        make('test')
+        self.assertEqual(attempts.read_text().splitlines(), ['install'])
+        for count, name in enumerate(inputs, start=2):
+            os.utime(marker, (2, 2))
+            os.utime(root / name, (3, 3))
+            make('venv.ensure')
+            self.assertEqual(len(attempts.read_text().splitlines()), count)
+            make('venv.ensure')
+            self.assertEqual(len(attempts.read_text().splitlines()), count)
+            os.utime(root / name, (1, 1))
+
+        make('venv.install')
+        self.assertEqual(len(attempts.read_text().splitlines()), 5)
+        (root / 'fail-install').touch()
+        self.assertNotEqual(make('venv.install', check=False).returncode, 0)
+        self.assertFalse(marker.exists())
+        (root / 'fail-install').unlink()
+        make('venv.ensure')
+        self.assertTrue(marker.exists())
+        self.assertEqual(len(attempts.read_text().splitlines()), 7)
+
+        shutil.copy2(interpreter, root / 'python-template')
+        interpreter.unlink()
+        bootstrap = root / 'bootstrap'
+        bootstrap.write_text(
+            '#!/bin/sh\nmkdir -p "$3/bin"\ncp python-template "$3/bin/python"\n'
+        )
+        bootstrap.chmod(0o755)
+        subprocess.run(
+            (
+                'make',
+                '--no-print-directory',
+                'venv.ensure',
+                'BOOTSTRAP_PYTHON=./bootstrap',
+            ),
+            cwd=root,
+            capture_output=True,
+            check=True,
+        )
+        self.assertTrue(marker.exists())
+        self.assertEqual(len(attempts.read_text().splitlines()), 8)
+
     def test_format_target_checks_or_formats_source(self) -> None:
         """
         Check-only mode rejects formatting differences without rewriting source.
@@ -490,7 +576,7 @@ class VersionTests(unittest.TestCase):
             'make',
             '--no-print-directory',
             '-o',
-            'venv.install',
+            'venv.ensure',
             'test.format',
             f'PYTHON={sys.executable}',
         )
@@ -528,7 +614,7 @@ class VersionTests(unittest.TestCase):
                 '--no-print-directory',
                 '-n',
                 '-o',
-                'venv.install',
+                'venv.ensure',
                 'release.candidate',
                 f'PYTHON={sys.executable}',
                 'VERSION_BUMP=minor',
