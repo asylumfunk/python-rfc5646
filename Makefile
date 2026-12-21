@@ -90,7 +90,7 @@ pr.merge: venv
 # Releases
 .PHONY: release.version.next release.preflight \
         release.candidate.prepare release.candidate.submit release.candidate.validate \
-        release.pypi.publish release.reconcile
+        release.pypi.publish release.prs.submit
 
 release.version.next: venv
 	@"$(PYTHON)" -B src/release.py next-version $(VERSION_BUMP) $(VERSION_ARGS)
@@ -110,5 +110,5 @@ release.candidate.validate: venv.ensure
 release.pypi.publish: venv.ensure
 	"$(PYTHON)" -B src/release.py publish-pypi
 
-release.reconcile: venv
-	"$(PYTHON)" -B src/pull_request.py reconcile-releases
+release.prs.submit: venv
+	"$(PYTHON)" -B src/pull_request.py submit-release-prs

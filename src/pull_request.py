@@ -18,8 +18,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
-from release import BACKPORT_BRANCH
-from release import BACKPORT_BRANCH_PREFIX
 from release import CANDIDATE_BRANCH
 from release import CHANGELOG_PATH
 from release import HOTFIX_BRANCH_PREFIX
@@ -27,6 +25,8 @@ from release import MAIN_BRANCH
 from release import NOMINATION_BRANCH
 from release import PRODUCTION_BRANCH
 from release import PROJECT_METADATA_PATH
+from release import RECONCILE_BRANCH
+from release import RECONCILE_BRANCH_PREFIX
 from release import SYNC_BRANCH
 from release import SYNC_BRANCH_PREFIX
 from release import ReleaseTransition
@@ -72,7 +72,7 @@ class PullRequestCommand(StrEnum):
     SUBMIT_CANDIDATE = 'submit-candidate'
     PREPARE_MERGE = 'prepare-merge'
     MERGE_PULL_REQUEST = 'merge-pull-request'
-    RECONCILE_RELEASES = 'reconcile-releases'
+    SUBMIT_RELEASE_PRS = 'submit-release-prs'
     CHECK_RELEASE_ELIGIBILITY = 'check-release-eligibility'
 
 
@@ -389,7 +389,7 @@ def check_nomination_eligibility() -> NominationEligibility:
             print('Recovering a previously prepared nomination.')
             return NominationEligibility(ReleaseEligibilityStatus.RECOVER, previous)
     if not is_ancestor(production, 'HEAD'):
-        print('Waiting for production backport before nomination.')
+        print('Waiting for production reconciliation before nomination.')
         return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, previous)
     return NominationEligibility(ReleaseEligibilityStatus.READY, previous)
 
@@ -778,11 +778,11 @@ def verify_transition(pr: dict, merge: str) -> None:
     ):
         raise ValueError('Integrate current production before merging this release PR.')
     if pr['head']['ref'].startswith(
-        (SYNC_BRANCH_PREFIX, BACKPORT_BRANCH_PREFIX)
+        (SYNC_BRANCH_PREFIX, RECONCILE_BRANCH_PREFIX)
     ) and not is_ancestor(pr['base']['sha'], pr['head']['sha']):
         raise ValueError('Refresh the integration PR from the current destination.')
     if kind in (
-        ReleaseTransition.BACKPORT,
+        ReleaseTransition.RECONCILE,
         ReleaseTransition.SYNCHRONIZE,
     ) and not is_release_published(production):
         raise ValueError(
@@ -805,7 +805,7 @@ def require_clean_worktree() -> None:
         )
 
 
-def reconcile_releases() -> None:
+def submit_release_pull_requests() -> None:
     """
     Open eligible production integration and promotion pull requests.
     """
@@ -816,12 +816,12 @@ def reconcile_releases() -> None:
     if not all((production, candidate, main)):
         return
     git('fetch', 'origin', production, candidate, main, remote=True)
-    backport = not is_ancestor(production, main)
+    reconciliation = not is_ancestor(production, main)
     active_candidate = not is_ancestor(candidate, production)
     synchronize = active_candidate and not is_ancestor(production, candidate)
-    if backport or synchronize:
+    if reconciliation or synchronize:
         if is_release_published(production):
-            if backport:
+            if reconciliation:
                 integrate_production(production, main, MAIN_BRANCH)
             if synchronize:
                 integrate_production(production, candidate, CANDIDATE_BRANCH)
@@ -861,7 +861,7 @@ def find_integration_pull_requests(branch: str) -> list[dict]:
         for pr in page
         if (pr['head'].get('repo') or {}).get('full_name') == repository
         and classify_transition(pr)
-        in (ReleaseTransition.BACKPORT, ReleaseTransition.SYNCHRONIZE)
+        in (ReleaseTransition.RECONCILE, ReleaseTransition.SYNCHRONIZE)
     ]
 
 
@@ -899,7 +899,7 @@ def integrate_production(production: str, target: str, branch: str) -> None:
     from release import reconcile_release_metadata
 
     require_clean_worktree()
-    name = SYNC_BRANCH if branch == CANDIDATE_BRANCH else BACKPORT_BRANCH
+    name = SYNC_BRANCH if branch == CANDIDATE_BRANCH else RECONCILE_BRANCH
     check_integration_pull_request(branch, name)
     previous = remote_branch_tip(name)
     refresh = True
@@ -955,7 +955,7 @@ def integrate_production(production: str, target: str, branch: str) -> None:
         title = release_pr_title(ReleaseTransition.SYNCHRONIZE, revision)
         title += f' with v{revision_version(production)}'
     else:
-        title = release_pr_title(ReleaseTransition.BACKPORT, production)
+        title = release_pr_title(ReleaseTransition.RECONCILE, production)
     ensure_pull_request(
         name,
         branch,
@@ -1086,8 +1086,13 @@ def merge_pull_request(event: dict) -> None:
     message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
     kind = classify_transition(pr)
     if kind is not ReleaseTransition.DEVELOPMENT:
+        revision = (
+            remote_branch_tip(PRODUCTION_BRANCH)
+            if kind is ReleaseTransition.RECONCILE
+            else merge
+        )
         message = (
-            f'merge(#{number}): {kind}, v{revision_version(merge)}'
+            f'merge(#{number}): {kind}, v{revision_version(revision)}'
             f'\n\ncommits\n=======\n{subjects}'
         )
     author = event['comment']['user']
@@ -1137,7 +1142,7 @@ def merge_pull_request(event: dict) -> None:
     else:
         push_branch(branch, base)
         if branch == CANDIDATE_BRANCH:
-            reconcile_releases()
+            submit_release_pull_requests()
 
 
 def main() -> None:
@@ -1161,8 +1166,8 @@ def main() -> None:
                 prepare_merge(event)
             else:
                 merge_pull_request(event)
-        elif operation == PullRequestCommand.RECONCILE_RELEASES:
-            reconcile_releases()
+        elif operation == PullRequestCommand.SUBMIT_RELEASE_PRS:
+            submit_release_pull_requests()
         elif operation == PullRequestCommand.CHECK_RELEASE_ELIGIBILITY:
             report_release_eligibility()
         else:

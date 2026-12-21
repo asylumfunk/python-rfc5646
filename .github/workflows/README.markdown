@@ -25,11 +25,11 @@ The production merge creates the annotated tag atomically. Its subject is
 underlined category headings (for example, `Added` followed by `=====`).
 PyPI publication triggers documentation deployment and GitHub Release creation.
 The publication workflow runs reconciliation after GitHub Release creation
-to open eligible integration PRs. Backports and candidate synchronization
+to open eligible integration PRs. Reconciliation PRs and candidate synchronization
 require the current
 production tag to match its commit and both non-yanked distributions to
 be available on PyPI. Pending or failed verification defers integration;
-subsequent reconciliation retries it. Backports retain development notes unless
+subsequent reconciliation retries it. Reconciliation PRs retain development notes unless
 production has published the complete entry under the same changelog category.
 Candidate synchronization retains pending candidate notes. Both operations restore
 a missing Unreleased section and comparison link above published release history,
@@ -41,12 +41,12 @@ For hotfixes, branch from `release/stable` using `release/hotfix/NAME`, commit t
 fixes, and dispatch the version workflow on that branch with a patch bump.
 The workflow prepares metadata and opens the production PR. Production changes
 are integrated into active candidates through an approved synchronization PR.
-Run `make release.reconcile GH_REPO=asylumfunk/python-rfc5646` to recover missing
+Run `make release.prs.submit GH_REPO=asylumfunk/python-rfc5646` to recover missing
 integration or promotion PRs. Reconciliation requires a clean working tree.
 Commit local changes or run `git stash -u` before starting locally. Staged,
 unstaged, and untracked changes prevent reconciliation. Ignored development files
 are allowed. Automation reuses `release/sync/current` and
-`release/backport/current`, refreshing the same PR when revisions advance.
+`release/reconcile/current`, refreshing the same PR when revisions advance.
 Manual conflict-resolution commits are preserved and must be refreshed by the
 maintainer if outdated. Resolve conflicts using the current production and
 destination revisions. Finish or close any legacy integration PR before
@@ -69,7 +69,7 @@ The prepared commit is validated before nomination or escalation.
 
 ### Standard release
 
-![Standard release branching strategy showing a feature PR, candidate nomination, promotion and production backport](branching-standard.svg)
+![Standard release branching strategy showing a feature PR, candidate nomination, promotion and production reconciliation](branching-standard.svg)
 
 A feature PR containing a `feat:` commit merges into `main`, causing the
 minor version bump from `v0.2.0` to `v0.3.0`. The nominated candidate can
@@ -77,7 +77,7 @@ be promoted directly after approval and testing because production has
 not advanced. Feature development continues on `main` for the next release.
 The production merge creates the `v0.3.0` tag atomically. After PyPI
 publication, documentation deployment and GitHub Release creation can proceed.
-Reconciliation creates the backport PR after GitHub Release creation and
+Reconciliation creates the reconciliation PR after GitHub Release creation and
 verification that the published distributions are available.
 
 Regenerate the SVG from its [Graphviz source](branching-standard.dot).
@@ -114,20 +114,20 @@ gitGraph
     merge "release/candidate" id: "Promote PR" tag: "v0.3.0"
     checkout main
     commit id: "Further development"
-    branch "release/backport/current"
+    branch "release/reconcile/current"
     merge "release/stable" id: "Integrate promoted release"
     checkout main
-    merge "release/backport/current" id: "Release backport PR"
+    merge "release/reconcile/current" id: "Release reconciliation PR"
 ```
 
 </details>
 
 ### Release with an intervening hotfix
 
-The Mermaid graph labels successive uses of `release/backport/current` with
+The Mermaid graph labels successive uses of `release/reconcile/current` with
 their release stage to depict the two separate PRs.
 
-![Release branching strategy showing a feature PR before nomination, subsequent development, an intervening hotfix, candidate synchronization, promotion and production backports](branching-hotfix.svg)
+![Release branching strategy showing a feature PR before nomination, subsequent development, an intervening hotfix, candidate synchronization, promotion and production reconciliation PRs](branching-hotfix.svg)
 
 The example starts from `v0.2.0`. A feature PR containing a `feat:` commit
 merges into `main` before nomination, causing the minor bump to `v0.3.0`.
@@ -135,7 +135,7 @@ Once the candidate is frozen, another feature PR contributes to the next
 release. A hotfix `v0.2.1` is published during candidate testing and integrated
 into the candidate before promotion. Each production tag triggers PyPI
 publication, documentation deployment, and GitHub Release creation.
-Reconciliation verifies publication and opens the backport and, for the
+Reconciliation verifies publication and opens the reconciliation and, for the
 hotfix, the active candidate synchronization PR. Those integration PRs can
 be approved independently. Promotion requires the synchronized candidate.
 
@@ -178,10 +178,10 @@ gitGraph
     merge "release/hotfix/example" id: "Escalate PR" tag: "v0.2.1"
     checkout main
     commit id: "More development"
-    branch "release/backport/current (hotfix)"
+    branch "release/reconcile/current (hotfix)"
     merge "release/stable" id: "Integrate hotfix into main"
     checkout main
-    merge "release/backport/current (hotfix)" id: "Hotfix backport PR"
+    merge "release/reconcile/current (hotfix)" id: "Hotfix reconciliation PR"
     checkout "release/candidate"
     branch "release/sync/current"
     merge "release/stable" id: "Integrate hotfix into candidate"
@@ -191,10 +191,10 @@ gitGraph
     merge "release/candidate" id: "Promote PR" tag: "v0.3.0"
     checkout main
     commit id: "Further development"
-    branch "release/backport/current (promotion)"
+    branch "release/reconcile/current (promotion)"
     merge "release/stable" id: "Integrate promoted release"
     checkout main
-    merge "release/backport/current (promotion)" id: "Release backport PR"
+    merge "release/reconcile/current (promotion)" id: "Release reconciliation PR"
 ```
 
 </details>

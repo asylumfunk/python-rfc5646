@@ -95,11 +95,11 @@ digraph release_flow {
     sync_pr [pos="1270,245!", label="3. Synchronize (PR)", fontcolor="#235fa3"];
     promote_pr [pos="1380,357!", label="4. Promote (PR)", fontcolor="#235fa3"];
     release_tag [pos="1270,420!", label="v0.3.0", fontsize=12];
-    backport_label1 [pos="935,155!", label="release/backport/current", fontcolor="#16744d"];
-    backport_pr1 [pos="1155,95!", label="Backport (PR)", fontcolor="#16744d"];
-    backport_label2 [pos="1560,155!", label="release/backport/current", fontcolor="#16744d"];
-    backport_pr2 [pos="1570,95!", label="Backport (PR)", fontcolor="#16744d"];
-    publishing [pos="1450,505!", shape=box, style="rounded,filled", fillcolor="#eef4fa", color="#a9bbcf", label="After v0.3.0\nPyPI → GitHub Release → backport PR\nPyPI → documentation", margin="0.16,0.09"];
+    reconciliation_label1 [pos="935,155!", label="release/reconcile/current", fontcolor="#16744d"];
+    reconciliation_pr1 [pos="1155,95!", label="Reconciliation (PR)", fontcolor="#16744d"];
+    reconciliation_label2 [pos="1560,155!", label="release/reconcile/current", fontcolor="#16744d"];
+    reconciliation_pr2 [pos="1570,95!", label="Reconciliation (PR)", fontcolor="#16744d"];
+    publishing [pos="1450,505!", shape=box, style="rounded,filled", fillcolor="#eef4fa", color="#a9bbcf", label="After v0.3.0\nPyPI → GitHub Release → reconciliation PR\nPyPI → documentation", margin="0.16,0.09"];
     hotfix_publishing [pos="1120,505!", shape=box, style="rounded,filled", fillcolor="#eef4fa", color="#a9bbcf", label="After v0.2.1\nPyPI → GitHub Release → integration PRs\nPyPI → documentation", margin="0.16,0.09"];
     p2 -> hotfix_publishing [color="#8196ad", style=dotted, arrowhead=normal, penwidth=1.4];
     p3 -> publishing [color="#8196ad", style=dotted, arrowhead=normal, penwidth=1.4];

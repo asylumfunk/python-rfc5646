@@ -25,8 +25,8 @@ from pull_request import merge_pull_request
 from pull_request import nominate_candidate
 from pull_request import prepare_candidate
 from pull_request import push_branch
-from pull_request import reconcile_releases
 from pull_request import report_release_eligibility
+from pull_request import submit_release_pull_requests
 from pull_request import validate_candidate_metadata
 from pull_request import verify_transition
 from release import next_version
@@ -131,7 +131,7 @@ class PullRequestTests(TestCase):
                 (pull_request.PullRequestCommand.SUBMIT_CANDIDATE,),
             ),
             ('check-release-eligibility', 'report_release_eligibility', ()),
-            ('reconcile-releases', 'reconcile_releases', ()),
+            ('submit-release-prs', 'submit_release_pull_requests', ()),
             ('prepare-merge', 'prepare_merge', ({},)),
             ('merge-pull-request', 'merge_pull_request', ({},)),
         ):
@@ -515,7 +515,7 @@ class PullRequestTests(TestCase):
             validate.assert_not_called()
             create.assert_not_called()
 
-    def test_backport_preserves_development_notes(self) -> None:
+    def test_reconciliation_preserves_development_notes(self) -> None:
         """
         Preserve unreleased development while adopting production history.
         """
@@ -600,7 +600,7 @@ class PullRequestTests(TestCase):
                     patch('pull_request.remote_branch_tip') as remote,
                 ):
                     with self.assertRaisesRegex(ValueError, 'git stash -u'):
-                        reconcile_releases()
+                        submit_release_pull_requests()
                     with self.assertRaisesRegex(ValueError, 'git stash -u'):
                         integrate_production('production', 'target', 'main')
                     remote.assert_not_called()
@@ -648,13 +648,13 @@ class PullRequestTests(TestCase):
             chdir(self.repo),
             patch('pull_request.remote_branch_tip', return_value='') as remote,
         ):
-            reconcile_releases()
+            submit_release_pull_requests()
             remote.assert_called()
         self.assertEqual(self.git('status', '--porcelain=v1'), '')
 
     def test_reuses_integration_pr_and_preserves_manual_edits(self) -> None:
         """
-        Refresh the same backport PR as production and development advance.
+        Refresh the same reconciliation PR as production and development advance.
         """
         base = self.git('rev-parse', 'HEAD')
         self.metadata.write_text(
@@ -669,7 +669,7 @@ class PullRequestTests(TestCase):
         self.git('commit', '-m', 'Production release')
         production = self.git('rev-parse', 'HEAD')
         self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
-        name = 'release/backport/current'
+        name = 'release/reconcile/current'
         opened = []
 
         def create(head: str, branch: str, title: str, body: str) -> None:
@@ -688,7 +688,7 @@ class PullRequestTests(TestCase):
             integrate_production(production, base, 'main')
             self.assertEqual(
                 pr.call_args.args[2],
-                'build(release): backport release candidate, v1.1.0',
+                'build(release): reconcile release candidate, v1.1.0',
             )
             first = self.git('rev-parse', f'origin/{name}')
             integrate_production(production, base, 'main')
@@ -767,7 +767,7 @@ class PullRequestTests(TestCase):
                 patch('pull_request.push_branch', push_branch),
                 patch.dict(environ, {'GIT_COMMITTER_DATE': '2026-01-01T00:00:00Z'}),
             ):
-                reconcile_releases()
+                submit_release_pull_requests()
                 winning_revision = pull_request.remote_branch_tip(name)
             self.assertNotEqual(self.git('rev-parse', 'HEAD'), winning_revision)
             push_branch(name, previous)
@@ -781,10 +781,10 @@ class PullRequestTests(TestCase):
             patch('pull_request.push_branch', side_effect=overlap),
         ):
             with self.assertRaises(CalledProcessError):
-                reconcile_releases()
+                submit_release_pull_requests()
             self.assertTrue(winning_revision)
             self.assertEqual(
-                pull_request.remote_branch_tip('release/backport/current'),
+                pull_request.remote_branch_tip('release/reconcile/current'),
                 winning_revision,
             )
             pr.assert_called_once()
@@ -796,13 +796,15 @@ class PullRequestTests(TestCase):
         with (
             patch(
                 'pull_request.find_integration_pull_requests',
-                return_value=[{'number': 4, 'head': {'ref': 'release/backport/older'}}],
+                return_value=[
+                    {'number': 4, 'head': {'ref': 'release/reconcile/older'}}
+                ],
             ),
             self.assertRaisesRegex(
                 ValueError, 'Finish or close existing integration PRs'
             ),
         ):
-            check_integration_pull_request('main', 'release/backport/current')
+            check_integration_pull_request('main', 'release/reconcile/current')
 
     def test_release_transitions(self) -> None:
         from release import ReleaseTransition
@@ -812,16 +814,18 @@ class PullRequestTests(TestCase):
             ('release/prepare', 'release/candidate', 'nominate release candidate'),
             ('release/candidate', 'release/stable', 'promote release candidate'),
             ('release/hotfix/urgent', 'release/stable', 'escalate release candidate'),
-            ('release/stable', 'main', 'backport release candidate'),
+            ('release/stable', 'main', 'reconcile release candidate'),
             ('release/stable', 'release/candidate', 'synchronize release candidate'),
             (
                 'release/sync/example',
                 'release/candidate',
                 'synchronize release candidate',
             ),
-            ('release/backport/example', 'main', 'backport release candidate'),
+            ('release/reconcile/example', 'main', 'reconcile release candidate'),
+            ('release/backport/current', 'main', None),
+            ('release/backport/example', 'main', None),
             ('release/sync/example', 'main', None),
-            ('release/backport/example', 'release/candidate', None),
+            ('release/reconcile/example', 'release/candidate', None),
             ('feature', 'release/stable', None),
             ('feature/example', 'main', 'development'),
             ('release/prepare', 'main', None),
@@ -857,7 +861,7 @@ class MergeRequestTests(TestCase):
 
     def test_nomination_eligibility(self) -> None:
         """
-        Skip active candidates, open nominations and pending backports.
+        Skip active candidates, open nominations and pending reconciliation PRs.
         """
         for refs, ancestors, pr, expected in (
             (
@@ -958,7 +962,7 @@ class MergeRequestTests(TestCase):
         for filename, job in (
             ('version.yml', 'prepare'),
             ('merge.yml', 'merge'),
-            ('publish.yml', 'backport'),
+            ('publish.yml', 'submit-release-prs'),
         ):
             with self.subTest(filename=filename):
                 self.assertIn(
@@ -1241,7 +1245,7 @@ class MergeRequestTests(TestCase):
             self.assertRaises(CalledProcessError),
         ):
             integrate_production('production', 'target', 'main')
-        push.assert_called_once_with('release/backport/current', '')
+        push.assert_called_once_with('release/reconcile/current', '')
         create.assert_not_called()
 
     def test_promotion_title_uses_candidate_revision(self) -> None:
@@ -1259,7 +1263,7 @@ class MergeRequestTests(TestCase):
             patch('pull_request.revision_version', return_value='1.2.0') as version,
             patch('pull_request.ensure_pull_request') as ensure,
         ):
-            reconcile_releases()
+            submit_release_pull_requests()
             version.assert_called_once_with('candidate')
             ensure.assert_called_once_with(
                 'release/candidate',
@@ -1322,7 +1326,7 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.integrate_production') as integrate,
                 patch('pull_request.ensure_pull_request') as ensure_pull_request,
             ):
-                reconcile_releases()
+                submit_release_pull_requests()
                 verify.assert_called_once_with('new-production')
                 if published:
                     integrate.assert_any_call('new-production', 'main', 'main')
@@ -1341,7 +1345,7 @@ class MergeRequestTests(TestCase):
         for head, base in (
             ('release/stable', 'main'),
             ('release/stable', 'release/candidate'),
-            ('release/backport/example', 'main'),
+            ('release/reconcile/example', 'main'),
             ('release/sync/example', 'release/candidate'),
         ):
             pr = {
@@ -1513,6 +1517,42 @@ class MergeRequestTests(TestCase):
                         ),
                     ):
                         self.assertIsNone(get_approved_pull_request(event))
+
+    def test_reconciliation_merge_subject(self) -> None:
+        """
+        Use the published production version and preserve the commit list.
+        """
+        pr = {
+            'number': 123,
+            'base': {'ref': 'main', 'sha': 'base'},
+            'head': {'ref': 'release/reconcile/current', 'sha': 'head'},
+        }
+        user = {'login': 'maintainer', 'id': 42}
+        with (
+            patch.dict(
+                environ,
+                {
+                    'TESTED_BASE': 'base',
+                    'TESTED_HEAD': 'head',
+                    'TESTED_MERGE': 'merge',
+                },
+            ),
+            patch('pull_request.get_approved_pull_request', return_value=pr),
+            patch('pull_request.github_api', return_value=user),
+            patch('pull_request.fetch_proposed_merge'),
+            patch('pull_request.verify_transition'),
+            patch('pull_request.remote_branch_tip', return_value='production'),
+            patch('pull_request.revision_version', return_value='0.3.0') as version,
+            patch('pull_request.git', return_value='- change') as git,
+            patch('pull_request.push_branch'),
+        ):
+            merge_pull_request({'comment': {'user': user}})
+            version.assert_called_once_with('production')
+            message = (
+                'merge(#123): reconcile release candidate, v0.3.0'
+                '\n\ncommits\n=======\n- change'
+            )
+            self.assertTrue(any(message in call.args for call in git.call_args_list))
 
     def test_merge_attribution(self) -> None:
         """

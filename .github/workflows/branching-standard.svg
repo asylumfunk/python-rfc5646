@@ -5,11 +5,11 @@
  -->
 <!-- Title: standard_release_flow Pages: 1 -->
 <svg width="1289pt" height="711pt"
- viewBox="0.00 0.00 1288.56 711.06" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+ viewBox="0.00 0.00 1289.45 711.06" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(23.04 688.02)">
 <title>standard_release_flow</title>
-<polygon fill="#ffffff" stroke="none" points="-23.04,23.04 -23.04,-688.02 1265.52,-688.02 1265.52,23.04 -23.04,23.04"/>
-<text text-anchor="middle" x="621.24" y="-638.18" font-family="sans-serif" font-size="24.00" fill="#18263a">rfc5646 — Standard release strategy</text>
+<polygon fill="#ffffff" stroke="none" points="-23.04,23.04 -23.04,-688.02 1266.41,-688.02 1266.41,23.04 -23.04,23.04"/>
+<text text-anchor="middle" x="621.69" y="-638.18" font-family="sans-serif" font-size="24.00" fill="#18263a">rfc5646 — Standard release strategy</text>
 <!-- p0&#45;&gt;p1 -->
 <g id="edge1" class="edge">
 <title>p0&#45;&gt;p1</title>
@@ -268,22 +268,22 @@
 <title>release_tag</title>
 <text text-anchor="middle" x="862.12" y="-547.98" font-family="sans-serif" font-size="12.00" fill="#26374b">v0.3.0</text>
 </g>
-<!-- backport_label -->
+<!-- reconciliation_label -->
 <g id="node28" class="node">
-<title>backport_label</title>
-<text text-anchor="middle" x="1152.12" y="-283.15" font-family="sans-serif" font-size="13.00" fill="#16744d">release/backport/current</text>
+<title>reconciliation_label</title>
+<text text-anchor="middle" x="1152.12" y="-283.15" font-family="sans-serif" font-size="13.00" fill="#16744d">release/reconcile/current</text>
 </g>
-<!-- backport_pr -->
+<!-- reconciliation_pr -->
 <g id="node29" class="node">
-<title>backport_pr</title>
-<text text-anchor="middle" x="1162.12" y="-223.15" font-family="sans-serif" font-size="13.00" fill="#16744d">3. Backport (PR)</text>
+<title>reconciliation_pr</title>
+<text text-anchor="middle" x="1162.12" y="-223.15" font-family="sans-serif" font-size="13.00" fill="#16744d">3. Reconciliation (PR)</text>
 </g>
 <!-- publishing -->
 <g id="node30" class="node">
 <title>publishing</title>
-<path fill="#eef4fa" stroke="#a9bbcf" stroke-width="1.5" d="M1195.39,-628.48C1195.39,-628.48 948.86,-628.48 948.86,-628.48 942.86,-628.48 936.86,-622.48 936.86,-616.48 936.86,-616.48 936.86,-578.02 936.86,-578.02 936.86,-572.02 942.86,-566.02 948.86,-566.02 948.86,-566.02 1195.39,-566.02 1195.39,-566.02 1201.39,-566.02 1207.39,-572.02 1207.39,-578.02 1207.39,-578.02 1207.39,-616.48 1207.39,-616.48 1207.39,-622.48 1201.39,-628.48 1195.39,-628.48"/>
+<path fill="#eef4fa" stroke="#a9bbcf" stroke-width="1.5" d="M1211.14,-628.48C1211.14,-628.48 933.11,-628.48 933.11,-628.48 927.11,-628.48 921.11,-622.48 921.11,-616.48 921.11,-616.48 921.11,-578.02 921.11,-578.02 921.11,-572.02 927.11,-566.02 933.11,-566.02 933.11,-566.02 1211.14,-566.02 1211.14,-566.02 1217.14,-566.02 1223.14,-572.02 1223.14,-578.02 1223.14,-578.02 1223.14,-616.48 1223.14,-616.48 1223.14,-622.48 1217.14,-628.48 1211.14,-628.48"/>
 <text text-anchor="middle" x="1072.12" y="-609.65" font-family="sans-serif" font-size="13.00" fill="#26374b">After production tag</text>
-<text text-anchor="middle" x="1072.12" y="-593.15" font-family="sans-serif" font-size="13.00" fill="#26374b">PyPI → GitHub Release → backport PR</text>
+<text text-anchor="middle" x="1072.12" y="-593.15" font-family="sans-serif" font-size="13.00" fill="#26374b">PyPI → GitHub Release → reconciliation PR</text>
 <text text-anchor="middle" x="1072.12" y="-576.65" font-family="sans-serif" font-size="13.00" fill="#26374b">PyPI → documentation</text>
 </g>
 <!-- time_label -->

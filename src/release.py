@@ -33,9 +33,9 @@ PRODUCTION_BRANCH = RELEASE_BRANCH_PREFIX + 'stable'
 NOMINATION_BRANCH = RELEASE_BRANCH_PREFIX + 'prepare'
 HOTFIX_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'hotfix/'
 SYNC_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'sync/'
-BACKPORT_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'backport/'
+RECONCILE_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'reconcile/'
 SYNC_BRANCH = SYNC_BRANCH_PREFIX + 'current'
-BACKPORT_BRANCH = BACKPORT_BRANCH_PREFIX + 'current'
+RECONCILE_BRANCH = RECONCILE_BRANCH_PREFIX + 'current'
 
 
 class VersionBumpMode(StrEnum):
@@ -72,7 +72,7 @@ class ReleaseTransition(StrEnum):
     PROMOTE = 'promote release candidate'
     ESCALATE = 'escalate release candidate'
     SYNCHRONIZE = 'synchronize release candidate'
-    BACKPORT = 'backport release candidate'
+    RECONCILE = 'reconcile release candidate'
 
 
 def classify_transition(pr: dict) -> ReleaseTransition | None:
@@ -92,8 +92,8 @@ def classify_transition(pr: dict) -> ReleaseTransition | None:
         if head.startswith(HOTFIX_BRANCH_PREFIX):
             return ReleaseTransition.ESCALATE
     elif base == MAIN_BRANCH:
-        if head == PRODUCTION_BRANCH or head.startswith(BACKPORT_BRANCH_PREFIX):
-            return ReleaseTransition.BACKPORT
+        if head == PRODUCTION_BRANCH or head.startswith(RECONCILE_BRANCH_PREFIX):
+            return ReleaseTransition.RECONCILE
         if not head.startswith(RELEASE_BRANCH_PREFIX):
             return ReleaseTransition.DEVELOPMENT
     return None

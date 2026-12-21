@@ -50,7 +50,7 @@ digraph standard_release_flow {
     n2 -> d1 [color="#235fa3", arrowhead=vee];
     d1 -> p1 [color="#235fa3", arrowhead=vee];
 
-    // Integrate the published snapshot into main before the backport PR.
+    // Integrate the published snapshot into main before the reconciliation PR.
     i_main [pos="1065,125!", color="#16744d", fillcolor="#16744d",
             shape=doublecircle, width=0.23, height=0.23];
     m3 -> i_main [color="#16744d"];
@@ -69,11 +69,11 @@ digraph standard_release_flow {
     nominate_pr [pos="745,180!", label="1. Nominate (PR)", fontcolor="#235fa3"];
     promote_pr [pos="735,334!", label="2. Promote (PR)", fontcolor="#235fa3"];
     release_tag [pos="870,420!", label="v0.3.0", fontsize=12];
-    backport_label [pos="1160,155!", label="release/backport/current", fontcolor="#16744d"];
-    backport_pr [pos="1170,95!", label="3. Backport (PR)", fontcolor="#16744d"];
+    reconciliation_label [pos="1160,155!", label="release/reconcile/current", fontcolor="#16744d"];
+    reconciliation_pr [pos="1170,95!", label="3. Reconciliation (PR)", fontcolor="#16744d"];
     publishing [pos="1080,465!", shape=box, style="rounded,filled",
                 fillcolor="#eef4fa", color="#a9bbcf", margin="0.16,0.09",
-                label="After production tag\nPyPI → GitHub Release → backport PR\nPyPI → documentation"];
+                label="After production tag\nPyPI → GitHub Release → reconciliation PR\nPyPI → documentation"];
     p1 -> publishing [color="#8196ad", style=dotted, arrowhead=normal, penwidth=1.4];
     time_label [pos="1190,-15!", label="Time →", fontsize=12, fontcolor="#53657a"];
     legend [pos="675,-120!", label="● Commit     ◎ Merge commit     Open arrow: approved, tested PR     Dashed arrow: integrate published production before PR", fontsize=13, fontcolor="#53657a"];

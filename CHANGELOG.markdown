@@ -9,7 +9,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 ### Added
 
 - Support hotfix releases from the production branch, with synchronization of
-  active release candidates and backports to development.
+  active release candidates and reconciliation PRs to development.
 
 ### Changed
 
@@ -19,7 +19,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   PR titles when necessary.
 - Introduce dedicated release branches with validated candidate nominations,
   tested promotions, automatic annotated release tags, and production
-  backports.
+  reconciliation PRs.
 - Validate immutable release candidates before submission and approval,
   preserving the local checkout and protecting against concurrent release
   changes.
