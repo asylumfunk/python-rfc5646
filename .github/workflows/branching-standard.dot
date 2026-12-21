@@ -45,9 +45,8 @@ digraph standard_release_flow {
 
     // Freeze the selected revision and approve its promotion.
     node [color="#235fa3", fillcolor="#235fa3"];
-    n1 [pos="555,140!"];
     n2 [pos="605,140!"];
-    m1 -> n1 -> n2 [color="#235fa3"];
+    m1 -> n2 [color="#235fa3"];
     n2 -> d1 [color="#235fa3", arrowhead=vee];
     d1 -> p1 [color="#235fa3", arrowhead=vee];
 
@@ -66,7 +65,7 @@ digraph standard_release_flow {
     initial [pos="210,440!", label="Initial published snapshot\nv0.2.0", fontsize=12];
     first_feature_label [pos="345,-76!", label="feat: add locale support\nFeature PR → minor bump", fontcolor="#16744d"];
     feature_label [pos="595,-76!", label="Feature development\nfor next release (PR)", fontcolor="#16744d"];
-    nomination [pos="490,173!", label="release/prepare\nPrepare v0.3.0 + changelog", fontcolor="#235fa3"];
+    nomination [pos="490,173!", label="release/prepare\nPrepare + validate v0.3.0", fontcolor="#235fa3"];
     nominate_pr [pos="745,180!", label="1. Nominate (PR)", fontcolor="#235fa3"];
     promote_pr [pos="735,334!", label="2. Promote (PR)", fontcolor="#235fa3"];
     release_tag [pos="870,420!", label="v0.3.0", fontsize=12];
@@ -74,8 +73,8 @@ digraph standard_release_flow {
     backport_pr [pos="1170,95!", label="3. Backport (PR)", fontcolor="#16744d"];
     publishing [pos="1080,465!", shape=box, style="rounded,filled",
                 fillcolor="#eef4fa", color="#a9bbcf", margin="0.16,0.09",
-                label="After production tag\nPyPI → documentation + backport PR"];
+                label="After production tag\nPyPI → GitHub Release → backport PR\nPyPI → documentation"];
     p1 -> publishing [color="#8196ad", style=dotted, arrowhead=normal, penwidth=1.4];
     time_label [pos="1190,-15!", label="Time →", fontsize=12, fontcolor="#53657a"];
-    legend [pos="675,-120!", label="● Commit     ◎ Merge commit     Open arrow: approved, tested PR     Dashed arrow: integrate production before PR", fontsize=13, fontcolor="#53657a"];
+    legend [pos="675,-120!", label="● Commit     ◎ Merge commit     Open arrow: approved, tested PR     Dashed arrow: integrate published production before PR", fontsize=13, fontcolor="#53657a"];
 }

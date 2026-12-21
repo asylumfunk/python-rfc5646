@@ -23,8 +23,10 @@ rocket comment, then approve the promotion PR into `release/stable`.
 The production merge creates the annotated tag atomically. Its subject is
 `build(release): vX.Y.Z`, followed by the matching changelog entry with
 underlined category headings (for example, `Added` followed by `=====`).
-PyPI publication triggers documentation deployment and the production
-backport PR. Backports and candidate synchronization require the current
+PyPI publication triggers documentation deployment and GitHub Release creation.
+The publication workflow runs reconciliation after GitHub Release creation
+to open eligible integration PRs. Backports and candidate synchronization
+require the current
 production tag to match its commit and both non-yanked distributions to
 be available on PyPI. Pending or failed verification defers integration;
 subsequent reconciliation retries it. Backports retain development notes unless
@@ -61,6 +63,10 @@ Pending updates can be recovered even from a clean checkout, and closed refresh
 PRs can be recreated until their changes are merged. All submission commands
 check for an existing same-repository PR after an ambiguous creation failure.
 
+The diagrams illustrate successful releases. Preparation freezes a source
+revision and creates one metadata commit when a version bump is needed.
+The prepared commit is validated before nomination or escalation.
+
 ### Standard release
 
 ![Standard release branching strategy showing a feature PR, candidate nomination, promotion and production backport](branching-standard.svg)
@@ -69,8 +75,10 @@ A feature PR containing a `feat:` commit merges into `main`, causing the
 minor version bump from `v0.2.0` to `v0.3.0`. The nominated candidate can
 be promoted directly after approval and testing because production has
 not advanced. Feature development continues on `main` for the next release.
-The production merge creates the `v0.3.0` tag, triggering PyPI publication,
-documentation deployment and an approved backport of the release snapshot.
+The production merge creates the `v0.3.0` tag atomically. After PyPI
+publication, documentation deployment and GitHub Release creation can proceed.
+Reconciliation creates the backport PR after GitHub Release creation and
+verification that the published distributions are available.
 
 Regenerate the SVG from its [Graphviz source](branching-standard.dot).
 
@@ -94,7 +102,6 @@ gitGraph
     checkout main
     merge "feature/locale" id: "Feature PR for v0.3.0"
     branch "release/prepare"
-    commit id: "Freeze candidate"
     commit id: "Prepare v0.3.0"
     checkout "release/candidate"
     merge "release/prepare" id: "Nominate PR"
@@ -127,7 +134,10 @@ merges into `main` before nomination, causing the minor bump to `v0.3.0`.
 Once the candidate is frozen, another feature PR contributes to the next
 release. A hotfix `v0.2.1` is published during candidate testing and integrated
 into the candidate before promotion. Each production tag triggers PyPI
-publication, followed by both documentation deployment and a backport PR.
+publication, documentation deployment, and GitHub Release creation.
+Reconciliation verifies publication and opens the backport and, for the
+hotfix, the active candidate synchronization PR. Those integration PRs can
+be approved independently. Promotion requires the synchronized candidate.
 
 The [Graphviz source](branching-hotfix.dot) can be regenerated from the repository
 root using Graphviz.
@@ -152,7 +162,6 @@ gitGraph
     checkout main
     merge "feature/locale" id: "Feature PR for v0.3.0"
     branch "release/prepare"
-    commit id: "Freeze candidate"
     commit id: "Prepare v0.3.0"
     checkout "release/candidate"
     merge "release/prepare" id: "Nominate PR"
