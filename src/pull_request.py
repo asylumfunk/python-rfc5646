@@ -51,6 +51,13 @@ BOT_IDENTITY = (
     '-c',
     f'user.email={BOT_EMAIL}',
 )
+DATA_REFRESH_BRANCH = 'fix/data/refresh'
+DATA_REFRESH_MESSAGE = 'fix(data): refresh reference data'
+DATA_REFRESH_BODY = (
+    'Update tracked reference snapshots and licensing metadata '
+    'using `make refresh.data`.'
+)
+DATA_REFRESH_PATHS = ('src/rfc5646/data/', 'LICENSES/README.markdown')
 
 
 class ReleaseEligibilityStatus(StrEnum):
@@ -197,13 +204,10 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
             nominate_candidate()
         return
     require_environment('BASE_BRANCH')
-    branch = 'fix/data/refresh'
-    message = 'fix(data): refresh reference data'
-    body = (
-        'Update tracked reference snapshots and licensing metadata '
-        'using `make refresh.data`.'
-    )
-    paths = ('src/rfc5646/data/', 'LICENSES/README.markdown')
+    branch = DATA_REFRESH_BRANCH
+    message = DATA_REFRESH_MESSAGE
+    body = DATA_REFRESH_BODY
+    paths = DATA_REFRESH_PATHS
     stage = ('add', '-u', '--', *paths)
     if not diff_is_empty('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
