@@ -50,6 +50,29 @@
     - No increment otherwise. Explicit bump modes are also available.
 - Development continues on `main` while a frozen candidate is tested.
 
+## Standard Release
+
+![Standard release branching strategy](branching-standard.svg)
+
+- Starting at `v0.2.0`, merge a feature PR into `main`.
+- The daily version workflow prepares and nominates `v0.3.0`.
+- Approve nomination, then promotion into unchanged production.
+- Publish `v0.3.0` and approve reconciliation into `main`.
+- Continue development on `main` throughout the release.
+
+## Release with an Intervening Hotfix
+
+![Release branching strategy with an intervening hotfix](branching-hotfix.svg)
+
+- Nominate `v0.3.0` from `main` while production is at `v0.2.0`.
+- Branch from `release/stable` as `release/hotfix/example`, commit fixes, and
+  dispatch the version workflow on that branch with a patch bump.
+- Approve escalation and publish `v0.2.1`.
+- Approve the reconciliation into `main` and synchronization into
+  `release/candidate` independently.
+- Approve promotion of the synchronized `v0.3.0` candidate, publish it,
+  and approve its reconciliation into `main`.
+
 ## Release Stages
 
 | Stage | Branch Source | Branch Destination | PR Title | Merge Commit Subject |
@@ -118,29 +141,6 @@ Candidate preparation, merge and post-publication integration jobs share the
 repository-wide `release-production` concurrency group with `queue: max`.
 Preflight pins revisions, and pushes use Git leases to protect against
 concurrent changes.
-
-## Standard Release
-
-![Standard release branching strategy](branching-standard.svg)
-
-- Starting at `v0.2.0`, merge a feature PR into `main`.
-- The daily version workflow prepares and nominates `v0.3.0`.
-- Approve nomination, then promotion into unchanged production.
-- Publish `v0.3.0` and approve reconciliation into `main`.
-- Continue development on `main` throughout the release.
-
-## Release with an Intervening Hotfix
-
-![Release branching strategy with an intervening hotfix](branching-hotfix.svg)
-
-- Nominate `v0.3.0` from `main` while production is at `v0.2.0`.
-- Branch from `release/stable` as `release/hotfix/example`, commit fixes, and
-  dispatch the version workflow on that branch with a patch bump.
-- Approve escalation and publish `v0.2.1`.
-- Approve the reconciliation into `main` and synchronization into
-  `release/candidate` independently.
-- Approve promotion of the synchronized `v0.3.0` candidate, publish it,
-  and approve its reconciliation into `main`.
 
 ## Local Workflows
 
