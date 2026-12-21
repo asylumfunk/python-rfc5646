@@ -6,51 +6,32 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- Support hotfix releases from the production branch, with synchronization of
+  active release candidates and backports to development.
+
 ### Changed
 
-- Clarify internal release and pull request automation identifier names.
-
-- Organize Make targets, run both Python suites through `make test.python`,
-  and standardize release and merge workflows on Make entry points with Python 3.14.
-
-- Use typed enums and pinned eligibility results in release and pull request automation.
-
-- Rename release automation commands and Make targets for clearer operation names.
-
-- Introduce isolated release branches, tested promotions, and production backports.
-
+- Introduce dedicated release branches with validated candidate nominations,
+  tested promotions, automatic annotated release tags, and production
+  backports.
+- Validate immutable release candidates before submission and approval,
+  preserving the local checkout and protecting against concurrent release
+  changes.
+- Deploy published documentation after successful PyPI publication.
+- Standardize release automation commands and Make targets, consolidate Python
+  test targets, and check formatting without modifying files in CI.
+- Reuse installed development dependencies between Make invocations,
+  reinstalling them when dependency configuration changes.
 - Validate absolute repository links in published documentation.
 - Integrate the changelog with the README and published documentation.
 
 ### Fixed
 
-- Recover automated pull requests after interrupted creation, preserving pushed
-  commits and revalidating release candidates on fresh runners.
-
-- Serialize post-publication reconciliation with candidate preparation and release
-  merges in the shared release concurrency group.
-
-- Require a clean working tree before release reconciliation to protect local changes.
-
-- Bind candidate submission and approval to the exact distribution-validated
-  commit using isolated preparation and revalidation during recovery and approval.
-
-- Require an increasing, untagged release version with matching changelog notes
-  before nomination, escalation, and production merge approval.
-
-- Restore missing Unreleased sections and comparison links during reconciliation,
-  preserving pending notes and rejecting duplicate version sections.
-
-- Validate project version updates consistently during release preparation and
-  production reconciliation, preserving unrelated metadata.
-
-- Preserve distinct development changelog entries during production backports
-  by matching complete entries within their categories.
-
-- Protect hotfix preparation and escalation against concurrent release changes,
-  and recover escalation after pull request creation fails.
-
-- Allow retrying PyPI publication after a partial or completed upload.
+- Recover reference-data refresh pull requests when branch publication
+  succeeds but PR creation fails.
+- Allow PyPI publication to resume after partial or completed uploads.
 
 ## [0.2.0] - 2026-12-19
 
