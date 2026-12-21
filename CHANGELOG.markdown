@@ -6,10 +6,36 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- Support hotfix releases from the production branch, with synchronization of
+  active release candidates and reconciliation PRs to development.
+
 ### Changed
 
+- Classify reference-data refresh commits as fixes so they trigger patch
+  releases.
+- Standardize automated release and reference-data PR titles and update reused
+  PR titles when necessary.
+- Introduce dedicated release branches with validated candidate nominations,
+  tested promotions, automatic annotated release tags, and production
+  reconciliation PRs.
+- Validate immutable release candidates before submission and approval,
+  preserving the local checkout and protecting against concurrent release
+  changes.
+- Deploy published documentation after successful PyPI publication.
+- Standardize release automation commands and Make targets, consolidate Python
+  test targets, and check formatting without modifying files in CI.
+- Reuse installed development dependencies between Make invocations,
+  reinstalling them when dependency configuration changes.
 - Validate absolute repository links in published documentation.
 - Integrate the changelog with the README and published documentation.
+
+### Fixed
+
+- Recover reference-data refresh pull requests when branch publication
+  succeeds but PR creation fails.
+- Allow PyPI publication to resume after partial or completed uploads.
 
 ## [0.2.0] - 2026-12-19
 

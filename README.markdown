@@ -47,10 +47,17 @@ for usage guides and an API reference.
 
 ## Development
 
-- Run `make venv.install` to install development dependencies.
+- Development commands reuse the editable installation in `.venv` and install
+  dependencies automatically when the requirements or `pyproject.toml` change.
+- Run `make venv.install` to explicitly reinstall development dependencies.
 - Run `make test` for formatting, lint, and tests.
-    - Run `make test.python` for just the Python test suite.
+    - Run `make test.python` for both Python test suites.
+        - Run `make test.python.distribution` for the distribution tests.
+        - Run `make test.python.automation` for the automation tests.
     - Run `make test.format` for just the syntax formatting.
+    - Run `make test.format FORMAT_CHECK_ONLY=1` to check formatting without
+      changing files, or `make test FORMAT_CHECK_ONLY=1` to run all checks
+      in the same mode as CI.
     - Run `make test.lint` for just the syntax linting.
 
 ## Updates
