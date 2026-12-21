@@ -142,6 +142,21 @@ repository-wide `release-production` concurrency group with `queue: max`.
 Preflight pins revisions, and pushes use Git leases to protect against
 concurrent changes.
 
+### Errors
+
+- Failed API requests propagate as errors.
+- Pull requests from deleted forks are ineligible for approval.
+
+#### Required Environment Variables
+
+| Command Type       | Required Variables |
+|:-------------------|:-------------------|
+| PR, all            | `GH_REPO`          |
+| PR, Reference-data | `BASE_BRANCH`      |
+| Merge preparation  | `GITHUB_EVENT_PATH`, `GITHUB_OUTPUT` |
+| Merge publication  | `GITHUB_EVENT_PATH`, `TESTED_BASE`, `TESTED_HEAD`, `TESTED_MERGE` |
+| Preflight          | `GITHUB_OUTPUT`    |
+
 ## Local Workflows
 
 - Authenticate the GitHub CLI, configure Git credentials for `origin`, and

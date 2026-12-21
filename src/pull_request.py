@@ -51,6 +51,13 @@ BOT_IDENTITY = (
     '-c',
     f'user.email={BOT_EMAIL}',
 )
+DATA_REFRESH_BRANCH = 'fix/data/refresh'
+DATA_REFRESH_MESSAGE = 'fix(data): refresh reference data'
+DATA_REFRESH_BODY = (
+    'Update tracked reference snapshots and licensing metadata '
+    'using `make refresh.data`.'
+)
+DATA_REFRESH_PATHS = ('src/rfc5646/data/', 'LICENSES/README.markdown')
 
 
 class ReleaseEligibilityStatus(StrEnum):
@@ -168,6 +175,15 @@ class SubmissionEligibility(NamedTuple):
     context: SubmissionContext
 
 
+def require_environment(*names: str) -> None:
+    """
+    Reject missing or blank command configuration.
+    """
+    for name in names:
+        if not os.environ.get(name, '').strip():
+            raise ValueError(f'Set {name} to a non-blank value.')
+
+
 def diff_is_empty(*args: str) -> bool:
     """
     Check whether a Git diff is empty.
@@ -179,6 +195,7 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
     """
     Compare prepared changes with the open PR and publish eligible updates.
     """
+    require_environment('GH_REPO')
     if operation == PullRequestCommand.SUBMIT_CANDIDATE:
         hotfix = os.environ.get('HOTFIX_BRANCH', '')
         if hotfix:
@@ -186,21 +203,16 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
         else:
             nominate_candidate()
         return
-    branch = 'fix/data/refresh'
-    message = 'fix(data): refresh reference data'
-    body = (
-        'Update tracked reference snapshots and licensing metadata '
-        'using `make refresh.data`.'
-    )
-    paths = ('src/rfc5646/data/', 'LICENSES/README.markdown')
+    require_environment('BASE_BRANCH')
+    branch = DATA_REFRESH_BRANCH
+    message = DATA_REFRESH_MESSAGE
+    body = DATA_REFRESH_BODY
+    paths = DATA_REFRESH_PATHS
     stage = ('add', '-u', '--', *paths)
     if not diff_is_empty('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
     unchanged = diff_is_empty('--', *paths)
-    base = os.environ.get('BASE_BRANCH')
-    repository = os.environ.get('GH_REPO')
-    if not base or not repository:
-        raise ValueError('Set BASE_BRANCH and GH_REPO to the target repository.')
+    base = os.environ['BASE_BRANCH']
     previous = remote_branch_tip(branch)
     if unchanged and not previous:
         print('Prepared files are unchanged.')
@@ -478,8 +490,7 @@ def check_release_eligibility(branch: str) -> SubmissionEligibility:
     """
     Determine eligibility using a stable set of observed remote revisions.
     """
-    if not os.environ.get('GH_REPO'):
-        raise ValueError('Set GH_REPO to the target repository.')
+    require_environment('GH_REPO')
     context = capture_submission_context(branch)
     if branch == NOMINATION_BRANCH:
         status, previous = check_nomination_eligibility()
@@ -562,6 +573,7 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
     """
     Validate an immutable commit while preserving the original checkout.
     """
+    require_environment('GH_REPO')
     PREPARATION_RECORD_PATH.unlink(missing_ok=True)
     branch = os.environ.get('HOTFIX_BRANCH') or NOMINATION_BRANCH
     status, context = check_release_eligibility(branch)
@@ -733,8 +745,9 @@ def report_release_eligibility() -> None:
     """
     Report pinned release revisions for preparation and submission.
     """
-    if not os.environ.get('GH_REPO'):
-        raise ValueError('Set GH_REPO to the target repository.')
+    require_environment('GH_REPO')
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        require_environment('GITHUB_OUTPUT')
     status, context = check_release_eligibility(
         os.environ.get('HOTFIX_BRANCH') or NOMINATION_BRANCH
     )
@@ -743,7 +756,7 @@ def report_release_eligibility() -> None:
         report += f'{key}={value}\n'
     print(report, end='')
     output = os.environ.get('GITHUB_OUTPUT')
-    if output:
+    if output and output.strip():
         with Path(output).open('a') as stream:
             stream.write(report)
 
@@ -809,6 +822,7 @@ def submit_release_pull_requests() -> None:
     """
     Open eligible production integration and promotion pull requests.
     """
+    require_environment('GH_REPO')
     require_clean_worktree()
     production = remote_branch_tip(PRODUCTION_BRANCH)
     candidate = remote_branch_tip(CANDIDATE_BRANCH)
@@ -990,14 +1004,16 @@ def get_approved_pull_request(event: dict) -> dict | None:
         return None
     number = event['issue']['number']
     pr = github_api(f'repos/{repo}/pulls/{number}')
+    head_repository = pr.get('head', {}).get('repo')
     kind = classify_transition(pr)
     if (
-        pr['state'] != PullRequestState.OPEN
+        not head_repository
+        or pr['state'] != PullRequestState.OPEN
         or pr['draft']
         or kind is None
         or (
             kind is not ReleaseTransition.DEVELOPMENT
-            and pr.get('head', {}).get('repo', {}).get('full_name') != repo
+            and head_repository.get('full_name') != repo
         )
     ):
         return None
@@ -1025,6 +1041,7 @@ def prepare_merge(event: dict) -> None:
     """
     Pin the proposed merge and reuse a matching test run when available.
     """
+    require_environment('GH_REPO', 'GITHUB_OUTPUT')
     pr = get_approved_pull_request(event)
     if pr is None:
         return
@@ -1070,6 +1087,7 @@ def merge_pull_request(event: dict) -> None:
     """
     Merge the approved revision and publish the tested tree.
     """
+    require_environment('GH_REPO', 'TESTED_BASE', 'TESTED_HEAD', 'TESTED_MERGE')
     pr = get_approved_pull_request(event)
     if pr is None:
         raise ValueError('The pull request is no longer eligible.')
@@ -1161,6 +1179,11 @@ def main() -> None:
             PullRequestCommand.PREPARE_MERGE,
             PullRequestCommand.MERGE_PULL_REQUEST,
         ):
+            require_environment('GH_REPO', 'GITHUB_EVENT_PATH')
+            if operation == PullRequestCommand.PREPARE_MERGE:
+                require_environment('GITHUB_OUTPUT')
+            else:
+                require_environment('TESTED_BASE', 'TESTED_HEAD', 'TESTED_MERGE')
             event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
             if operation == PullRequestCommand.PREPARE_MERGE:
                 prepare_merge(event)

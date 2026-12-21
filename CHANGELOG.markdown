@@ -33,6 +33,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Validate pull request command configuration before side effects and reject
+  approvals of pull requests from deleted forks.
 - Recover reference-data refresh pull requests when branch publication
   succeeds but PR creation fails.
 - Allow PyPI publication to resume after partial or completed uploads.
