@@ -352,7 +352,18 @@ class ReleaseTests(unittest.TestCase):
             )
             release.CHANGELOG_PATH.write_text('# Changelog\n')
             with patch(
-                'release.get_release_history', return_value=('0.0.0', ['feat: new'])
+                'release.get_release_history',
+                return_value=(
+                    '0.0.0',
+                    [
+                        'feat: new',
+                        'ci: workflow',
+                        'build(ci): tools',
+                        'fix(ci): bug',
+                        'ci!: incompatible',
+                        'ci: change\n\nBREAKING CHANGE: API',
+                    ],
+                ),
             ):
                 release.update_changelog('0.1.0')
                 with self.assertRaisesRegex(ValueError, 'already contains'):
@@ -360,7 +371,39 @@ class ReleaseTests(unittest.TestCase):
             text = release.CHANGELOG_PATH.read_text()
             self.assertIn('## [Unreleased]\n\n## [0.1.0]', text)
             self.assertIn('- feat: new', text)
+            ci = release.CI_CHANGELOG_PATH.read_text()
+            self.assertIn('- ci: workflow', ci)
+            self.assertIn('- build(ci): tools', ci)
+            self.assertNotIn('- ci: workflow', text)
+            self.assertNotIn('- fix(ci): bug', ci)
+            self.assertIn('- fix(ci): bug', text)
+            self.assertIn('- ci!: incompatible', text)
+            self.assertIn('- ci: change', text)
+            with patch('release.git', return_value=text.encode()):
+                self.assertNotIn('ci: workflow', release.release_notes('v0.1.0'))
+                self.assertNotIn('ci: workflow', release.format_tag_message('v0.1.0'))
+            self.assertEqual(
+                [section['heading'] for section in release.parse_changelog(text)[2]],
+                [section['heading'] for section in release.parse_changelog(ci)[2]],
+            )
+            self.assertEqual(
+                release.parse_changelog(text)[1], release.parse_changelog(ci)[1]
+            )
             self.assertIn('[0.1.0]: https://example.com/repo/releases/tag/v0.1.0', text)
+
+    def test_changelog_validation_checks_dates_and_links(self) -> None:
+        """
+        Reject differing release metadata while allowing different notes.
+        """
+        root = '## [1.0.0] - 2026-12-19\n\n- Root.\n[1.0.0]: example\n'
+        ci = root.replace('Root.', 'CI.')
+        release.validate_changelogs('1.0.0', root, ci)
+        for changed in (
+            ci.replace('2026-12-19', '2026-12-20'),
+            ci.replace('example', 'different'),
+        ):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                release.validate_changelogs('1.0.0', root, changed)
 
     def test_tag_message_from_matching_release(self) -> None:
         """
@@ -643,9 +686,13 @@ class VersionTests(unittest.TestCase):
         ):
             heading = '1.2.0' if candidate else 'Unreleased'
             destination = f'{intro}## [{heading}]\n\n{pending}'
+            ci_published = published.replace('Published.', 'Published CI.')
+            ci_destination = destination.replace('Pending', 'Pending CI')
             snapshots = {
                 'production:CHANGELOG.markdown': published.encode(),
                 'target:CHANGELOG.markdown': destination.encode(),
+                f'production:{release.CI_CHANGELOG_PATH}': ci_published.encode(),
+                'target:.github/workflows/CHANGELOG.markdown': ci_destination.encode(),
             }
             with (
                 self.subTest(candidate=candidate, pending=pending),
@@ -670,6 +717,16 @@ class VersionTests(unittest.TestCase):
                 release.CHANGELOG_PATH.write_text(destination)
                 release.reconcile_release_metadata('production', 'target', candidate)
                 result = release.CHANGELOG_PATH.read_text()
+                ci_result = release.CI_CHANGELOG_PATH.read_text()
+                self.assertIn('Published CI.', ci_result)
+                self.assertNotIn('Published CI.', result)
+                if pending:
+                    self.assertIn('Pending CI', ci_result)
+                    self.assertNotIn('Pending CI', result)
+                self.assertEqual(
+                    release.parse_changelog(result)[1],
+                    release.parse_changelog(ci_result)[1],
+                )
                 self.assertTrue(result.startswith(intro + '## [Unreleased]\n\n'))
                 self.assertIn(history, result)
                 self.assertTrue(result.endswith(link))
@@ -735,7 +792,7 @@ class VersionTests(unittest.TestCase):
 
         def git(*args: str) -> bytes:
             if args[0] == 'show':
-                return snapshots[args[1]]
+                return snapshots[args[1].replace('.github/workflows/', '')]
             if args[0] == 'diff':
                 return b'pyproject.toml'
             return b'base'

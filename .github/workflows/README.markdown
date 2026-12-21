@@ -103,7 +103,7 @@
       source and metadata, rejects stale revisions, and pushes the exact
       prepared commit. CI rebuilds distributions from the approved PR head.
     - Release metadata must contain a stable version greater than production,
-      a matching changelog entry without duplicate version sections, and no
+      matching entries in both changelogs without duplicate version sections, and no
       existing release tag. Preparation skips submission if no bump is needed.
 - Escalation prepares a hotfix independently of the active candidate using
   the same preparation, validation and submission checks.
@@ -385,3 +385,11 @@ gitGraph
 ```
 
 </details>
+
+Release preparation and reconciliation maintain the root changelog and
+`.github/workflows/CHANGELOG.markdown` with synchronized versions, dates and
+comparison links. Manually authored notes are preserved independently. When
+notes are empty, fallback entries come from commit history: non-version-bumping
+commits with type or scope `ci` belong in the CI changelog. All other commits,
+including breaking changes declared in subjects or footers, belong in the root
+changelog. Release notes and tag annotations use the root changelog exclusively.
