@@ -38,6 +38,7 @@ class PullRequestTests(TestCase):
     """
 
     def setUp(self) -> None:
+        self.enterContext(patch.dict(environ, {'GH_REPO': 'test/repo'}))
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.repo = self.root / 'repo'
         self.repo.mkdir()
@@ -138,7 +139,17 @@ class PullRequestTests(TestCase):
             with (
                 self.subTest(operation=operation),
                 patch('sys.argv', ['pull_request.py', operation]),
-                patch.dict(environ, {'GITHUB_EVENT_PATH': str(event)}),
+                patch.dict(
+                    environ,
+                    {
+                        'GH_REPO': 'test/repo',
+                        'GITHUB_EVENT_PATH': str(event),
+                        'GITHUB_OUTPUT': str(self.root / 'output'),
+                        'TESTED_BASE': 'base',
+                        'TESTED_HEAD': 'head',
+                        'TESTED_MERGE': 'merge',
+                    },
+                ),
                 patch(f'pull_request.{function}') as command,
             ):
                 pull_request.main()
@@ -859,6 +870,124 @@ class MergeRequestTests(TestCase):
     Verify rocket comment authorization.
     """
 
+    def setUp(self) -> None:
+        self.enterContext(patch.dict(environ, {'GH_REPO': 'test/repo'}))
+
+    def test_required_configuration(self) -> None:
+        """
+        Reject missing and blank configuration before performing operations.
+        """
+        for value in (None, '', '  '):
+            with self.subTest(value=value), patch.dict(environ, {}, clear=True):
+                if value is not None:
+                    environ['GH_REPO'] = value
+                with (
+                    patch('pull_request.git') as git,
+                    patch('pull_request.PREPARATION_RECORD_PATH') as record,
+                    self.assertRaisesRegex(ValueError, 'GH_REPO'),
+                ):
+                    prepare_candidate('auto')
+                git.assert_not_called()
+                record.unlink.assert_not_called()
+
+    def test_command_configuration(self) -> None:
+        """
+        Validate each required variable before Git, API or event-file access.
+        """
+        for command, required in (
+            ('submit-data-refresh', ('GH_REPO', 'BASE_BRANCH')),
+            ('submit-candidate', ('GH_REPO',)),
+            ('submit-release-prs', ('GH_REPO',)),
+            ('check-release-eligibility', ('GH_REPO',)),
+            ('prepare-merge', ('GH_REPO', 'GITHUB_EVENT_PATH', 'GITHUB_OUTPUT')),
+            (
+                'merge-pull-request',
+                (
+                    'GH_REPO',
+                    'GITHUB_EVENT_PATH',
+                    'TESTED_BASE',
+                    'TESTED_HEAD',
+                    'TESTED_MERGE',
+                ),
+            ),
+        ):
+            for name in required:
+                for value in (None, '', '  '):
+                    variables = {key: 'configured' for key in required if key != name}
+                    if value is not None:
+                        variables[name] = value
+                    with (
+                        self.subTest(command=command, name=name, value=value),
+                        patch.dict(environ, variables, clear=True),
+                        patch('sys.argv', ['pull_request.py', command]),
+                        patch('pull_request.git') as git,
+                        patch('pull_request.git_succeeds') as git_succeeds,
+                        patch('pull_request.github_api') as api,
+                        patch('pull_request.Path') as path,
+                        self.assertRaisesRegex(SystemExit, name),
+                    ):
+                        pull_request.main()
+                    git.assert_not_called()
+                    git_succeeds.assert_not_called()
+                    api.assert_not_called()
+                    path.assert_not_called()
+
+    def test_local_preflight_without_output(self) -> None:
+        """
+        Report locally without requiring a workflow output file.
+        """
+        with (
+            patch.dict(environ, {'GH_REPO': 'test/repo'}, clear=True),
+            patch(
+                'pull_request.check_release_eligibility',
+                return_value=pull_request.SubmissionEligibility(
+                    pull_request.ReleaseEligibilityStatus.READY,
+                    pull_request.SubmissionContext(
+                        'head', 'production', 'base', 'target', 'branch'
+                    ),
+                ),
+            ),
+            patch('builtins.print') as report,
+            patch('pull_request.Path') as path,
+        ):
+            report_release_eligibility()
+        report.assert_called_once()
+        self.assertIn('status=ready', report.call_args.args[0])
+        path.assert_not_called()
+
+    def test_missing_ci_output(self) -> None:
+        """
+        Require workflow output before contacting GitHub.
+        """
+        with (
+            patch.dict(
+                environ, {'GH_REPO': 'test/repo', 'GITHUB_ACTIONS': 'true'}, clear=True
+            ),
+            patch('pull_request.check_release_eligibility') as check,
+            self.assertRaisesRegex(ValueError, 'GITHUB_OUTPUT'),
+        ):
+            report_release_eligibility()
+        check.assert_not_called()
+
+    def test_empty_api_results_and_failures(self) -> None:
+        """
+        Distinguish a successful empty list from a failed request.
+        """
+        with patch('pull_request.subprocess.check_output', return_value='[]'):
+            self.assertIsNone(pull_request.find_open_pull_requests('head', 'base'))
+            self.assertEqual(pull_request.find_integration_pull_requests('main'), [])
+        with patch(
+            'pull_request.subprocess.check_output',
+            side_effect=CalledProcessError(1, 'gh'),
+        ):
+            for operation, args in (
+                (pull_request.find_open_pull_requests, ('head', 'base')),
+                (pull_request.find_integration_pull_requests, ('main',)),
+                (pull_request.github_api, ('user',)),
+            ):
+                with self.assertRaises(CalledProcessError):
+                    operation(*args)
+
     def test_nomination_eligibility(self) -> None:
         """
         Skip active candidates, open nominations and pending reconciliation PRs.
@@ -1064,7 +1193,7 @@ class MergeRequestTests(TestCase):
         Reject an unrecognized conclusion from a completed test run.
         """
         with (
-            patch.dict(environ, {'GH_REPO': 'test/repo'}),
+            patch.dict(environ, {'GH_REPO': 'test/repo', 'GITHUB_OUTPUT': 'unused'}),
             patch(
                 'pull_request.get_approved_pull_request',
                 return_value={
@@ -1493,6 +1622,7 @@ class MergeRequestTests(TestCase):
             'state': 'open',
             'draft': False,
             'base': {'ref': 'main'},
+            'head': {'ref': 'feature', 'repo': {'full_name': 'fork/repo'}},
         }
         with patch.dict(environ, {'GH_REPO': 'test/repo'}):
             for body in ('🚀', ' \n🚀 ', ':rocket:', ' \n:rocket: '):
@@ -1503,6 +1633,14 @@ class MergeRequestTests(TestCase):
                         side_effect=({'permission': 'write'}, pr),
                     ):
                         self.assertEqual(get_approved_pull_request(event), pr)
+                    with patch(
+                        'pull_request.github_api',
+                        side_effect=(
+                            {'permission': 'write'},
+                            dict(pr, head={'ref': 'feature', 'repo': None}),
+                        ),
+                    ):
+                        self.assertIsNone(get_approved_pull_request(event))
                     for permission in ('read', 'unknown'):
                         with patch(
                             'pull_request.github_api',
