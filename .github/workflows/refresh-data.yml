@@ -2,7 +2,7 @@
 # =====
 # This workflow runs monthly.
 # It opens or updates a pull request when tracked snapshots change.
-# Reserve branch `chore/data/refresh` for the workflow.
+# Reserve branch `fix/data/refresh` for the workflow.
 #
 # Setup
 # =====

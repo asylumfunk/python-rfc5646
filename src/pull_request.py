@@ -186,8 +186,8 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
         else:
             nominate_candidate()
         return
-    branch = 'chore/data/refresh'
-    message = 'chore(data): refresh reference data'
+    branch = 'fix/data/refresh'
+    message = 'fix(data): refresh reference data'
     body = (
         'Update tracked reference snapshots and licensing metadata '
         'using `make refresh.data`.'
@@ -291,45 +291,72 @@ def ensure_pull_request(
     base: str,
     title: str,
     body: str | None = None,
-    lookup: Callable[[str, str], str | bool] | None = None,
+    lookup: Callable[[str, str], dict | None] | None = None,
 ) -> None:
     """
     Reuse a pull request and resolve ambiguous creation failures.
     """
     lookup = lookup or find_open_pull_requests
-    if lookup(head, base):
+    existing = lookup(head, base)
+    if existing:
+        update_pull_request_title(existing, title)
         return
     try:
         create_pull_request(head, base, title, title if body is None else body)
     except subprocess.CalledProcessError:
-        if not lookup(head, base):
+        existing = lookup(head, base)
+        if not existing:
             raise
+        update_pull_request_title(existing, title)
 
 
-def find_open_pull_requests(head: str, base: str) -> str:
+def update_pull_request_title(pr: dict, title: str) -> None:
+    """
+    Update only the title of an existing pull request when necessary.
+    """
+    if pr['title'] != title:
+        subprocess.run(
+            (
+                'gh',
+                'pr',
+                'edit',
+                str(pr['number']),
+                '--repo',
+                os.environ['GH_REPO'],
+                '--title',
+                title,
+            ),
+            check=True,
+        )
+
+
+def find_open_pull_requests(head: str, base: str) -> dict | None:
     """
     Find an open same-repository transition PR.
     """
-    return subprocess.check_output(
-        (
-            'gh',
-            'pr',
-            'list',
-            '--repo',
-            os.environ['GH_REPO'],
-            '--head',
-            head,
-            '--base',
-            base,
-            '--state',
-            PullRequestState.OPEN,
-            '--json',
-            'url,isCrossRepository',
-            '--jq',
-            '.[] | select(.isCrossRepository == false) | .url',
-        ),
-        text=True,
-    ).strip()
+    requests = json.loads(
+        subprocess.check_output(
+            (
+                'gh',
+                'pr',
+                'list',
+                '--repo',
+                os.environ['GH_REPO'],
+                '--head',
+                head,
+                '--base',
+                base,
+                '--state',
+                PullRequestState.OPEN,
+                '--json',
+                'number,title,isCrossRepository',
+                '--jq',
+                '[.[] | select(.isCrossRepository == false)]',
+            ),
+            text=True,
+        )
+    )
+    return requests[0] if requests else None
 
 
 def check_nomination_eligibility() -> NominationEligibility:
@@ -347,7 +374,13 @@ def check_nomination_eligibility() -> NominationEligibility:
         print('Preserving active release candidate.')
         return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, '')
     previous = remote_branch_tip(NOMINATION_BRANCH)
-    if find_open_pull_requests(NOMINATION_BRANCH, CANDIDATE_BRANCH):
+    existing = find_open_pull_requests(NOMINATION_BRANCH, CANDIDATE_BRANCH)
+    if existing:
+        if previous:
+            git('fetch', 'origin', previous, remote=True)
+            update_pull_request_title(
+                existing, release_pr_title(ReleaseTransition.NOMINATE, previous)
+            )
         print('Preserving active nomination PR.')
         return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, '')
     if previous:
@@ -594,6 +627,13 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
     temporary.replace(PREPARATION_RECORD_PATH)
 
 
+def release_pr_title(transition: ReleaseTransition, revision: str) -> str:
+    """
+    Format the release PR title using the pinned revision.
+    """
+    return f'build(release): {transition}, v{revision_version(revision)}'
+
+
 def submit_candidate(branch: str) -> None:
     """
     Publish only the validated commit under the existing branch lease.
@@ -677,6 +717,7 @@ def submit_candidate(branch: str) -> None:
     ensure_pull_request(
         branch,
         CANDIDATE_BRANCH if branch == NOMINATION_BRANCH else PRODUCTION_BRANCH,
+        release_pr_title(transition, commit),
         transition.capitalize(),
     )
 
@@ -790,7 +831,10 @@ def reconcile_releases() -> None:
             )
     if active_candidate and not synchronize:
         ensure_pull_request(
-            CANDIDATE_BRANCH, PRODUCTION_BRANCH, ReleaseTransition.PROMOTE.capitalize()
+            CANDIDATE_BRANCH,
+            PRODUCTION_BRANCH,
+            release_pr_title(ReleaseTransition.PROMOTE, candidate),
+            ReleaseTransition.PROMOTE.capitalize(),
         )
 
 
@@ -821,7 +865,7 @@ def find_integration_pull_requests(branch: str) -> list[dict]:
     ]
 
 
-def check_integration_pull_request(branch: str, name: str) -> bool:
+def check_integration_pull_request(branch: str, name: str) -> dict | None:
     """
     Check for an existing integration, deferring legacy or competing PRs.
     """
@@ -831,7 +875,7 @@ def check_integration_pull_request(branch: str, name: str) -> bool:
         raise ValueError(
             f'Finish or close existing integration PRs into {branch}: {numbers}.'
         )
-    return bool(existing)
+    return existing[0] if existing else None
 
 
 def is_generated_integration(revision: str) -> bool:
@@ -906,9 +950,16 @@ def integrate_production(production: str, target: str, branch: str) -> None:
         raise ValueError('Production or destination changed. Retry reconciliation.')
     if refresh:
         push_branch(name, previous)
+    if branch == CANDIDATE_BRANCH:
+        revision = git('rev-parse', 'HEAD') if refresh else previous
+        title = release_pr_title(ReleaseTransition.SYNCHRONIZE, revision)
+        title += f' with v{revision_version(production)}'
+    else:
+        title = release_pr_title(ReleaseTransition.BACKPORT, production)
     ensure_pull_request(
         name,
         branch,
+        title,
         'Integrate production release',
         lookup=lambda head, base: check_integration_pull_request(base, head),
     )

@@ -13,6 +13,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Classify reference-data refresh commits as fixes so they trigger patch
+  releases.
+- Standardize automated release and reference-data PR titles and update reused
+  PR titles when necessary.
 - Introduce dedicated release branches with validated candidate nominations,
   tested promotions, automatic annotated release tags, and production
   backports.
