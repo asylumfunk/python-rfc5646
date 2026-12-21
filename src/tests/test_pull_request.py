@@ -66,6 +66,9 @@ class PullRequestTests(TestCase):
         )
         self.changelog = self.repo / 'CHANGELOG.markdown'
         self.changelog.write_text('# Changelog\n')
+        self.ci_changelog = self.repo / '.github/workflows/CHANGELOG.markdown'
+        self.ci_changelog.parent.mkdir(parents=True)
+        self.ci_changelog.write_text('# Changelog\n')
         self.git('init', '-b', 'main')
         self.git('config', 'user.name', 'Test')
         self.git('config', 'user.email', 'test@example.com')
@@ -338,7 +341,13 @@ class PullRequestTests(TestCase):
         )
         self.metadata.write_text(self.metadata.read_text().replace('1.0.0', '1.0.1'))
         self.changelog.write_text('## [1.0.1]\n\n- Legacy notes.\n')
-        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.ci_changelog.write_text(self.changelog.read_text())
+        self.git(
+            'add',
+            'pyproject.toml',
+            'CHANGELOG.markdown',
+            '.github/workflows/CHANGELOG.markdown',
+        )
         self.git('commit', '-m', 'Legacy candidate')
         commit = self.git('rev-parse', 'HEAD')
         self.git('push', 'origin', 'HEAD:refs/heads/release/prepare')
@@ -470,7 +479,13 @@ class PullRequestTests(TestCase):
         )
         self.metadata.write_text(self.metadata.read_text().replace('1.0.0', '1.0.1'))
         self.changelog.write_text('## [1.0.1]\n\n- Prepared notes.\n')
-        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.ci_changelog.write_text(self.changelog.read_text())
+        self.git(
+            'add',
+            'pyproject.toml',
+            'CHANGELOG.markdown',
+            '.github/workflows/CHANGELOG.markdown',
+        )
         self.git('commit', '-m', 'Prepared candidate')
         self.git('push', 'origin', 'HEAD:refs/heads/release/prepare')
         frozen = self.git('rev-parse', 'HEAD')
@@ -552,7 +567,13 @@ class PullRequestTests(TestCase):
             '[Unreleased]: https://example.com/compare/v1.1.0...HEAD\n'
             '[1.1.0]: https://example.com/releases/v1.1.0\n'
         )
-        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.ci_changelog.write_text(self.changelog.read_text())
+        self.git(
+            'add',
+            'pyproject.toml',
+            'CHANGELOG.markdown',
+            '.github/workflows/CHANGELOG.markdown',
+        )
         self.git('commit', '-m', 'Production release')
         production = self.git('rev-parse', 'HEAD')
         self.git('checkout', '--detach', target)
@@ -676,7 +697,13 @@ class PullRequestTests(TestCase):
             '# Changelog\n\n## [Unreleased]\n\n'
             '## [1.1.0] - 2026-12-20\n\n- Published.\n'
         )
-        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.ci_changelog.write_text(self.changelog.read_text())
+        self.git(
+            'add',
+            'pyproject.toml',
+            'CHANGELOG.markdown',
+            '.github/workflows/CHANGELOG.markdown',
+        )
         self.git('commit', '-m', 'Production release')
         production = self.git('rev-parse', 'HEAD')
         self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
@@ -760,7 +787,13 @@ class PullRequestTests(TestCase):
             '# Changelog\n\n## [Unreleased]\n\n'
             '## [1.1.0] - 2026-12-20\n\n- Published.\n'
         )
-        self.git('add', 'pyproject.toml', 'CHANGELOG.markdown')
+        self.ci_changelog.write_text(self.changelog.read_text())
+        self.git(
+            'add',
+            'pyproject.toml',
+            'CHANGELOG.markdown',
+            '.github/workflows/CHANGELOG.markdown',
+        )
         self.git('commit', '-m', 'Production release')
         self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
         winner = self.root / 'winner'
@@ -1118,9 +1151,11 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.revision_version', return_value='1.0.0'),
                 patch('pull_request.working_tree_version', return_value=value),
                 patch('pull_request.CHANGELOG_PATH') as changelog,
+                patch('pull_request.CI_CHANGELOG_PATH') as ci_changelog,
                 patch('pull_request.git', return_value=tag),
             ):
                 changelog.read_text.return_value = notes
+                ci_changelog.read_text.return_value = notes
                 if expected is None:
                     with self.assertRaises(ValueError):
                         validate_candidate_metadata('production')

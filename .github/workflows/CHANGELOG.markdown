@@ -24,6 +24,7 @@ but _exclude_ changes that would require a package version increment:
 
 ### Added
 
+- Maintain synchronized package and CI changelogs throughout release automation.
 - Support hotfix releases from the production branch, with synchronization of
   active release candidates and reconciliation PRs to development.
 

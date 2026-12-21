@@ -35,6 +35,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,7 +46,8 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           if ! gh release view "$RELEASE_TAG" >/dev/null; then
-            gh release create "$RELEASE_TAG" --verify-tag --generate-notes
+            PYTHONPATH=src python -B -c 'import os; from release import release_notes; print(release_notes(os.environ["RELEASE_TAG"]))' > "$RUNNER_TEMP/release-notes.md"
+            gh release create "$RELEASE_TAG" --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
 
   documentation:

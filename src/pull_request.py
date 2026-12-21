@@ -20,6 +20,7 @@ from typing import NamedTuple
 
 from release import CANDIDATE_BRANCH
 from release import CHANGELOG_PATH
+from release import CI_CHANGELOG_PATH
 from release import HOTFIX_BRANCH_PREFIX
 from release import MAIN_BRANCH
 from release import NOMINATION_BRANCH
@@ -39,8 +40,8 @@ from release import is_release_published
 from release import parse_version
 from release import prepare_release_metadata
 from release import revision_version
+from release import validate_changelogs
 from release import validate_distributions
-from release import validate_release_notes
 from release import working_tree_version
 
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
@@ -445,7 +446,11 @@ def is_generated_preparation(revision: str, parent: str) -> bool:
     ):
         return False
     paths = set(git('diff', '--name-only', parent, revision).splitlines())
-    return bool(paths) and paths <= {str(PROJECT_METADATA_PATH), str(CHANGELOG_PATH)}
+    return bool(paths) and paths <= {
+        str(PROJECT_METADATA_PATH),
+        str(CHANGELOG_PATH),
+        str(CI_CHANGELOG_PATH),
+    }
 
 
 def validate_candidate_metadata(production: str, ref: str | None = None) -> bool:
@@ -459,10 +464,11 @@ def validate_candidate_metadata(production: str, ref: str | None = None) -> bool
         return False
     if parse_version(value) <= parse_version(current):
         raise ValueError('Production version must increase.')
-    notes = (
-        git('show', f'{ref}:{CHANGELOG_PATH}') if ref else CHANGELOG_PATH.read_text()
+    root, ci = (
+        git('show', f'{ref}:{path}') if ref else path.read_text()
+        for path in (CHANGELOG_PATH, CI_CHANGELOG_PATH)
     )
-    validate_release_notes(value, notes)
+    validate_changelogs(value, root, ci)
     if git('ls-remote', '--refs', 'origin', f'refs/tags/v{value}', remote=True):
         raise ValueError('Release tag already exists.')
     return True
@@ -562,7 +568,7 @@ def working_tree_fingerprint() -> str:
     digest = hashlib.sha256(
         subprocess.check_output(('git', 'diff', '--binary', 'HEAD', '--'))
     )
-    for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH):
+    for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH, CI_CHANGELOG_PATH):
         digest.update(b'present' if path.exists() else b'missing')
         if path.exists():
             digest.update(hashlib.sha256(path.read_bytes()).digest())
@@ -588,7 +594,7 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
     else:
         originals = {
             path: path.read_bytes() if path.exists() else None
-            for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH)
+            for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH, CI_CHANGELOG_PATH)
         }
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory) / 'candidate'
@@ -599,17 +605,22 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
                         if content is None:
                             path.unlink(missing_ok=True)
                         else:
+                            path.parent.mkdir(parents=True, exist_ok=True)
                             path.write_bytes(content)
                     prepare_release_metadata(mode, minimum)
                     if validate_candidate_metadata(production):
                         if not diff_is_empty(
-                            '--', str(PROJECT_METADATA_PATH), str(CHANGELOG_PATH)
+                            '--',
+                            str(PROJECT_METADATA_PATH),
+                            str(CHANGELOG_PATH),
+                            str(CI_CHANGELOG_PATH),
                         ):
                             git(
                                 'add',
                                 '--',
                                 str(PROJECT_METADATA_PATH),
                                 str(CHANGELOG_PATH),
+                                str(CI_CHANGELOG_PATH),
                             )
                             commit_as_bot('build(release): prepare release candidate')
                         commit = git('rev-parse', 'HEAD')
@@ -944,7 +955,9 @@ def integrate_production(production: str, target: str, branch: str) -> None:
         )
         conflicts = git('diff', '--name-only', '--diff-filter=U').splitlines()
         if result.returncode and (
-            not conflicts or set(conflicts) - {'pyproject.toml', 'CHANGELOG.markdown'}
+            not conflicts
+            or set(conflicts)
+            - {str(PROJECT_METADATA_PATH), str(CHANGELOG_PATH), str(CI_CHANGELOG_PATH)}
         ):
             git('merge', '--abort')
             raise ValueError(
@@ -952,7 +965,13 @@ def integrate_production(production: str, target: str, branch: str) -> None:
             )
         try:
             reconcile_release_metadata(production, target, branch == CANDIDATE_BRANCH)
-            git('add', '--', 'pyproject.toml', 'CHANGELOG.markdown')
+            git(
+                'add',
+                '--',
+                str(PROJECT_METADATA_PATH),
+                str(CHANGELOG_PATH),
+                str(CI_CHANGELOG_PATH),
+            )
             commit_as_bot(INTEGRATION_MESSAGE)
         except (ValueError, OSError, subprocess.CalledProcessError):
             git('merge', '--abort')

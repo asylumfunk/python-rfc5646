@@ -366,9 +366,17 @@ strings to ensure they use double quotes.
 
 ### Changelog
 
-- Maintain `CHANGELOG.markdown` at the repository root using
+- Maintain `CHANGELOG.markdown` at the repository root and
+  `.github/workflows/CHANGELOG.markdown` using
   [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- Record version-bumping commits and non-CI changes in the root changelog.
+  Record commits with Conventional Commit type or scope `ci` in the CI
+  changelog when they do not trigger a version bump. Breaking changes declared
+  by subject markers or message footers always belong in the root changelog.
+- Synchronize release versions, dates and comparison links in both files,
+  including releases with empty notes. Generate release notes and tag
+  annotations exclusively from the root changelog.
 - Record notable changes since the latest release tag under `Unreleased`.
   Group entries under applicable headings such as `Added`, `Changed`, and
   `Fixed`.
