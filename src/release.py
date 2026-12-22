@@ -587,7 +587,11 @@ def remove_published_notes(notes: str, published: list[str]) -> str:
     }
     for category, entry in reversed(parse_changelog_entries(notes)):
         if (category, entry[0].strip()) in released:
-            notes = notes[: entry.start()] + notes[entry.end() :]
+            before = notes[: entry.start()]
+            after = notes[entry.end() :]
+            if after.startswith('### ') and before.strip():
+                before = before.rstrip() + '\n\n'
+            notes = before + after
     return notes.strip()
 
 
