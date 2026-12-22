@@ -188,7 +188,7 @@ class LocaleSyncFilesTests(TestCase):
         }
 
         self.sources[data.CLDR_BCP47_INDEX] = json.dumps(
-            [dict(name=name) for name in data.t.SNAPSHOT_NAMES]
+            [dict(name=name) for name in data.t.SNAPSHOT_NAMES + data.u.SNAPSHOT_NAMES]
         ).encode()
         self.cldr_sha = 'a' * 40
         for dataset in DATASETS:
@@ -344,7 +344,7 @@ class LocaleSyncFilesTests(TestCase):
         self.assertFalse((self.output / 'scripts_iso-15924.json').exists())
         self.assertEqual(fetch.call_count, len(self.sources))
         generated_readme = self.readme_path.read_text(encoding='utf-8')
-        for name in data.t.SNAPSHOT_NAMES:
+        for name in data.t.SNAPSHOT_NAMES + data.u.SNAPSHOT_NAMES:
             row = next(
                 line
                 for line in generated_readme.splitlines()
@@ -594,6 +594,21 @@ class LocaleSyncFilesTests(TestCase):
         pinned_base = data.CLDR_BCP47_BASE.replace('/main/', f'/{self.cldr_sha}/', 1)
         self.sources[f'{pinned_base}/{name}'] = b'<broken'
         with self.assertRaisesRegex(ValueError, 'Invalid CLDR transform XML'):
+            call_command('rfc5646-refresh', stdout=StringIO())
+        self.assertEqual(path.read_bytes(), previous)
+
+    def test_invalid_locale_xml_preserves_snapshot(self) -> None:
+        """
+        Keep the previous locale file if its replacement is malformed.
+        """
+        self.enterContext(patch.object(data, 'download_with_metadata', self._download))
+        call_command('rfc5646-refresh', stdout=StringIO())
+        name = 'calendar.xml'
+        path = self.output / 'cldr/common/bcp47' / name
+        previous = path.read_bytes()
+        pinned_base = data.CLDR_BCP47_BASE.replace('/main/', f'/{self.cldr_sha}/', 1)
+        self.sources[f'{pinned_base}/{name}'] = b'<broken'
+        with self.assertRaisesRegex(ValueError, 'Invalid CLDR locale XML'):
             call_command('rfc5646-refresh', stdout=StringIO())
         self.assertEqual(path.read_bytes(), previous)
 
