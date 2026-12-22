@@ -51,6 +51,8 @@ but _exclude_ changes that would require a package version increment:
 
 ### Fixed
 
+- Correct integration PR descriptions and preserve changelog category spacing
+  during release reconciliation.
 - Validate pull request command configuration before side effects and reject
   approvals of pull requests from deleted forks.
 - Recover reference-data refresh pull requests when branch publication

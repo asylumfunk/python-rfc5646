@@ -986,13 +986,15 @@ def integrate_production(production: str, target: str, branch: str) -> None:
         revision = git('rev-parse', 'HEAD') if refresh else previous
         title = release_pr_title(ReleaseTransition.SYNCHRONIZE, revision)
         title += f' with v{revision_version(production)}'
+        body = 'Synchronize release candidate'
     else:
         title = release_pr_title(ReleaseTransition.RECONCILE, production)
+        body = 'Reconcile release candidate'
     ensure_pull_request(
         name,
         branch,
         title,
-        'Integrate production release',
+        body,
         lookup=lambda head, base: check_integration_pull_request(base, head),
     )
 

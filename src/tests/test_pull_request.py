@@ -728,6 +728,7 @@ class PullRequestTests(TestCase):
                 pr.call_args.args[2],
                 'chore(release): reconcile release candidate, v1.1.0',
             )
+            self.assertEqual(pr.call_args.args[3], 'Reconcile release candidate')
             first = self.git('rev-parse', f'origin/{name}')
             integrate_production(production, base, 'main')
             self.assertEqual(self.git('rev-parse', f'origin/{name}'), first)
@@ -1340,11 +1341,12 @@ class MergeRequestTests(TestCase):
             push.assert_not_called()
             self.assertEqual(create.call_count, 2)
             self.assertEqual(
-                create.call_args.args[:3],
+                create.call_args.args,
                 (
                     'release/sync/current',
                     'release/candidate',
                     'chore(release): synchronize release candidate, v1.2.0 with v1.1.0',
+                    'Synchronize release candidate',
                 ),
             )
 
@@ -1626,6 +1628,35 @@ class MergeRequestTests(TestCase):
                     check=True,
                 )
             create.assert_called_once_with('head', 'base', 'Title', 'Custom body')
+
+    def test_integration_descriptions_on_reuse_and_recovery(self) -> None:
+        """
+        Preserve existing descriptions during reuse and ambiguous creation recovery.
+        """
+        for branch, body in (
+            ('main', 'Reconcile release candidate'),
+            ('release/candidate', 'Synchronize release candidate'),
+        ):
+            for recover in (False, True):
+                existing = {'number': 1, 'title': 'Title', 'body': 'Manual description'}
+                with (
+                    self.subTest(branch=branch, recover=recover),
+                    patch(
+                        'pull_request.find_open_pull_requests',
+                        side_effect=(None, existing) if recover else (existing,),
+                    ),
+                    patch(
+                        'pull_request.create_pull_request',
+                        side_effect=CalledProcessError(1, 'gh'),
+                    ) as create,
+                    patch('pull_request.subprocess.run') as edit,
+                ):
+                    ensure_pull_request('head', branch, 'Title', body)
+                    if recover:
+                        create.assert_called_once_with('head', branch, 'Title', body)
+                    else:
+                        create.assert_not_called()
+                    edit.assert_not_called()
 
     def test_only_exact_rocket(self) -> None:
         for body in (
