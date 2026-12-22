@@ -30,6 +30,8 @@ but _exclude_ changes that would require a package version increment:
 
 ### Changed
 
+- Use `MERGE_TOKEN` for GitHub release creation and reference-data submission
+  with read-only built-in workflow token permissions.
 - Classify automated release titles, commits and tag annotations as
   `chore(release)`.
 - Standardize automated release and reference-data PR titles and update reused
