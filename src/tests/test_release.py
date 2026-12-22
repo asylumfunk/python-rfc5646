@@ -336,7 +336,7 @@ class ReleaseTests(unittest.TestCase):
             with patch('release.git', return_value=text.encode()):
                 self.assertEqual(
                     release.format_tag_message('v0.3.0'),
-                    'build(release): v0.3.0\n\nAdded\n=====\n'
+                    'chore(release): v0.3.0\n\nAdded\n=====\n'
                     '- Locale support with\n  continued text.\n\n'
                     'Fixed\n=====\n- Validation.',
                 )
@@ -419,7 +419,7 @@ class ReleaseTests(unittest.TestCase):
         with patch('release.git', return_value=changelog.encode()) as git:
             self.assertEqual(
                 release.format_tag_message('v0.3.0', 'production'),
-                'build(release): v0.3.0\n\nAdded\n=====\n'
+                'chore(release): v0.3.0\n\nAdded\n=====\n'
                 '- Locale support with\n  continued text.\n\n'
                 'Fixed\n=====\n- Validation.',
             )
@@ -436,7 +436,7 @@ class ReleaseTests(unittest.TestCase):
         with patch('release.git', return_value=changelog.encode()):
             self.assertEqual(
                 release.format_tag_message('v0.1.0'),
-                'build(release): v0.1.0\n\n- Initial release.',
+                'chore(release): v0.1.0\n\n- Initial release.',
             )
 
     def test_tag_message_rejects_missing_or_duplicate_release(self) -> None:

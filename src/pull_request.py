@@ -45,7 +45,8 @@ from release import validate_distributions
 from release import working_tree_version
 
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
-INTEGRATION_MESSAGE = 'build(release): integrate production metadata'
+INTEGRATION_MESSAGE = 'chore(release): integrate production metadata'
+PREPARATION_MESSAGE = 'chore(release): prepare release candidate'
 BOT_IDENTITY = (
     '-c',
     'user.name=github-actions[bot]',
@@ -441,9 +442,7 @@ def is_generated_preparation(revision: str, parent: str) -> bool:
     if len(parent.split()) != 1:
         return False
     identity = git('show', '-s', '--format=%ae%n%ce%n%s%n%P', revision)
-    if identity != (
-        f'{BOT_EMAIL}\n{BOT_EMAIL}\nbuild(release): prepare release candidate\n{parent}'
-    ):
+    if identity != (f'{BOT_EMAIL}\n{BOT_EMAIL}\n{PREPARATION_MESSAGE}\n{parent}'):
         return False
     paths = set(git('diff', '--name-only', parent, revision).splitlines())
     return bool(paths) and paths <= {
@@ -622,7 +621,7 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
                                 str(CHANGELOG_PATH),
                                 str(CI_CHANGELOG_PATH),
                             )
-                            commit_as_bot('build(release): prepare release candidate')
+                            commit_as_bot(PREPARATION_MESSAGE)
                         commit = git('rev-parse', 'HEAD')
             finally:
                 git('worktree', 'remove', '--force', str(checkout))
@@ -654,7 +653,7 @@ def release_pr_title(transition: ReleaseTransition, revision: str) -> str:
     """
     Format the release PR title using the pinned revision.
     """
-    return f'build(release): {transition}, v{revision_version(revision)}'
+    return f'chore(release): {transition}, v{revision_version(revision)}'
 
 
 def submit_candidate(branch: str) -> None:

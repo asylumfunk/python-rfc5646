@@ -78,11 +78,11 @@
 | Stage | Branch Source | Branch Destination | PR Title | Merge Commit Subject |
 |---|---|---|---|---|
 | Development | `feat/example` | `main` | Contributor-defined | `merge(#123): feat/example` |
-| Nomination | `release/prepare` | `release/candidate` | `build(release): nominate release candidate, v0.3.0` | `merge(#124): nominate release candidate, v0.3.0` |
-| Escalation | `release/hotfix/example` | `release/stable` | `build(release): escalate release candidate, v0.2.1` | `merge(#125): escalate release candidate, v0.2.1` |
-| Synchronization | `release/sync/current` | `release/candidate` | `build(release): synchronize release candidate, v0.3.0 with v0.2.1` | `merge(#126): synchronize release candidate, v0.3.0` |
-| Promotion | `release/candidate` | `release/stable` | `build(release): promote release candidate, v0.3.0` | `merge(#127): promote release candidate, v0.3.0` |
-| Reconciliation | `release/reconcile/current` | `main` | `build(release): reconcile release candidate, v0.3.0` | `merge(#128): reconcile release candidate, v0.3.0` |
+| Nomination | `release/prepare` | `release/candidate` | `chore(release): nominate release candidate, v0.3.0` | `merge(#124): nominate release candidate, v0.3.0` |
+| Escalation | `release/hotfix/example` | `release/stable` | `chore(release): escalate release candidate, v0.2.1` | `merge(#125): escalate release candidate, v0.2.1` |
+| Synchronization | `release/sync/current` | `release/candidate` | `chore(release): synchronize release candidate, v0.3.0 with v0.2.1` | `merge(#126): synchronize release candidate, v0.3.0` |
+| Promotion | `release/candidate` | `release/stable` | `chore(release): promote release candidate, v0.3.0` | `merge(#127): promote release candidate, v0.3.0` |
+| Reconciliation | `release/reconcile/current` | `main` | `chore(release): reconcile release candidate, v0.3.0` | `merge(#128): reconcile release candidate, v0.3.0` |
 
 - All stages require an open, non-draft PR with an eligible branch transition.
   Release PRs must originate in the same repository.
@@ -131,7 +131,7 @@
 - Promotion requires an active candidate containing current production.
   Approval validates the resulting release metadata again.
 - Escalation and promotion atomically push the production merge and annotated
-  version tag. The tag subject is `build(release): vX.Y.Z`, followed by the
+  version tag. The tag subject is `chore(release): vX.Y.Z`, followed by the
   matching changelog entry with underlined category headings.
     - The tag triggers PyPI publication. Successful publication enables
       documentation deployment and GitHub Release creation.

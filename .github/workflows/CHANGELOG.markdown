@@ -30,6 +30,8 @@ but _exclude_ changes that would require a package version increment:
 
 ### Changed
 
+- Classify automated release titles, commits and tag annotations as
+  `chore(release)`.
 - Standardize automated release and reference-data PR titles and update reused
   PR titles when necessary.
 - Introduce dedicated release branches with validated candidate nominations,

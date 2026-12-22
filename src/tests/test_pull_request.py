@@ -309,7 +309,7 @@ class PullRequestTests(TestCase):
             self.assertEqual(create.call_count, 3)
             self.assertEqual(
                 create.call_args.args[2],
-                'build(release): nominate release candidate, v1.0.1',
+                'chore(release): nominate release candidate, v1.0.1',
             )
             refs = self.git('ls-remote', '--heads', 'origin').splitlines()
             self.assertEqual(
@@ -424,7 +424,7 @@ class PullRequestTests(TestCase):
             validate.assert_called_with('1.0.1', commit)
             self.assertEqual(
                 create.call_args.args[2],
-                'build(release): escalate release candidate, v1.0.1',
+                'chore(release): escalate release candidate, v1.0.1',
             )
 
     def test_candidate_push_failure_and_stale_target(self) -> None:
@@ -726,7 +726,7 @@ class PullRequestTests(TestCase):
             integrate_production(production, base, 'main')
             self.assertEqual(
                 pr.call_args.args[2],
-                'build(release): reconcile release candidate, v1.1.0',
+                'chore(release): reconcile release candidate, v1.1.0',
             )
             first = self.git('rev-parse', f'origin/{name}')
             integrate_production(production, base, 'main')
@@ -1344,7 +1344,7 @@ class MergeRequestTests(TestCase):
                 (
                     'release/sync/current',
                     'release/candidate',
-                    'build(release): synchronize release candidate, v1.2.0 with v1.1.0',
+                    'chore(release): synchronize release candidate, v1.2.0 with v1.1.0',
                 ),
             )
 
@@ -1432,7 +1432,7 @@ class MergeRequestTests(TestCase):
             ensure.assert_called_once_with(
                 'release/candidate',
                 'release/stable',
-                'build(release): promote release candidate, v1.2.0',
+                'chore(release): promote release candidate, v1.2.0',
                 'Promote release candidate',
             )
 
@@ -1468,7 +1468,7 @@ class MergeRequestTests(TestCase):
             integrate_production('production', 'target', 'release/candidate')
             self.assertEqual(
                 create.call_args.args[2],
-                'build(release): synchronize release candidate, v1.2.2 with v1.2.1',
+                'chore(release): synchronize release candidate, v1.2.2 with v1.2.1',
             )
 
     def test_reconciliation_defers_unpublished_production(self) -> None:
