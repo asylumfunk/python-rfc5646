@@ -10,7 +10,7 @@
 # Deploy
 # ======
 # GitHub Actions checks the documentation on pull requests
-# and deploys it on pushes to `main`.
+# and deploys it after publication.
 #
 # Enable
 # ======
@@ -21,9 +21,7 @@ name: Documentation
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
+  workflow_call:
 
 permissions:
   contents: read
@@ -45,13 +43,13 @@ jobs:
       - name: Build documentation
         run: make docs.build
       - name: Upload Pages artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-pages-artifact@v4
         with:
           path: var/docs/site
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-24.04
     permissions:

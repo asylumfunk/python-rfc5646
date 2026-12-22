@@ -3,160 +3,1008 @@ Publish prepared reference data and release metadata through pull requests.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
-import tomllib
+from collections.abc import Callable
+from contextlib import chdir
+from dataclasses import asdict
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
+from typing import NamedTuple
 
-from release import recorded_version
-from release import version_tuple
+from release import CANDIDATE_BRANCH
+from release import CHANGELOG_PATH
+from release import CI_CHANGELOG_PATH
+from release import HOTFIX_BRANCH_PREFIX
+from release import MAIN_BRANCH
+from release import NOMINATION_BRANCH
+from release import PRODUCTION_BRANCH
+from release import PROJECT_METADATA_PATH
+from release import RECONCILE_BRANCH
+from release import RECONCILE_BRANCH_PREFIX
+from release import SYNC_BRANCH
+from release import SYNC_BRANCH_PREFIX
+from release import ReleaseTransition
+from release import VersionBumpMode
+from release import classify_transition
+from release import format_tag_message
+from release import git_succeeds
+from release import git_text as git
+from release import is_release_published
+from release import parse_version
+from release import prepare_release_metadata
+from release import revision_version
+from release import validate_changelogs
+from release import validate_distributions
+from release import working_tree_version
+
+BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
+INTEGRATION_MESSAGE = 'chore(release): integrate production metadata'
+PREPARATION_MESSAGE = 'chore(release): prepare release candidate'
+BOT_IDENTITY = (
+    '-c',
+    'user.name=github-actions[bot]',
+    '-c',
+    f'user.email={BOT_EMAIL}',
+)
+DATA_REFRESH_BRANCH = 'fix/data/refresh'
+DATA_REFRESH_MESSAGE = 'fix(data): refresh reference data'
+DATA_REFRESH_BODY = (
+    'Update tracked reference snapshots and licensing metadata '
+    'using `make refresh.data`.'
+)
+DATA_REFRESH_PATHS = ('src/rfc5646/data/', 'LICENSES/README.markdown')
 
 
-def git(*args: str, remote: bool = False) -> str:
+class ReleaseEligibilityStatus(StrEnum):
     """
-    Run Git, using the job token for remote operations in GitHub Actions.
+    Disposition of a candidate preparation request.
     """
-    options = ()
-    if remote and os.environ.get('GITHUB_ACTIONS') == 'true':
-        options = (
-            '-c',
-            'credential.helper=',
-            '-c',
-            'credential.helper=!gh auth git-credential',
-        )
-    return subprocess.check_output(('git', *options, *args), text=True).strip()
+
+    READY = 'ready'
+    BLOCKED = 'blocked'
+    RECOVER = 'recover'
 
 
-def unchanged(*args: str) -> bool:
+class PullRequestCommand(StrEnum):
     """
-    Distinguish Git's no-change status from differences and command errors.
+    Commands accepted by the pull request automation CLI.
     """
-    command = ('git', 'diff', '--quiet', *args)
-    result = subprocess.run(command, check=False)
-    if result.returncode not in (0, 1):
-        raise subprocess.CalledProcessError(result.returncode, command)
-    return result.returncode == 0
+
+    SUBMIT_DATA_REFRESH = 'submit-data-refresh'
+    SUBMIT_CANDIDATE = 'submit-candidate'
+    PREPARE_MERGE = 'prepare-merge'
+    MERGE_PULL_REQUEST = 'merge-pull-request'
+    SUBMIT_RELEASE_PRS = 'submit-release-prs'
+    CHECK_RELEASE_ELIGIBILITY = 'check-release-eligibility'
 
 
-def publish(operation: str) -> None:
+class PullRequestState(StrEnum):
+    """
+    GitHub pull request states.
+    """
+
+    OPEN = 'open'
+    CLOSED = 'closed'
+
+
+class CollaboratorPermission(StrEnum):
+    """
+    GitHub collaborator permissions.
+    """
+
+    WRITE = 'write'
+    ADMIN = 'admin'
+    READ = 'read'
+    TRIAGE = 'triage'
+    MAINTAIN = 'maintain'
+    NONE = 'none'
+
+
+class WorkflowRunStatus(StrEnum):
+    """
+    GitHub workflow run statuses.
+    """
+
+    COMPLETED = 'completed'
+    QUEUED = 'queued'
+    IN_PROGRESS = 'in_progress'
+    REQUESTED = 'requested'
+    WAITING = 'waiting'
+    PENDING = 'pending'
+
+
+class WorkflowRunConclusion(StrEnum):
+    """
+    GitHub workflow run conclusions.
+    """
+
+    SUCCESS = 'success'
+    FAILURE = 'failure'
+    CANCELLED = 'cancelled'
+    SKIPPED = 'skipped'
+    NEUTRAL = 'neutral'
+    TIMED_OUT = 'timed_out'
+    ACTION_REQUIRED = 'action_required'
+    STALE = 'stale'
+    STARTUP_FAILURE = 'startup_failure'
+
+
+class NominationEligibility(NamedTuple):
+    """
+    Nomination status and observed remote revision.
+    """
+
+    status: ReleaseEligibilityStatus
+    previous: str
+
+
+class HotfixEligibility(NamedTuple):
+    """
+    Observed hotfix revisions.
+    """
+
+    head: str
+    production: str
+    previous: str
+
+
+@dataclass(frozen=True)
+class SubmissionContext:
+    """
+    Pinned revisions for a candidate submission.
+    """
+
+    head: str
+    production: str
+    base: str
+    target: str
+    branch: str
+
+
+class SubmissionEligibility(NamedTuple):
+    """
+    Eligibility status and pinned submission revisions.
+    """
+
+    status: ReleaseEligibilityStatus
+    context: SubmissionContext
+
+
+def require_environment(*names: str) -> None:
+    """
+    Reject missing or blank command configuration.
+    """
+    for name in names:
+        if not os.environ.get(name, '').strip():
+            raise ValueError(f'Set {name} to a non-blank value.')
+
+
+def diff_is_empty(*args: str) -> bool:
+    """
+    Check whether a Git diff is empty.
+    """
+    return git_succeeds('diff', '--quiet', *args)
+
+
+def submit_prepared_changes(operation: PullRequestCommand) -> None:
     """
     Compare prepared changes with the open PR and publish eligible updates.
     """
-    candidate = operation == 'release.candidate'
-    if candidate:
-        branch = 'build/release-candidate'
-        message = 'build(release): prepare release candidate'
-        body = 'Nominate a release candidate.'
-        paths = ('pyproject.toml', 'CHANGELOG.markdown')
-        stage = ('add', '--', *paths)
-    else:
-        branch = 'chore/data/refresh'
-        message = 'chore(data): refresh reference data'
-        body = (
-            'Update tracked reference snapshots and licensing metadata '
-            'using `make refresh.data`.'
-        )
-        paths = ('src/rfc5646/data/', 'LICENSES/README.markdown')
-        stage = ('add', '-u', '--', *paths)
-    if not unchanged('--cached'):
+    require_environment('GH_REPO')
+    if operation == PullRequestCommand.SUBMIT_CANDIDATE:
+        hotfix = os.environ.get('HOTFIX_BRANCH', '')
+        if hotfix:
+            escalate_hotfix(hotfix)
+        else:
+            nominate_candidate()
+        return
+    require_environment('BASE_BRANCH')
+    branch = DATA_REFRESH_BRANCH
+    message = DATA_REFRESH_MESSAGE
+    body = DATA_REFRESH_BODY
+    paths = DATA_REFRESH_PATHS
+    stage = ('add', '-u', '--', *paths)
+    if not diff_is_empty('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
-    if unchanged('--', *paths):
+    unchanged = diff_is_empty('--', *paths)
+    base = os.environ['BASE_BRANCH']
+    previous = remote_branch_tip(branch)
+    if unchanged and not previous:
         print('Prepared files are unchanged.')
         return
-    base = os.environ.get('BASE_BRANCH')
-    repository = os.environ.get('GH_REPO')
-    if not base or not repository:
-        raise ValueError('Set BASE_BRANCH and GH_REPO to the target repository.')
+    existing_pr = find_open_pull_requests(branch, base)
+    if existing_pr and not previous:
+        raise ValueError('The open pull request has no remote branch.')
+    if previous:
+        base_tip = remote_branch_tip(base)
+        git('fetch', '--no-tags', 'origin', previous, base_tip, remote=True)
+        pending = not is_ancestor(previous, base_tip) and not diff_is_empty(
+            base_tip, previous, '--', *paths
+        )
+        if unchanged or diff_is_empty(previous, '--', *paths):
+            if pending:
+                if remote_branch_tip(branch) != previous:
+                    raise ValueError('Refresh branch changed. Retry submission.')
+                ensure_pull_request(branch, base, message, body)
+            return
+    git(*stage)
+    if diff_is_empty('--cached'):
+        return
+    identity = BOT_IDENTITY if os.environ.get('GITHUB_ACTIONS') == 'true' else ()
+    git(*identity, 'commit', '-m', message)
+    push_branch(branch, previous)
+    ensure_pull_request(branch, base, message, body)
+
+
+def is_ancestor(old: str, new: str) -> bool:
+    """
+    Check whether a revision is included in another revision.
+    """
+    return git_succeeds('merge-base', '--is-ancestor', old, new)
+
+
+def remote_branch_tip(branch: str) -> str:
+    """
+    Resolve the remote branch tip, if present.
+    """
+    return git(
+        'ls-remote', '--refs', 'origin', f'refs/heads/{branch}', remote=True
+    ).split('\t')[0]
+
+
+def push_branch(
+    branch: str, previous: str | None = None, tag: str | None = None
+) -> None:
+    """
+    Push HEAD, optionally comparing the remote tip and publishing a tag atomically.
+    """
     ref = f'refs/heads/{branch}'
-    previous = git('ls-remote', '--refs', 'origin', ref, remote=True).split('\t')[0]
-    open_pr = subprocess.check_output(
+    options = []
+    refs = [f'HEAD:{ref}']
+    if tag is not None:
+        options.append('--atomic')
+        refs.append(f'refs/tags/{tag}')
+    if previous is not None:
+        options.append(f'--force-with-lease={ref}:{previous}')
+    git('push', *options, 'origin', *refs, remote=True)
+
+
+def create_pull_request(head: str, base: str, title: str, body: str) -> None:
+    """
+    Create a pull request on the configured repository.
+    """
+    subprocess.run(
         (
             'gh',
             'pr',
-            'list',
+            'create',
             '--repo',
-            repository,
+            os.environ['GH_REPO'],
+            '--head',
+            head,
             '--base',
             base,
-            '--head',
-            branch,
-            '--state',
-            'open',
-            '--json',
-            'url,isCrossRepository',
-            '--jq',
-            '.[] | select(.isCrossRepository == false) | .url',
+            '--title',
+            title,
+            '--body',
+            body,
         ),
-        text=True,
-    ).strip()
-    if open_pr:
-        if not previous:
-            raise ValueError('The open pull request has no remote branch.')
-        git('fetch', '--no-tags', 'origin', previous, remote=True)
-        if candidate:
-            pending = tomllib.loads(git('show', f'{previous}:pyproject.toml'))[
-                'project'
-            ]['version']
-            if version_tuple(recorded_version()) < version_tuple(pending):
-                print(f'Preserving higher release candidate {pending}: {open_pr}')
-                return
-    git(*stage)
-    if unchanged('--cached') or (
-        open_pr and unchanged('--cached', previous, '--', *paths)
-    ):
-        git('restore', '--staged', '--', *paths)
-        print('The prepared files already match the existing candidate.')
-        return
-    identity = ()
-    if os.environ.get('GITHUB_ACTIONS') == 'true':
-        identity = (
-            '-c',
-            'user.name=github-actions[bot]',
-            '-c',
-            'user.email=41898282+github-actions[bot]@users.noreply.github.com',
-        )
-    git(*identity, 'commit', '-m', message)
-    git(
-        'push',
-        f'--force-with-lease={ref}:{previous}',
-        'origin',
-        f'HEAD:{ref}',
-        remote=True,
+        check=True,
     )
-    if open_pr:
-        print(f'Updated {open_pr}')
-    else:
+
+
+def ensure_pull_request(
+    head: str,
+    base: str,
+    title: str,
+    body: str | None = None,
+    lookup: Callable[[str, str], dict | None] | None = None,
+) -> None:
+    """
+    Reuse a pull request and resolve ambiguous creation failures.
+    """
+    lookup = lookup or find_open_pull_requests
+    existing = lookup(head, base)
+    if existing:
+        update_pull_request_title(existing, title)
+        return
+    try:
+        create_pull_request(head, base, title, title if body is None else body)
+    except subprocess.CalledProcessError:
+        existing = lookup(head, base)
+        if not existing:
+            raise
+        update_pull_request_title(existing, title)
+
+
+def update_pull_request_title(pr: dict, title: str) -> None:
+    """
+    Update only the title of an existing pull request when necessary.
+    """
+    if pr['title'] != title:
         subprocess.run(
             (
                 'gh',
                 'pr',
-                'create',
+                'edit',
+                str(pr['number']),
                 '--repo',
-                repository,
-                '--base',
-                base,
-                '--head',
-                branch,
+                os.environ['GH_REPO'],
                 '--title',
-                message,
-                '--body',
-                body,
+                title,
             ),
             check=True,
         )
 
 
-def api(path: str) -> dict:
+def find_open_pull_requests(head: str, base: str) -> dict | None:
+    """
+    Find an open same-repository transition PR.
+    """
+    requests = json.loads(
+        subprocess.check_output(
+            (
+                'gh',
+                'pr',
+                'list',
+                '--repo',
+                os.environ['GH_REPO'],
+                '--head',
+                head,
+                '--base',
+                base,
+                '--state',
+                PullRequestState.OPEN,
+                '--json',
+                'number,title,isCrossRepository',
+                '--jq',
+                '[.[] | select(.isCrossRepository == false)]',
+            ),
+            text=True,
+        )
+    )
+    return requests[0] if requests else None
+
+
+def check_nomination_eligibility() -> NominationEligibility:
+    """
+    Determine whether to prepare, recover or defer a regular release candidate.
+    """
+    if not diff_is_empty('--cached'):
+        raise ValueError('The pull request publisher requires an empty staging area.')
+    production = remote_branch_tip(PRODUCTION_BRANCH)
+    candidate = remote_branch_tip(CANDIDATE_BRANCH)
+    if not production or not candidate:
+        raise ValueError('Initialize release branches from the latest published tag.')
+    git('fetch', 'origin', production, candidate, remote=True)
+    if not is_ancestor(candidate, production):
+        print('Preserving active release candidate.')
+        return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, '')
+    previous = remote_branch_tip(NOMINATION_BRANCH)
+    existing = find_open_pull_requests(NOMINATION_BRANCH, CANDIDATE_BRANCH)
+    if existing:
+        if previous:
+            git('fetch', 'origin', previous, remote=True)
+            update_pull_request_title(
+                existing, release_pr_title(ReleaseTransition.NOMINATE, previous)
+            )
+        print('Preserving active nomination PR.')
+        return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, '')
+    if previous:
+        git('fetch', 'origin', previous, remote=True)
+        if not is_ancestor(previous, candidate):
+            print('Recovering a previously prepared nomination.')
+            return NominationEligibility(ReleaseEligibilityStatus.RECOVER, previous)
+    if not is_ancestor(production, 'HEAD'):
+        print('Waiting for production reconciliation before nomination.')
+        return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, previous)
+    return NominationEligibility(ReleaseEligibilityStatus.READY, previous)
+
+
+def check_hotfix_eligibility(hotfix: str) -> HotfixEligibility | None:
+    """
+    Check a hotfix independently of the current release candidate.
+    """
+    if not hotfix.startswith(HOTFIX_BRANCH_PREFIX):
+        raise ValueError('Invalid hotfix branch.')
+    if not diff_is_empty('--cached'):
+        raise ValueError('The staging area must be empty.')
+    head = git('rev-parse', 'HEAD')
+    production = remote_branch_tip(PRODUCTION_BRANCH)
+    if not production:
+        raise ValueError('Initialize release branches from the latest published tag.')
+    git('fetch', 'origin', production, remote=True)
+    if not is_ancestor(production, head):
+        print('Integrate current production before preparing the hotfix.')
+        return None
+    previous = remote_branch_tip(hotfix)
+    if previous:
+        git('fetch', 'origin', previous, remote=True)
+        if not is_ancestor(previous, head) and not is_generated_preparation(
+            previous, head
+        ):
+            print('Include existing remote hotfix changes before preparation.')
+            return None
+    return HotfixEligibility(head, production, previous)
+
+
+def is_generated_preparation(revision: str, parent: str) -> bool:
+    """
+    Recognize a metadata-only release preparation of the original checkout.
+    """
+    if len(parent.split()) != 1:
+        return False
+    identity = git('show', '-s', '--format=%ae%n%ce%n%s%n%P', revision)
+    if identity != (f'{BOT_EMAIL}\n{BOT_EMAIL}\n{PREPARATION_MESSAGE}\n{parent}'):
+        return False
+    paths = set(git('diff', '--name-only', parent, revision).splitlines())
+    return bool(paths) and paths <= {
+        str(PROJECT_METADATA_PATH),
+        str(CHANGELOG_PATH),
+        str(CI_CHANGELOG_PATH),
+    }
+
+
+def validate_candidate_metadata(production: str, ref: str | None = None) -> bool:
+    """
+    Check prospective release metadata against current production.
+    """
+    current = revision_version(production)
+    value = revision_version(ref) if ref else working_tree_version()
+    if value == current and ref is None:
+        print('No version increase required.')
+        return False
+    if parse_version(value) <= parse_version(current):
+        raise ValueError('Production version must increase.')
+    root, ci = (
+        git('show', f'{ref}:{path}') if ref else path.read_text()
+        for path in (CHANGELOG_PATH, CI_CHANGELOG_PATH)
+    )
+    validate_changelogs(value, root, ci)
+    if git('ls-remote', '--refs', 'origin', f'refs/tags/v{value}', remote=True):
+        raise ValueError('Release tag already exists.')
+    return True
+
+
+PREPARATION_RECORD_PATH = Path('var/release/prepared.json')
+
+
+def capture_submission_context(branch: str) -> SubmissionContext:
+    """
+    Pin source, production and destination revisions.
+    """
+    base = CANDIDATE_BRANCH if branch == NOMINATION_BRANCH else PRODUCTION_BRANCH
+    context = SubmissionContext(
+        head=git('rev-parse', 'HEAD'),
+        production=remote_branch_tip(PRODUCTION_BRANCH),
+        base=remote_branch_tip(base),
+        target=remote_branch_tip(branch),
+        branch=branch,
+    )
+    return context
+
+
+def check_release_eligibility(branch: str) -> SubmissionEligibility:
+    """
+    Determine eligibility using a stable set of observed remote revisions.
+    """
+    require_environment('GH_REPO')
+    context = capture_submission_context(branch)
+    if branch == NOMINATION_BRANCH:
+        status, previous = check_nomination_eligibility()
+        if status != ReleaseEligibilityStatus.BLOCKED and previous != context.target:
+            raise ValueError('Nomination revisions changed. Retry preparation.')
+    else:
+        revisions = check_hotfix_eligibility(branch)
+        status = (
+            ReleaseEligibilityStatus.READY
+            if revisions
+            else ReleaseEligibilityStatus.BLOCKED
+        )
+        if (
+            revisions
+            and context.target
+            and (
+                is_generated_preparation(context.target, context.head)
+                or (
+                    context.head == context.target
+                    and is_generated_preparation(
+                        context.target,
+                        git('show', '-s', '--format=%P', context.target),
+                    )
+                )
+            )
+        ):
+            if validate_candidate_metadata(context.production, context.target):
+                status = ReleaseEligibilityStatus.RECOVER
+        if revisions and revisions != HotfixEligibility(
+            context.head,
+            context.production,
+            context.target,
+        ):
+            raise ValueError('Hotfix revisions changed. Retry preparation.')
+    if capture_submission_context(branch) != context:
+        raise ValueError('Release revisions changed. Retry preparation.')
+    return SubmissionEligibility(status, context)
+
+
+def verify_expected_revisions(
+    context: SubmissionContext, previous: SubmissionContext | None = None
+) -> None:
+    """
+    Reject revisions that differ from preflight.
+    """
+    for key in ('head', 'production', 'base', 'target'):
+        expected = os.environ.get(f'EXPECTED_{key.upper()}')
+        if (
+            expected is not None
+            and expected != getattr(context, key)
+            and (previous is None or expected != getattr(previous, key))
+        ):
+            raise ValueError(
+                'Release revisions changed since preflight. Retry preparation.'
+            )
+    expected = os.environ.get('EXPECTED_HOTFIX')
+    if (
+        expected is not None
+        and expected != context.target
+        and (previous is None or expected != previous.target)
+    ):
+        raise ValueError('Hotfix revisions changed since preflight. Retry preparation.')
+
+
+def working_tree_fingerprint() -> str:
+    """
+    Identify tracked working-tree changes without staging them.
+    """
+    digest = hashlib.sha256(
+        subprocess.check_output(('git', 'diff', '--binary', 'HEAD', '--'))
+    )
+    for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH, CI_CHANGELOG_PATH):
+        digest.update(b'present' if path.exists() else b'missing')
+        if path.exists():
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None:
+    """
+    Validate an immutable commit while preserving the original checkout.
+    """
+    require_environment('GH_REPO')
+    PREPARATION_RECORD_PATH.unlink(missing_ok=True)
+    branch = os.environ.get('HOTFIX_BRANCH') or NOMINATION_BRANCH
+    status, context = check_release_eligibility(branch)
+    verify_expected_revisions(context)
+    if status == ReleaseEligibilityStatus.BLOCKED:
+        return
+    fingerprint = working_tree_fingerprint()
+    commit = ''
+    production = context.production
+    if status == ReleaseEligibilityStatus.RECOVER:
+        commit = context.target
+    else:
+        originals = {
+            path: path.read_bytes() if path.exists() else None
+            for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH, CI_CHANGELOG_PATH)
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory) / 'candidate'
+            git('worktree', 'add', '--detach', str(checkout), context.head)
+            try:
+                with chdir(checkout):
+                    for path, content in originals.items():
+                        if content is None:
+                            path.unlink(missing_ok=True)
+                        else:
+                            path.parent.mkdir(parents=True, exist_ok=True)
+                            path.write_bytes(content)
+                    prepare_release_metadata(mode, minimum)
+                    if validate_candidate_metadata(production):
+                        if not diff_is_empty(
+                            '--',
+                            str(PROJECT_METADATA_PATH),
+                            str(CHANGELOG_PATH),
+                            str(CI_CHANGELOG_PATH),
+                        ):
+                            git(
+                                'add',
+                                '--',
+                                str(PROJECT_METADATA_PATH),
+                                str(CHANGELOG_PATH),
+                                str(CI_CHANGELOG_PATH),
+                            )
+                            commit_as_bot(PREPARATION_MESSAGE)
+                        commit = git('rev-parse', 'HEAD')
+            finally:
+                git('worktree', 'remove', '--force', str(checkout))
+    if commit:
+        validate_candidate_metadata(production, commit)
+        validate_distributions(revision_version(commit), commit)
+    if (
+        capture_submission_context(branch) != context
+        or working_tree_fingerprint() != fingerprint
+    ):
+        raise ValueError('Release inputs changed during preparation.')
+    PREPARATION_RECORD_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode='w', dir=PREPARATION_RECORD_PATH.parent, delete=False
+    ) as stream:
+        json.dump(
+            {
+                'context': asdict(context),
+                'fingerprint': fingerprint,
+                'commit': commit,
+            },
+            stream,
+        )
+        temporary = Path(stream.name)
+    temporary.replace(PREPARATION_RECORD_PATH)
+
+
+def release_pr_title(transition: ReleaseTransition, revision: str) -> str:
+    """
+    Format the release PR title using the pinned revision.
+    """
+    return f'chore(release): {transition}, v{revision_version(revision)}'
+
+
+def submit_candidate(branch: str) -> None:
+    """
+    Publish only the validated commit under the existing branch lease.
+    """
+    status, context = check_release_eligibility(branch)
+    if status == ReleaseEligibilityStatus.BLOCKED:
+        return
+    record = (
+        json.loads(PREPARATION_RECORD_PATH.read_text())
+        if PREPARATION_RECORD_PATH.exists()
+        else None
+    )
+    previous = context.target
+    if record and record['context'] == asdict(context):
+        verify_expected_revisions(context)
+        if record['fingerprint'] != working_tree_fingerprint():
+            raise ValueError(
+                'Working tree changed since validation. Retry preparation.'
+            )
+        commit = record['commit']
+        if not commit:
+            print('No version increase required.')
+            return
+    elif (
+        record
+        and previous
+        and record['commit'] == previous
+        and status == ReleaseEligibilityStatus.RECOVER
+    ):
+        # A successful push followed by failed PR creation advances the target.
+        original = SubmissionContext(**record['context'])
+        if any(
+            getattr(original, key) != getattr(context, key)
+            for key in ('branch', 'production', 'base', 'head')
+        ):
+            raise ValueError('Release revisions changed since preparation.')
+        verify_expected_revisions(context, original)
+        if record['fingerprint'] != working_tree_fingerprint():
+            raise ValueError(
+                'Working tree changed since validation. Retry preparation.'
+            )
+        commit = previous
+    elif (
+        not record
+        and previous
+        and (status == ReleaseEligibilityStatus.RECOVER or context.head == previous)
+    ):
+        verify_expected_revisions(context)
+        commit = previous
+        validate_candidate_metadata(context.production, commit)
+        validate_distributions(revision_version(commit), commit)
+    else:
+        verify_expected_revisions(context)
+        raise ValueError('Missing or stale preparation. Run release.candidate.prepare.')
+    validate_candidate_metadata(context.production, commit)
+    if capture_submission_context(branch) != context:
+        raise ValueError('Release revisions changed before submission.')
+    if commit != previous:
+        target_ref = f'refs/heads/{branch}'
+        git(
+            'push',
+            f'--force-with-lease={target_ref}:{previous}',
+            'origin',
+            f'{commit}:{target_ref}',
+            remote=True,
+        )
+    if (
+        remote_branch_tip(branch) != commit
+        or remote_branch_tip(PRODUCTION_BRANCH) != context.production
+        or remote_branch_tip(
+            CANDIDATE_BRANCH if branch == NOMINATION_BRANCH else PRODUCTION_BRANCH
+        )
+        != context.base
+    ):
+        raise ValueError('Release revisions changed before pull request creation.')
+    transition = (
+        ReleaseTransition.NOMINATE
+        if branch == NOMINATION_BRANCH
+        else ReleaseTransition.ESCALATE
+    )
+    ensure_pull_request(
+        branch,
+        CANDIDATE_BRANCH if branch == NOMINATION_BRANCH else PRODUCTION_BRANCH,
+        release_pr_title(transition, commit),
+        transition.capitalize(),
+    )
+
+
+def escalate_hotfix(hotfix: str) -> None:
+    """
+    Submit an immutable hotfix candidate.
+    """
+    submit_candidate(hotfix)
+
+
+def report_release_eligibility() -> None:
+    """
+    Report pinned release revisions for preparation and submission.
+    """
+    require_environment('GH_REPO')
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        require_environment('GITHUB_OUTPUT')
+    status, context = check_release_eligibility(
+        os.environ.get('HOTFIX_BRANCH') or NOMINATION_BRANCH
+    )
+    report = f'status={status}\n'
+    for key, value in asdict(context).items():
+        report += f'{key}={value}\n'
+    print(report, end='')
+    output = os.environ.get('GITHUB_OUTPUT')
+    if output and output.strip():
+        with Path(output).open('a') as stream:
+            stream.write(report)
+
+
+def nominate_candidate() -> None:
+    """
+    Submit an immutable regular candidate.
+    """
+    submit_candidate(NOMINATION_BRANCH)
+
+
+def commit_as_bot(message: str) -> None:
+    """
+    Commit automation changes with a stable identity.
+    """
+    git(*BOT_IDENTITY, 'commit', '-m', message)
+
+
+def verify_transition(pr: dict, merge: str) -> None:
+    """
+    Ensure promotion and hotfixes contain the current production revision.
+    """
+    kind = classify_transition(pr)
+    if kind is None:
+        raise ValueError('Invalid release transition.')
+    if kind is ReleaseTransition.DEVELOPMENT:
+        return
+    production = remote_branch_tip(PRODUCTION_BRANCH)
+    git('fetch', 'origin', production, remote=True)
+    if kind is not ReleaseTransition.NOMINATE and not is_ancestor(
+        production, pr['head']['sha']
+    ):
+        raise ValueError('Integrate current production before merging this release PR.')
+    if pr['head']['ref'].startswith(
+        (SYNC_BRANCH_PREFIX, RECONCILE_BRANCH_PREFIX)
+    ) and not is_ancestor(pr['base']['sha'], pr['head']['sha']):
+        raise ValueError('Refresh the integration PR from the current destination.')
+    if kind in (
+        ReleaseTransition.RECONCILE,
+        ReleaseTransition.SYNCHRONIZE,
+    ) and not is_release_published(production):
+        raise ValueError(
+            'Production publication on PyPI is incomplete. Retry after publication.'
+        )
+    if kind is ReleaseTransition.NOMINATE:
+        validate_candidate_metadata(production, pr['head']['sha'])
+    if pr['base']['ref'] == PRODUCTION_BRANCH:
+        validate_candidate_metadata(production, merge)
+
+
+def require_clean_worktree() -> None:
+    """
+    Protect local changes before reconciliation uses the checkout.
+    """
+    if git('--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all'):
+        raise ValueError(
+            'Reconciliation requires a clean working tree. '
+            'Commit or stash changes (git stash -u) before retrying.'
+        )
+
+
+def submit_release_pull_requests() -> None:
+    """
+    Open eligible production integration and promotion pull requests.
+    """
+    require_environment('GH_REPO')
+    require_clean_worktree()
+    production = remote_branch_tip(PRODUCTION_BRANCH)
+    candidate = remote_branch_tip(CANDIDATE_BRANCH)
+    main = remote_branch_tip(MAIN_BRANCH)
+    if not all((production, candidate, main)):
+        return
+    git('fetch', 'origin', production, candidate, main, remote=True)
+    reconciliation = not is_ancestor(production, main)
+    active_candidate = not is_ancestor(candidate, production)
+    synchronize = active_candidate and not is_ancestor(production, candidate)
+    if reconciliation or synchronize:
+        if is_release_published(production):
+            if reconciliation:
+                integrate_production(production, main, MAIN_BRANCH)
+            if synchronize:
+                integrate_production(production, candidate, CANDIDATE_BRANCH)
+        else:
+            print(
+                'Deferring production integration until PyPI publication is complete.'
+            )
+    if active_candidate and not synchronize:
+        ensure_pull_request(
+            CANDIDATE_BRANCH,
+            PRODUCTION_BRANCH,
+            release_pr_title(ReleaseTransition.PROMOTE, candidate),
+            ReleaseTransition.PROMOTE.capitalize(),
+        )
+
+
+def find_integration_pull_requests(branch: str) -> list[dict]:
+    """
+    List open same-repository integration PRs targeting a destination.
+    """
+    repository = os.environ['GH_REPO']
+    pages = json.loads(
+        subprocess.check_output(
+            (
+                'gh',
+                'api',
+                '--paginate',
+                '--slurp',
+                f'repos/{repository}/pulls?state=open&base={branch}&per_page=100',
+            ),
+            text=True,
+        )
+    )
+    return [
+        pr
+        for page in pages
+        for pr in page
+        if (pr['head'].get('repo') or {}).get('full_name') == repository
+        and classify_transition(pr)
+        in (ReleaseTransition.RECONCILE, ReleaseTransition.SYNCHRONIZE)
+    ]
+
+
+def check_integration_pull_request(branch: str, name: str) -> dict | None:
+    """
+    Check for an existing integration, deferring legacy or competing PRs.
+    """
+    existing = find_integration_pull_requests(branch)
+    if len(existing) > 1 or (existing and existing[0]['head']['ref'] != name):
+        numbers = ', '.join(f'#{pr["number"]}' for pr in existing)
+        raise ValueError(
+            f'Finish or close existing integration PRs into {branch}: {numbers}.'
+        )
+    return existing[0] if existing else None
+
+
+def is_generated_integration(revision: str) -> bool:
+    """
+    Recognize an automation-created integration merge without manual edits.
+    """
+    author, committer, subject, parents = git(
+        'show', '-s', '--format=%ae%n%ce%n%s%n%P', revision
+    ).split('\n', 3)
+    return (
+        author == committer == BOT_EMAIL
+        and subject == INTEGRATION_MESSAGE
+        and len(parents.split()) == 2
+    )
+
+
+def integrate_production(production: str, target: str, branch: str) -> None:
+    """
+    Reuse the destination's integration PR and preserve manual changes.
+    """
+    from release import reconcile_release_metadata
+
+    require_clean_worktree()
+    name = SYNC_BRANCH if branch == CANDIDATE_BRANCH else RECONCILE_BRANCH
+    check_integration_pull_request(branch, name)
+    previous = remote_branch_tip(name)
+    refresh = True
+    if previous:
+        git('fetch', 'origin', previous, remote=True)
+        if is_ancestor(production, previous) and is_ancestor(target, previous):
+            refresh = False
+        elif not is_ancestor(previous, target) and not is_generated_integration(
+            previous
+        ):
+            raise ValueError(
+                f'Preserving manual changes on {name}. '
+                'Refresh the existing PR manually.'
+            )
+    if refresh:
+        require_clean_worktree()
+        git('checkout', '--detach', target)
+        result = subprocess.run(
+            (
+                'git',
+                *BOT_IDENTITY,
+                'merge',
+                '--no-commit',
+                '--no-ff',
+                production,
+            ),
+            check=False,
+        )
+        conflicts = git('diff', '--name-only', '--diff-filter=U').splitlines()
+        if result.returncode and (
+            not conflicts
+            or set(conflicts)
+            - {str(PROJECT_METADATA_PATH), str(CHANGELOG_PATH), str(CI_CHANGELOG_PATH)}
+        ):
+            git('merge', '--abort')
+            raise ValueError(
+                f'Resolve application conflicts in the PR from {name} into {branch}.'
+            )
+        try:
+            reconcile_release_metadata(production, target, branch == CANDIDATE_BRANCH)
+            git(
+                'add',
+                '--',
+                str(PROJECT_METADATA_PATH),
+                str(CHANGELOG_PATH),
+                str(CI_CHANGELOG_PATH),
+            )
+            commit_as_bot(INTEGRATION_MESSAGE)
+        except (ValueError, OSError, subprocess.CalledProcessError):
+            git('merge', '--abort')
+            raise
+    if (
+        remote_branch_tip(PRODUCTION_BRANCH) != production
+        or remote_branch_tip(branch) != target
+    ):
+        raise ValueError('Production or destination changed. Retry reconciliation.')
+    if refresh:
+        push_branch(name, previous)
+    if branch == CANDIDATE_BRANCH:
+        revision = git('rev-parse', 'HEAD') if refresh else previous
+        title = release_pr_title(ReleaseTransition.SYNCHRONIZE, revision)
+        title += f' with v{revision_version(production)}'
+    else:
+        title = release_pr_title(ReleaseTransition.RECONCILE, production)
+    ensure_pull_request(
+        name,
+        branch,
+        title,
+        'Integrate production release',
+        lookup=lambda head, base: check_integration_pull_request(base, head),
+    )
+
+
+def github_api(path: str) -> dict:
     """
     Read a GitHub API resource.
     """
     return json.loads(subprocess.check_output(('gh', 'api', path), text=True))
 
 
-def merge_request(event: dict) -> dict | None:
+def get_approved_pull_request(event: dict) -> dict | None:
     """
     Resolve an authorized rocket comment to an eligible pull request.
     """
@@ -166,39 +1014,65 @@ def merge_request(event: dict) -> dict | None:
         return None
     repo = os.environ['GH_REPO']
     actor = event['comment']['user']['login']
-    permission = api(f'repos/{repo}/collaborators/{actor}/permission')
-    if permission['permission'] not in ('write', 'admin'):
+    permission = github_api(f'repos/{repo}/collaborators/{actor}/permission')
+    if permission['permission'] not in (
+        CollaboratorPermission.WRITE,
+        CollaboratorPermission.ADMIN,
+    ):
         return None
     number = event['issue']['number']
-    pr = api(f'repos/{repo}/pulls/{number}')
+    pr = github_api(f'repos/{repo}/pulls/{number}')
+    head_repository = pr.get('head', {}).get('repo')
+    kind = classify_transition(pr)
     if (
-        pr['state'] != 'open'
+        not head_repository
+        or pr['state'] != PullRequestState.OPEN
         or pr['draft']
-        or pr['base']['ref'] != event['repository']['default_branch']
+        or kind is None
+        or (
+            kind is not ReleaseTransition.DEVELOPMENT
+            and head_repository.get('full_name') != repo
+        )
     ):
         return None
     return pr
+
+
+def fetch_proposed_merge(
+    number: int, base: str, head: str, expected: str | None = None
+) -> str:
+    """
+    Fetch a proposed merge and verify its revision and parents.
+    """
+    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
+    merge = git('rev-parse', 'FETCH_HEAD')
+    if expected is not None and merge != expected:
+        raise ValueError('The proposed merge changed.')
+    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
+        if expected is not None:
+            raise ValueError('Unexpected merge parents.')
+        raise ValueError('The proposed merge changed. Post a new rocket comment.')
+    return merge
 
 
 def prepare_merge(event: dict) -> None:
     """
     Pin the proposed merge and reuse a matching test run when available.
     """
-    pr = merge_request(event)
+    require_environment('GH_REPO', 'GITHUB_OUTPUT')
+    pr = get_approved_pull_request(event)
     if pr is None:
         return
     number = pr['number']
     base = pr['base']['sha']
     head = pr['head']['sha']
-    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
-    merge = git('rev-parse', 'FETCH_HEAD')
-    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
-        raise ValueError('The proposed merge changed. Post a new rocket comment.')
+    merge = fetch_proposed_merge(number, base, head)
+    verify_transition(pr, merge)
     repo = os.environ['GH_REPO']
     # Only reuse runs whose workflow definition matches the trusted base.
     matching = None
-    if unchanged(base, merge, '--', '.github/workflows/test.yml'):
-        runs = api(
+    if diff_is_empty(base, merge, '--', '.github/workflows/test.yml'):
+        runs = github_api(
             f'repos/{repo}/actions/workflows/test.yml/runs'
             f'?event=pull_request&head_sha={head}&per_page=100'
         )['workflow_runs']
@@ -208,17 +1082,22 @@ def prepare_merge(event: dict) -> None:
         )
     if matching:
         deadline = time.monotonic() + 3600
-        while matching['status'] != 'completed':
+        while matching['status'] != WorkflowRunStatus.COMPLETED:
             if time.monotonic() >= deadline:
                 raise ValueError('Timed out waiting for tests.')
             time.sleep(15)
-            matching = api(f'repos/{repo}/actions/runs/{matching["id"]}')
-        if matching['conclusion'] != 'success':
+            matching = github_api(f'repos/{repo}/actions/runs/{matching["id"]}')
+        if matching['conclusion'] != WorkflowRunConclusion.SUCCESS:
             raise ValueError('Pull request tests did not pass.')
+    validate_release = classify_transition(pr) in (
+        ReleaseTransition.NOMINATE,
+        ReleaseTransition.ESCALATE,
+    )
     with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
         output.write(
             f'eligible=true\nbase={base}\nhead={head}\nmerge={merge}\n'
             f'reuse={"true" if matching else "false"}\n'
+            f'validate_release={str(validate_release).lower()}\n'
         )
 
 
@@ -226,7 +1105,8 @@ def merge_pull_request(event: dict) -> None:
     """
     Merge the approved revision and publish the tested tree.
     """
-    pr = merge_request(event)
+    require_environment('GH_REPO', 'TESTED_BASE', 'TESTED_HEAD', 'TESTED_MERGE')
+    pr = get_approved_pull_request(event)
     if pr is None:
         raise ValueError('The pull request is no longer eligible.')
     base = os.environ['TESTED_BASE']
@@ -236,15 +1116,23 @@ def merge_pull_request(event: dict) -> None:
     branch = pr['base']['ref']
     if (pr['base']['sha'], pr['head']['sha']) != (base, head):
         raise ValueError('The pull request changed. Post a new rocket comment.')
-    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
-    if git('rev-parse', 'FETCH_HEAD') != merge:
-        raise ValueError('The proposed merge changed.')
-    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
-        raise ValueError('Unexpected merge parents.')
+    fetch_proposed_merge(number, base, head, merge)
+    verify_transition(pr, merge)
     subjects = git('log', f'{base}..{head}', '--pretty=format:- %<(80,trunc)%s')
     message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
+    kind = classify_transition(pr)
+    if kind is not ReleaseTransition.DEVELOPMENT:
+        revision = (
+            remote_branch_tip(PRODUCTION_BRANCH)
+            if kind is ReleaseTransition.RECONCILE
+            else merge
+        )
+        message = (
+            f'merge(#{number}): {kind}, v{revision_version(revision)}'
+            f'\n\ncommits\n=======\n{subjects}'
+        )
     author = event['comment']['user']
-    committer = api('user')
+    committer = github_api('user')
     git('checkout', '--detach', base)
     git(
         '-c',
@@ -265,16 +1153,32 @@ def merge_pull_request(event: dict) -> None:
     )
     if git('rev-parse', 'HEAD^{tree}') != git('rev-parse', f'{merge}^{{tree}}'):
         raise ValueError('The merge does not match the tested tree.')
-    current = merge_request(event)
+    current = get_approved_pull_request(event)
     if current is None or (current['base']['sha'], current['head']['sha']) != (
         base,
         head,
     ):
         raise ValueError('The pull request changed before publication.')
-    ref = f'refs/heads/{branch}'
-    git(
-        'push', f'--force-with-lease={ref}:{base}', 'origin', f'HEAD:{ref}', remote=True
-    )
+    verify_transition(pr, merge)
+    if branch == PRODUCTION_BRANCH:
+        tag = f'v{revision_version("HEAD")}'
+        git(
+            '-c',
+            f'user.name={committer["login"]}',
+            '-c',
+            f'user.email={committer["id"]}+{committer["login"]}@users.noreply.github.com',
+            'tag',
+            '-a',
+            tag,
+            '-m',
+            format_tag_message(tag),
+            '--cleanup=verbatim',
+        )
+        push_branch(branch, base, tag)
+    else:
+        push_branch(branch, base)
+        if branch == CANDIDATE_BRANCH:
+            submit_release_pull_requests()
 
 
 def main() -> None:
@@ -284,18 +1188,31 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         'operation',
-        choices=('refresh.data', 'release.candidate', 'merge.prepare', 'merge'),
+        type=PullRequestCommand,
+        choices=PullRequestCommand,
     )
     try:
         operation = parser.parse_args().operation
-        if operation in ('merge.prepare', 'merge'):
+        if operation in (
+            PullRequestCommand.PREPARE_MERGE,
+            PullRequestCommand.MERGE_PULL_REQUEST,
+        ):
+            require_environment('GH_REPO', 'GITHUB_EVENT_PATH')
+            if operation == PullRequestCommand.PREPARE_MERGE:
+                require_environment('GITHUB_OUTPUT')
+            else:
+                require_environment('TESTED_BASE', 'TESTED_HEAD', 'TESTED_MERGE')
             event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
-            if operation == 'merge.prepare':
+            if operation == PullRequestCommand.PREPARE_MERGE:
                 prepare_merge(event)
             else:
                 merge_pull_request(event)
+        elif operation == PullRequestCommand.SUBMIT_RELEASE_PRS:
+            submit_release_pull_requests()
+        elif operation == PullRequestCommand.CHECK_RELEASE_ELIGIBILITY:
+            report_release_eligibility()
         else:
-            publish(operation)
+            submit_prepared_changes(operation)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
 

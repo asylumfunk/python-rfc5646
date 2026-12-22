@@ -51,6 +51,7 @@ jobs:
         run: mise exec "python@$PYTHON_VERSION" -- make venv.install
       - name: Run tests
         env:
+          FORMAT_CHECK_ONLY: '1'
           # The container user may differ from the workspace owner.
           # https://github.com/actions/runner/issues/2033
           GIT_CONFIG_COUNT: '1'

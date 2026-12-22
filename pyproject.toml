@@ -6,7 +6,7 @@ build-backend = 'setuptools.build_meta'
 
 [project]
 name = 'rfc5646'
-version = '0.2.0'
+version = '0.3.0'
 description = 'Language tags and locale reference data for Python'
 requires-python = '>=3.11'
 dependencies = []
@@ -69,7 +69,8 @@ namespaces = false
     'language/README.markdown',
     'script/README.markdown',
     'subtag/README.markdown',
-    'data/cldr/common/bcp47/transform*.xml',
+    'subtag/extension/README.markdown',
+    'data/cldr/common/bcp47/*.xml',
     'data/country_iso-3166-1.csv',
     'data/country_iso-3166-1_reserved.csv',
     'data/country_iso-3166-2.json',

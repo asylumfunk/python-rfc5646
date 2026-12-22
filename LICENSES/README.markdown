@@ -44,6 +44,13 @@ Dates are shown in UTC.
 | [language_unicode-cldr-groups.xml](../src/rfc5646/data/language_unicode-cldr-groups.xml) | [CLDR language containment](https://raw.githubusercontent.com/unicode-org/cldr/main/common/supplemental/languageGroup.xml) | XML | UTF-8 | Copy<sup><a href="#snapshot-note-14">14</a></sup> | Cleared | 2026-12-01<a href="#remote-date-note">*</a> | 2026-12-01 |
 | [scripts_iso-15924.txt](../src/rfc5646/data/scripts_iso-15924.txt) | [ISO 15924 code list](https://www.unicode.org/iso15924/iso15924.txt) | Semicolon-delimited text | UTF-8 | Copy<sup><a href="#snapshot-note-15">15</a></sup> | Cleared | 2025-04-25 | 2026-11-30 |
 | [scripts_unicode-cldr-metadata.csv](../src/rfc5646/data/scripts_unicode-cldr-metadata.csv) | [CLDR Script Metadata](https://raw.githubusercontent.com/unicode-org/cldr/main/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/Script_Metadata.csv) | CSV | UTF-8 | Copy<sup><a href="#snapshot-note-16">16</a></sup> | Cleared | 2026-11-30<a href="#remote-date-note">*</a> | 2026-11-30 |
+| [cldr/common/bcp47/calendar.xml](../src/rfc5646/data/cldr/common/bcp47/calendar.xml) | [CLDR locale registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/calendar.xml) | XML | UTF-8 | Copy | Cleared | 2025-12-04 | 2026-12-21 |
+| [cldr/common/bcp47/collation.xml](../src/rfc5646/data/cldr/common/bcp47/collation.xml) | [CLDR locale registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/collation.xml) | XML | UTF-8 | Copy | Cleared | 2024-12-18 | 2026-12-21 |
+| [cldr/common/bcp47/currency.xml](../src/rfc5646/data/cldr/common/bcp47/currency.xml) | [CLDR locale registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/currency.xml) | XML | UTF-8 | Copy | Cleared | 2026-05-18 | 2026-12-21 |
+| [cldr/common/bcp47/measure.xml](../src/rfc5646/data/cldr/common/bcp47/measure.xml) | [CLDR locale registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/measure.xml) | XML | UTF-8 | Copy | Cleared | 2022-09-19 | 2026-12-21 |
+| [cldr/common/bcp47/number.xml](../src/rfc5646/data/cldr/common/bcp47/number.xml) | [CLDR locale registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/number.xml) | XML | UTF-8 | Copy | Cleared | 2026-08-04 | 2026-12-21 |
+| [cldr/common/bcp47/segmentation.xml](../src/rfc5646/data/cldr/common/bcp47/segmentation.xml) | [CLDR locale registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/segmentation.xml) | XML | UTF-8 | Copy | Cleared | 2023-03-13 | 2026-12-21 |
+| [cldr/common/bcp47/timezone.xml](../src/rfc5646/data/cldr/common/bcp47/timezone.xml) | [CLDR locale registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/timezone.xml) | XML | UTF-8 | Copy | Cleared | 2026-09-18 | 2026-12-21 |
 | [cldr/common/bcp47/transform-destination.xml](../src/rfc5646/data/cldr/common/bcp47/transform-destination.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform-destination.xml) | XML | UTF-8 | Copy | Cleared | 2022-01-31 | 2026-12-16 |
 | [cldr/common/bcp47/transform.xml](../src/rfc5646/data/cldr/common/bcp47/transform.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform.xml) | XML | UTF-8 | Copy | Cleared | 2022-02-04 | 2026-12-16 |
 | [cldr/common/bcp47/transform_hybrid.xml](../src/rfc5646/data/cldr/common/bcp47/transform_hybrid.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_hybrid.xml) | XML | UTF-8 | Copy | Cleared | 2017-02-07 | 2026-12-16 |
@@ -51,13 +58,14 @@ Dates are shown in UTC.
 | [cldr/common/bcp47/transform_keyboard.xml](../src/rfc5646/data/cldr/common/bcp47/transform_keyboard.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_keyboard.xml) | XML | UTF-8 | Copy | Cleared | 2015-07-16 | 2026-12-16 |
 | [cldr/common/bcp47/transform_mt.xml](../src/rfc5646/data/cldr/common/bcp47/transform_mt.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_mt.xml) | XML | UTF-8 | Copy | Cleared | 2015-07-16 | 2026-12-16 |
 | [cldr/common/bcp47/transform_private_use.xml](../src/rfc5646/data/cldr/common/bcp47/transform_private_use.xml) | [CLDR transform registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/transform_private_use.xml) | XML | UTF-8 | Copy | Cleared | 2016-02-15 | 2026-12-16 |
+| [cldr/common/bcp47/variant.xml](../src/rfc5646/data/cldr/common/bcp47/variant.xml) | [CLDR locale registry](https://raw.githubusercontent.com/unicode-org/cldr/main/common/bcp47/variant.xml) | XML | UTF-8 | Copy | Cleared | 2023-03-13 | 2026-12-21 |
 
 <!-- locale-data-sources:end -->
 
 <a id="remote-date-note"></a>`*` The source returned no usable remote
 modification date, so this is the bundled file's local modification
 date.
-For CLDR transform snapshots, Remote Date is the UTC committer date of the
+For CLDR BCP 47 snapshots, Remote Date is the UTC committer date of the
 last upstream commit that changed the file. Refresh downloads the XML at
 that commit.
 For derived datasets assembled from multiple sources, Remote Date is the
@@ -335,3 +343,15 @@ It retains the original copyright notice and is redistributed under the
 
 The bundled CLDR transform XML files retain their upstream copyright notices
 and use the Unicode License V3 listed above.
+
+### RFC 6067
+
+The [local plain-text copy](../docs/reference/rfc6067.txt) is an unmodified
+copy of the [RFC Editor publication](https://www.rfc-editor.org/rfc/rfc6067.txt).
+It retains the original copyright notice and is redistributed under the
+[IETF Trust Legal Provisions](https://trustee.ietf.org/documents/trust-legal-provisions/).
+
+# UTS35 Locale Extension
+
+The eight bundled locale XML files in the data source table retain their
+upstream copyright notices and use the Unicode License V3 listed above.

@@ -70,6 +70,27 @@ live in `src/rfc5646/`.
 - Avoid global mutable state.
 - Avoid mutable default arguments.
 
+### Naming Conventions
+
+- Use `snake_case` for functions, methods, variables, and modules,
+  `PascalCase` for classes and enums, and `UPPER_SNAKE_CASE` for constants
+  and enum members.
+- Prefer `verb_noun` names for functions and methods that perform an
+  operation, such as `prepare_release_metadata`, `validate_distributions`,
+  and `reconcile_releases`. Use verbs that describe the actual operation.
+- Prefer predicate names for boolean functions and variables, such as
+  `is_release_published`, `has_pending_changes`, and `can_merge`.
+  Use `is_`, `has_`, `can_`, or another appropriate predicate form.
+- Use descriptive nouns or noun phrases for values and data structures,
+  such as `submission_context`, `working_tree_version`, and `ReleaseTransition`.
+- Qualify constants by what they represent, such as `PRODUCTION_BRANCH`,
+  `HOTFIX_BRANCH_PREFIX`, and `CHANGELOG_PATH`.
+- Use consistent terminology and grammatical forms for related identifiers.
+  Prefer explicit names over ambiguous verbs such as `prepare`, `publish`,
+  or `validate` when the object of the operation is unclear.
+- Preserve established public interfaces and conventional Python names
+  when applying these preferences.
+
 ### Collection Formatting
 
 - Write non-empty collection literals across multiple lines, with one item
@@ -345,9 +366,17 @@ strings to ensure they use double quotes.
 
 ### Changelog
 
-- Maintain `CHANGELOG.markdown` at the repository root using
+- Maintain `CHANGELOG.markdown` at the repository root and
+  `.github/workflows/CHANGELOG.markdown` using
   [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- Record version-bumping commits and non-CI changes in the root changelog.
+  Record commits with Conventional Commit type or scope `ci` in the CI
+  changelog when they do not trigger a version bump. Breaking changes declared
+  by subject markers or message footers always belong in the root changelog.
+- Synchronize release versions, dates and comparison links in both files,
+  including releases with empty notes. Generate release notes and tag
+  annotations exclusively from the root changelog.
 - Record notable changes since the latest release tag under `Unreleased`.
   Group entries under applicable headings such as `Added`, `Changed`, and
   `Fixed`.
