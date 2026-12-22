@@ -23,7 +23,9 @@
 - Enable the Actions setting **Allow GitHub Actions to create and approve pull requests**.
 - Configure the Actions secret `MERGE_TOKEN` with a personal access token
   authorized to write repository contents (including workflow changes) and PRs.
-  Its pushes can trigger subsequent workflows.
+  The workflows use it for merges, release PR submission, GitHub release
+  creation, and reference-data pushes and PR creation or updates.
+  Its pushes and pull requests can trigger subsequent workflows.
 
 ### Repository Rules
 
