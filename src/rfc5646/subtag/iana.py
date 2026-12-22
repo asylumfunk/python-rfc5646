@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
 if TYPE_CHECKING:
     from rfc5646.subtag.extension.t import TransformedExtension
+    from rfc5646.subtag.extension.u import LocaleExtension
 
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iana-subtag-registry.txt'
@@ -680,6 +681,22 @@ class LanguageTag:
         return None
 
     @property
+    def locale_extension(self) -> 'LocaleExtension | None':
+        """
+        Return the parsed locale extension when the tag has one.
+        """
+        from rfc5646.subtag.extension.u import LocaleExtension
+
+        match = _TAG_PATTERN.fullmatch(self._tag.lower())
+        if match is not None:
+            for key, payload in _EXTENSION_BLOCK.findall(match.group(6)):
+                if key == 'u':
+                    return LocaleExtension(
+                        f'u{payload}', canonicalize=self.canonicalize
+                    )
+        return None
+
+    @property
     def is_valid(self) -> bool:
         """
         Check the original tag for RFC 5646 syntax and compatible registrations.
@@ -716,6 +733,9 @@ class LanguageTag:
         singletons = [key for key, _ in _EXTENSION_BLOCK.findall(extensions)]
         transformed = self.transformed_extension if 't' in singletons else None
         if transformed is not None and not transformed.is_valid:
+            return False
+        locale = self.locale_extension if 'u' in singletons else None
+        if locale is not None and not locale.is_valid:
             return False
         return len(singletons) == len(
             set(singletons)
@@ -765,8 +785,13 @@ class LanguageTag:
             region = _preferred_code(region, REGIONS) if region else ''
             variant_codes = [_preferred_code(code, VARIANTS) for code in variant_codes]
             transformed = self.transformed_extension
+            locale = self.locale_extension
             extensions = ''.join(
-                f'-{transformed}' if key == 't' else f'-{key}{payload}'
+                f'-{transformed}'
+                if key == 't'
+                else f'-{locale}'
+                if key == 'u'
+                else f'-{key}{payload}'
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
             )
         suffix = extensions + private

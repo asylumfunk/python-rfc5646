@@ -1,0 +1,80 @@
+// Render from the repository root with:
+// neato -n2 -Tsvg .github/workflows/branching-standard.dot -o .github/workflows/branching-standard.svg
+digraph standard_release_flow {
+    graph [layout=neato, splines=line, bgcolor="#ffffff", pad=0.32,
+           outputorder=edgesfirst, fontname="sans-serif",
+           label="rfc5646 — Standard release strategy", labelloc=t,
+           fontsize=24, fontcolor="#18263a"];
+    node [shape=circle, label="", width=0.15, height=0.15, fixedsize=true,
+          style=filled, color="#26374b", fillcolor="#26374b", penwidth=1.5];
+    edge [color="#26374b", penwidth=2.4, arrowhead=none];
+
+    // The persistent branch lanes share the latest published snapshot.
+    p0 [pos="170,390!"];
+    p1 [pos="870,390!", shape=doublecircle, width=0.23, height=0.23];
+    p_end [pos="1250,390!", shape=point, width=0.01, style=invis];
+    p0 -> p1;
+    p1 -> p_end [arrowhead=normal];
+
+    node [color="#235fa3", fillcolor="#235fa3"];
+    d0 [pos="170,220!"];
+    d1 [pos="670,220!", shape=doublecircle, width=0.23, height=0.23];
+    d_end [pos="1250,220!", shape=point, width=0.01, style=invis];
+    d0 -> d1 [color="#235fa3"];
+    d1 -> d_end [color="#235fa3", arrowhead=normal];
+
+    node [color="#16744d", fillcolor="#16744d"];
+    m0 [pos="170,40!"];
+    m_pre [pos="240,40!"];
+    m1 [pos="470,40!", shape=doublecircle, width=0.23, height=0.23];
+    m2 [pos="720,40!", shape=doublecircle, width=0.23, height=0.23];
+    m3 [pos="990,40!"];
+    m4 [pos="1140,40!", shape=doublecircle, width=0.23, height=0.23];
+    m_end [pos="1250,40!", shape=point, width=0.01, style=invis];
+    m0 -> m_pre -> m1 -> m2 -> m3 -> m4 [color="#16744d"];
+    m4 -> m_end [color="#16744d", arrowhead=normal];
+    m0 -> d0 -> p0 [style=dashed, color="#9ba9b8", penwidth=1.2];
+
+    // The feature PR establishes the minor bump before nomination.
+    f0 [pos="345,-45!"];
+    m_pre -> f0 [color="#16744d"];
+    f0 -> m1 [color="#16744d", arrowhead=vee];
+    f1 [pos="595,-45!"];
+    m1 -> f1 [color="#16744d"];
+    f1 -> m2 [color="#16744d", arrowhead=vee];
+
+    // Freeze the selected revision and approve its promotion.
+    node [color="#235fa3", fillcolor="#235fa3"];
+    n2 [pos="605,140!"];
+    m1 -> n2 [color="#235fa3"];
+    n2 -> d1 [color="#235fa3", arrowhead=vee];
+    d1 -> p1 [color="#235fa3", arrowhead=vee];
+
+    // Integrate the published snapshot into main before the reconciliation PR.
+    i_main [pos="1065,125!", color="#16744d", fillcolor="#16744d",
+            shape=doublecircle, width=0.23, height=0.23];
+    m3 -> i_main [color="#16744d"];
+    p1 -> i_main [color="#16744d", arrowhead=normal, style=dashed];
+    i_main -> m4 [color="#16744d", arrowhead=vee];
+
+    node [shape=plaintext, style="", fixedsize=false, fontname="sans-serif",
+          fontsize=13, fontcolor="#26374b"];
+    prod_label [pos="83,390!", label="release/stable", fontsize=15];
+    dev_label [pos="83,220!", label="release/candidate", fontcolor="#235fa3", fontsize=15];
+    main_label [pos="83,40!", label="main", fontcolor="#16744d", fontsize=15];
+    initial [pos="210,440!", label="Initial published snapshot\nv0.2.0", fontsize=12];
+    first_feature_label [pos="345,-76!", label="feat: add locale support\nFeature PR → minor bump", fontcolor="#16744d"];
+    feature_label [pos="595,-76!", label="Feature development\nfor next release (PR)", fontcolor="#16744d"];
+    nomination [pos="490,173!", label="release/prepare\nPrepare + validate v0.3.0", fontcolor="#235fa3"];
+    nominate_pr [pos="745,180!", label="1. Nominate (PR)", fontcolor="#235fa3"];
+    promote_pr [pos="735,334!", label="2. Promote (PR)", fontcolor="#235fa3"];
+    release_tag [pos="870,420!", label="v0.3.0", fontsize=12];
+    reconciliation_label [pos="1160,155!", label="release/reconcile/current", fontcolor="#16744d"];
+    reconciliation_pr [pos="1170,95!", label="3. Reconciliation (PR)", fontcolor="#16744d"];
+    publishing [pos="1080,465!", shape=box, style="rounded,filled",
+                fillcolor="#eef4fa", color="#a9bbcf", margin="0.16,0.09",
+                label="After production tag\nPyPI → GitHub Release → reconciliation PR\nPyPI → documentation"];
+    p1 -> publishing [color="#8196ad", style=dotted, arrowhead=normal, penwidth=1.4];
+    time_label [pos="1190,-15!", label="Time →", fontsize=12, fontcolor="#53657a"];
+    legend [pos="675,-120!", label="● Commit     ◎ Merge commit     Open arrow: approved, tested PR     Dashed arrow: integrate published production before PR", fontsize=13, fontcolor="#53657a"];
+}

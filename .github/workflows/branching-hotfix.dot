@@ -1,0 +1,108 @@
+// Render from the repository root with:
+// neato -n2 -Tsvg .github/workflows/branching-hotfix.dot -o .github/workflows/branching-hotfix.svg
+digraph release_flow {
+    graph [layout=neato, splines=line, bgcolor="#ffffff", pad=0.32,
+           outputorder=edgesfirst, fontname="sans-serif",
+           label="rfc5646 — Release strategy with hotfix", labelloc=t,
+           fontsize=24, fontcolor="#18263a"];
+    node [shape=circle, label="", width=0.15, height=0.15, fixedsize=true,
+          style=filled, color="#26374b", fillcolor="#26374b", penwidth=1.5];
+    edge [color="#26374b", penwidth=2.4, arrowhead=none];
+
+    // The three persistent branch lanes. Positions are in points.
+    subgraph production {
+        p0 [pos="170,390!"];
+        p1 [pos="730,390!", shape=point, width=0.01, style=invis];
+        p2 [pos="920,390!", shape=doublecircle, width=0.23, height=0.23];
+        p3 [pos="1270,390!", shape=doublecircle, width=0.23, height=0.23];
+        p_end [pos="1650,390!", shape=point, width=0.01, style=invis];
+        p0 -> p1 -> p2 -> p3;
+        p3 -> p_end [arrowhead=normal];
+    }
+    subgraph candidate {
+        d0 [pos="170,220!", color="#235fa3", fillcolor="#235fa3"];
+        d1 [pos="670,220!", color="#235fa3", fillcolor="#235fa3", shape=doublecircle, width=0.23, height=0.23];
+        d2 [pos="1040,220!", shape=point, width=0.01, style=invis];
+        d3 [pos="1165,220!", color="#235fa3", fillcolor="#235fa3", shape=doublecircle, width=0.23, height=0.23];
+        d_end [pos="1650,220!", shape=point, width=0.01, style=invis];
+        d0 -> d1 -> d2 -> d3 [color="#235fa3"];
+        d3 -> d_end [color="#235fa3", arrowhead=normal];
+    }
+    subgraph development {
+        m0 [pos="170,40!", color="#16744d", fillcolor="#16744d"];
+        m_pre [pos="240,40!", color="#16744d", fillcolor="#16744d"];
+        m1 [pos="470,40!", color="#16744d", fillcolor="#16744d", shape=doublecircle, width=0.23, height=0.23];
+        m2 [pos="720,40!", color="#16744d", fillcolor="#16744d", shape=doublecircle, width=0.23, height=0.23];
+        m3 [pos="970,40!", color="#16744d", fillcolor="#16744d"];
+        m4 [pos="1110,40!", color="#16744d", fillcolor="#16744d", shape=doublecircle, width=0.23, height=0.23];
+        m5 [pos="1390,40!", color="#16744d", fillcolor="#16744d"];
+        m6 [pos="1540,40!", color="#16744d", fillcolor="#16744d", shape=doublecircle, width=0.23, height=0.23];
+        m_end [pos="1650,40!", shape=point, width=0.01, style=invis];
+        m0 -> m_pre -> m1 -> m2 -> m3 -> m4 -> m5 -> m6 [color="#16744d"];
+        m6 -> m_end [color="#16744d", arrowhead=normal];
+    }
+    m0 -> d0 -> p0 [style=dashed, color="#9ba9b8", penwidth=1.2];
+
+    // A feature merged before nomination establishes the minor version bump.
+    f0 [pos="345,-45!", color="#16744d", fillcolor="#16744d"];
+    m_pre -> f0 [color="#16744d"];
+    f0 -> m1 [color="#16744d", arrowhead=vee];
+
+    // Nomination and a concurrent feature branch.
+    n2 [pos="605,140!", color="#235fa3", fillcolor="#235fa3"];
+    m1 -> n2 [color="#235fa3"];
+    n2 -> d1 [color="#235fa3", arrowhead=vee];
+    f1 [pos="595,-45!", color="#16744d", fillcolor="#16744d"];
+    m1 -> f1 [color="#16744d"];
+    f1 -> m2 [color="#16744d", arrowhead=vee];
+
+    // A hotfix reaches production while the candidate is active.
+    h1 [pos="800,495!", color="#ab4227", fillcolor="#ab4227"];
+    h2 [pos="850,495!", color="#ab4227", fillcolor="#ab4227"];
+    p1 -> h1 -> h2 [color="#ab4227"];
+    h2 -> p2 [color="#ab4227", arrowhead=vee];
+
+    // Integration branches merge the current production revision before PR approval.
+    i_dev [pos="1100,310!", color="#235fa3", fillcolor="#235fa3", shape=doublecircle, width=0.23, height=0.23];
+    d2 -> i_dev [color="#235fa3"];
+    p2 -> i_dev [color="#235fa3", arrowhead=normal, style=dashed];
+    i_dev -> d3 [color="#235fa3", arrowhead=vee];
+    d3 -> p3 [color="#235fa3", arrowhead=vee];
+
+    i_main1 [pos="1040,125!", color="#16744d", fillcolor="#16744d", shape=doublecircle, width=0.23, height=0.23];
+    m3 -> i_main1 [color="#16744d"];
+    p2 -> i_main1 [color="#16744d", arrowhead=normal, style=dashed];
+    i_main1 -> m4 [color="#16744d", arrowhead=vee];
+    i_main2 [pos="1465,125!", color="#16744d", fillcolor="#16744d", shape=doublecircle, width=0.23, height=0.23];
+    m5 -> i_main2 [color="#16744d"];
+    p3 -> i_main2 [color="#16744d", arrowhead=normal, style=dashed];
+    i_main2 -> m6 [color="#16744d", arrowhead=vee];
+
+    // Labels are separate nodes so the timeline remains stable when text changes.
+    node [shape=plaintext, style="", fixedsize=false, fontname="sans-serif", fontsize=13, fontcolor="#26374b"];
+    prod_label [pos="83,390!", label="release/stable", fontcolor="#26374b", fontsize=15];
+    dev_label [pos="83,220!", label="release/candidate", fontcolor="#235fa3", fontsize=15];
+    main_label [pos="83,40!", label="main", fontcolor="#16744d", fontsize=15];
+    initial [pos="210,440!", label="Initial published snapshot\nv0.2.0", fontsize=12];
+    nomination [pos="490,173!", label="release/prepare\nPrepare + validate v0.3.0", fontcolor="#235fa3"];
+    nominate_pr [pos="745,180!", label="1. Nominate (PR)", fontcolor="#235fa3"];
+    first_feature_label [pos="345,-76!", label="feat: add locale support\nFeature PR → minor bump", fontcolor="#16744d"];
+    feature_label [pos="596,-76!", label="Feature development\nfor next release (PR)", fontcolor="#16744d"];
+    hotfix_label [pos="825,530!", label="release/hotfix/*\nFix + prepare v0.2.1", fontcolor="#ab4227"];
+    hotfix_pr [pos="937,455!", label="2. Escalate (PR)", fontcolor="#ab4227"];
+    hotfix_tag [pos="880,361!", label="v0.2.1", fontsize=12];
+    sync_label [pos="1130,341!", label="release/sync/current", fontcolor="#235fa3"];
+    sync_pr [pos="1270,245!", label="3. Synchronize (PR)", fontcolor="#235fa3"];
+    promote_pr [pos="1380,357!", label="4. Promote (PR)", fontcolor="#235fa3"];
+    release_tag [pos="1270,420!", label="v0.3.0", fontsize=12];
+    reconciliation_label1 [pos="935,155!", label="release/reconcile/current", fontcolor="#16744d"];
+    reconciliation_pr1 [pos="1155,95!", label="Reconciliation (PR)", fontcolor="#16744d"];
+    reconciliation_label2 [pos="1560,155!", label="release/reconcile/current", fontcolor="#16744d"];
+    reconciliation_pr2 [pos="1570,95!", label="Reconciliation (PR)", fontcolor="#16744d"];
+    publishing [pos="1450,505!", shape=box, style="rounded,filled", fillcolor="#eef4fa", color="#a9bbcf", label="After v0.3.0\nPyPI → GitHub Release → reconciliation PR\nPyPI → documentation", margin="0.16,0.09"];
+    hotfix_publishing [pos="1120,505!", shape=box, style="rounded,filled", fillcolor="#eef4fa", color="#a9bbcf", label="After v0.2.1\nPyPI → GitHub Release → integration PRs\nPyPI → documentation", margin="0.16,0.09"];
+    p2 -> hotfix_publishing [color="#8196ad", style=dotted, arrowhead=normal, penwidth=1.4];
+    p3 -> publishing [color="#8196ad", style=dotted, arrowhead=normal, penwidth=1.4];
+    time_label [pos="1590,-15!", label="Time →", fontsize=12, fontcolor="#53657a"];
+    legend [pos="975,-120!", label="● Commit     ◎ Merge commit     Open arrow: approved, tested PR     Dashed arrow: integrate published production before PR", fontsize=13, fontcolor="#53657a"];
+}

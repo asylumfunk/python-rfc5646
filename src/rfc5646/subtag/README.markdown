@@ -18,8 +18,8 @@ ordered `(singleton, payload)` pairs, such as `('u', 'ca-gregory')`.
 `is_valid` checks syntax, registration, and extlang and variant prefixes.
 Rendering raises `ValueError` for invalid tags and canonicalizes valid tags by
 default. Set `canonicalize=False` to retain the supplied subtags with
-conventional casing. Extensions `t` and `u` are checked for registration and
-structure. Payload-specific validation is outside the validator's scope.
+conventional casing. Extensions `t` and `u` are checked against their grammars and bundled
+CLDR keyword registrations.
 
 ## Registry lookups
 
@@ -68,3 +68,39 @@ tag grammar, and `x0` accepts open-ended values.
 
 See [RFC 6497](../../../docs/reference/rfc6497.txt) and
 [UTS #35](https://unicode.org/reports/tr35/#t_Extension).
+
+### Unicode locale extensions
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.extension.u import LocaleExtension
+
+extension = LocaleExtension('u-kn-true-ca-islamicc')
+assert extension.is_valid
+assert str(extension) == 'u-ca-islamic-civil-kn'
+assert str(LanguageTag('en-U-KN-TRUE-CA-ISLAMICC')) == 'en-u-ca-islamic-civil-kn'
+```
+
+Access the standalone extension through `LanguageTag.locale_extension`.
+Its immutable `attributes` tuple and `fields` mapping expose parsed data.
+Each field's `selected_values` tuple preserves value order and repetitions,
+including repeated code points for `vt`. Use `allowed_keys()` to inspect
+the bundled registry.
+
+RFC 6067 permits two alphanumeric characters in a key. Current UTS #35
+requires its second character to be a letter and supplies key-specific
+value rules. The validator uses the current grammar, rejects duplicate
+attributes and keys, recognizes registered boolean values with omitted
+types, resolves tag-compatible CLDR aliases, and sorts attributes and keys.
+CLDR currently defines no registered attributes; syntactically valid
+attributes are accepted.
+
+Variable values use bundled ISO 15924 scripts, IANA regions and ISO 3166-2
+subdivisions as available reference data. CLDR validity datasets can differ
+from these sources in their coverage and status classifications. Currency
+validation uses the CLDR registry. Locale-dependent collation behavior,
+measurement conversion, and other locale-specific operations are outside
+the scope of these checks.
+
+See [RFC 6067](../../../docs/reference/rfc6067.txt) and
+[UTS #35](https://unicode.org/reports/tr35/#u_Extension).

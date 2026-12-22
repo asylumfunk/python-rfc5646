@@ -1,104 +1,395 @@
-# Release
+# Release Branching
 
-## Initial Release
+## Setup
 
-Before the first automated release:
-- configure the GitHub environment `pypi`
-- register a PyPI Trusted Publisher for:
-    - project: `rfc5646`
-    - owner: `asylumfunk`
-    - repository: `python-rfc5646`
-    - workflow: `publish.yml`
-    - environment: `pypi`
+- Initialize both release branches from the latest published tag, substituting
+  the actual tag for `v0.2.0`.
 
-If the package name is available and the project is new,
-[register a pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
+    ```sh
+    git fetch origin --tags
+    git branch release/stable v0.2.0
+    git branch release/candidate v0.2.0
+    git push origin release/stable release/candidate
+    ```
 
-## Automated Releases
+- Configure the GitHub environment `pypi` and register a PyPI Trusted Publisher:
+    - Project: `rfc5646`
+    - Owner: `asylumfunk`
+    - Repository: `python-rfc5646`
+    - Workflow: `publish.yml`
+    - Environment: `pypi`
+    - For a new project with an available name,
+      [register a pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
+- Enable the Actions setting **Allow GitHub Actions to create and approve pull requests**.
+- Configure the Actions secret `MERGE_TOKEN` with a personal access token
+  authorized to write repository contents (including workflow changes) and PRs.
+  Its pushes can trigger subsequent workflows.
 
-1. Update `[project].version` in `pyproject.toml` and run tests.
-    - `make test`.
-2. Commit the version change and create a matching tag.
-    - `git tag -a v0.1.0 -m 'Release v0.1.0'`.
-3. Build and check both distributions.
-    - `make release.pypi RELEASE_TAG=v0.1.0`
-    - To rehearse the upload, pass those files to `twine` using a
-      TestPyPI token.
-        - `python -m twine upload --repository testpypi`
-4. Install each archive in a fresh virtual environment outside the
-   checkout.
-5. Push the release tag. The workflow uploads to PyPI
-   and then creates a GitHub Release with generated notes.
-    - `git push origin v0.1.0`
+### Repository Rules
 
-## Manual Releases
+- In GitHub Settings → Rules → Rulesets, after initializing branches and
+  installing workflows:
+    - Protect `release/stable` and `release/candidate` against deletion,
+      non-fast-forward updates and unauthorized updates.
+    - Require PRs and permit merge commits.
+    - Grant the dedicated merge credential owner an always-allow bypass for
+      controlled tested pushes.
+    - Restrict creation of `refs/tags/v*` to the release credential and retain
+      deletion and non-fast-forward tag restrictions.
 
-For a manual PyPI upload, run
-`make release.pypi RELEASE_TAG=v0.1.0 PUBLISH_CHECK_ONLY=0` from the tagged
-commit. Use `TWINE_USERNAME=__token__` and supply the PyPI token through
-Twine's password prompt, keyring, or `TWINE_PASSWORD`. Coordinate manual
-uploads with the tag workflow so only one publisher uploads the artifacts.
+## Feature Development
 
-If PyPI accepts only one file, check the release's file list and upload
-only the missing checked artifact with Twine. For a failed GitHub Release
-job, rerun that job. After a manual or partial upload, create the GitHub
-Release with `gh release create v0.1.0 --verify-tag --generate-notes`
-once both files are on PyPI and the tag is on GitHub.
+- Branch from `main` (for example, `feat/example`), commit changes and changelog
+  entries, and submit a PR into `main`.
+- Automatic version calculation examines commits since the latest reachable
+  stable tag and uses the highest applicable increment:
+    - Major for a conventional commit with `!:` or a `BREAKING CHANGE:` or
+      `BREAKING-CHANGE:` footer.
+    - Minor for `feat:` (including scoped forms).
+    - Patch for `fix:` (including scoped forms).
+    - No increment otherwise. Explicit bump modes are also available.
+- Development continues on `main` while a frozen candidate is tested.
 
-## Release candidate preparation
+## Standard Release
 
-- Run `make release.candidate` from the repository root after committing the
-  candidate's source changes.
-    - Use `make release.candidate VERSION_BUMP=major` (or `minor` or `patch`) to
-      override automatic calculation.
-- Run `make release.number` to calculate the next version without
-  modifying files.
-    - Use `make release.number VERSION_BUMP=minor` (or `major` or
-      `patch`) to select an explicit increment, and
-      `VERSION_ARGS='--ref main'` to calculate from a different Git ref.
+![Standard release branching strategy](branching-standard.svg)
 
-After `make venv.install`, individual operations are available through
-`.venv/bin/python -B src/release.py` with the following subcommands:
+- Starting at `v0.2.0`, merge a feature PR into `main`.
+- The daily version workflow prepares and nominates `v0.3.0`.
+- Approve nomination, then promotion into unchanged production.
+- Publish `v0.3.0` and approve reconciliation into `main`.
+- Continue development on `main` throughout the release.
 
-- `bump [mode] [--ref REF]`
-- `change VERSION`
-- `log VERSION`
-- `make [mode] [--minimum-version VERSION]`
-- `publish` (uses `RELEASE_TAG` and `PUBLISH_CHECK_ONLY`)
+## Release with an Intervening Hotfix
 
-Automatic calculation scans every reachable commit after the highest stable
-release tag, using major for breaking changes, minor for features, and patch
-for fixes. Other commits leave the version unchanged.
+![Release branching strategy with an intervening hotfix](branching-hotfix.svg)
 
-- The candidate preparation workflow runs daily and can be dispatched
-  manually.
-    - It maintains a pull request on `build/release-candidate`,
-      preserving a higher pending version.
-    - To use the same two steps locally, run:
-        - `make release.candidate`, then
-        - `make release.candidate.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`.
-- Enable Actions to create pull requests in repository settings.
-- Review the candidate's changelog date before merging and tagging the
-  release.
-- Validated distributions are written under `var/release/`.
-- If preparation fails, correct the error and rerun the command; version
-  and changelog edits are restored.
+- Nominate `v0.3.0` from `main` while production is at `v0.2.0`.
+- Branch from `release/stable` as `release/hotfix/example`, commit fixes, and
+  dispatch the version workflow on that branch with a patch bump.
+- Approve escalation and publish `v0.2.1`.
+- Approve the reconciliation into `main` and synchronization into
+  `release/candidate` independently.
+- Approve promotion of the synchronized `v0.3.0` candidate, publish it,
+  and approve its reconciliation into `main`.
 
-## Rocket merges
+## Release Stages
 
-Configure a repository Actions secret named `MERGE_TOKEN` with a personal
-access token authorized to push to the default branch (including workflow
-changes). A token other than the built-in Actions token allows the push to
-trigger other workflows.
+| Stage | Branch Source | Branch Destination | PR Title | Merge Commit Subject |
+|---|---|---|---|---|
+| Development | `feat/example` | `main` | Contributor-defined | `merge(#123): feat/example` |
+| Nomination | `release/prepare` | `release/candidate` | `chore(release): nominate release candidate, v0.3.0` | `merge(#124): nominate release candidate, v0.3.0` |
+| Escalation | `release/hotfix/example` | `release/stable` | `chore(release): escalate release candidate, v0.2.1` | `merge(#125): escalate release candidate, v0.2.1` |
+| Synchronization | `release/sync/current` | `release/candidate` | `chore(release): synchronize release candidate, v0.3.0 with v0.2.1` | `merge(#126): synchronize release candidate, v0.3.0` |
+| Promotion | `release/candidate` | `release/stable` | `chore(release): promote release candidate, v0.3.0` | `merge(#127): promote release candidate, v0.3.0` |
+| Reconciliation | `release/reconcile/current` | `main` | `chore(release): reconcile release candidate, v0.3.0` | `merge(#128): reconcile release candidate, v0.3.0` |
 
-A maintainer with write access can post a comment containing only 🚀 or
-`:rocket:`, with optional whitespace, on an open, non-draft PR targeting the default branch.
-Matching successful or running test runs are reused. Otherwise, the full
-test matrix runs against the proposed merge. Failed tests or changed
-revisions prevent the merge. After resolving the problem, post a new rocket
-comment. GitHub may create a skipped workflow run for other issue comments.
+- All stages require an open, non-draft PR with an eligible branch transition.
+  Release PRs must originate in the same repository.
+    - A maintainer with write or admin access approves by posting only 🚀 or
+      `:rocket:`, with optional surrounding whitespace.
+    - CI reuses matching successful or running tests, or runs the full test
+      matrix against the proposed merge. Conflicts, failed tests, changed
+      revisions or a mismatch with the tested tree prevent merging. Resolve
+      the problem and post a new rocket comment.
+    - The merge author is the approving user and the committer is the owner
+      of `MERGE_TOKEN`, using GitHub usernames and ID-based noreply addresses.
+- Development merges approved changes into `main`.
+- Nomination prepares a frozen source revision from `main` in isolation,
+  creating one metadata commit when a version increase is needed.
+    - Preflight blocks while an active candidate or nomination PR exists,
+      or current production has yet to be reconciled into the source.
+    - Preparation validates distributions and submission checks the recorded
+      source and metadata, rejects stale revisions, and pushes the exact
+      prepared commit. CI rebuilds distributions from the approved PR head.
+    - Release metadata must contain a stable version greater than production,
+      matching entries in both changelogs without duplicate version sections, and no
+      existing release tag. Preparation skips submission if no bump is needed.
+- Escalation prepares a hotfix independently of the active candidate using
+  the same preparation, validation and submission checks.
+    - The hotfix must include current production and existing remote hotfix
+      changes (or recover an existing generated preparation).
+    - Production merge approval repeats release metadata checks.
+- Synchronization and reconciliation integrate published production into an
+  active candidate and `main`, respectively.
+    - The production tag must match its commit, and both non-yanked
+      distributions must be available on PyPI. Pending or failed verification
+      defers integration.
+    - The integration head must contain current production and destination
+      revisions. Automation reuses the integration branches in the table
+      and refreshes their PRs as revisions advance.
+    - Reconciliation retains development notes unless production published
+      the complete entry under the same category. Synchronization retains
+      pending candidate notes. Both restore a missing Unreleased section and
+      comparison link, reject duplicate version sections, and preserve
+      unrelated TOML metadata.
+    - Application conflicts and non-version metadata conflicts require manual
+      resolution using current production and destination revisions. Automation
+      preserves manual commits and requires maintainers to refresh outdated
+      manual integrations. Finish or close legacy integration PRs before
+      creating reusable ones.
+- Promotion requires an active candidate containing current production.
+  Approval validates the resulting release metadata again.
+- Escalation and promotion atomically push the production merge and annotated
+  version tag. The tag subject is `chore(release): vX.Y.Z`, followed by the
+  matching changelog entry with underlined category headings.
+    - The tag triggers PyPI publication. Successful publication enables
+      documentation deployment and GitHub Release creation.
+    - After GitHub Release creation, automation submits eligible integration PRs.
 
-The merge commit author is the user who posted the rocket comment.
-The committer is the owner of `MERGE_TOKEN`.
-Both are identified by their GitHub usernames and ID-based noreply email
-addresses.
+Candidate preparation, merge and post-publication integration jobs share the
+repository-wide `release-production` concurrency group with `queue: max`.
+Preflight pins revisions, and pushes use Git leases to protect against
+concurrent changes.
+
+### Errors
+
+- Failed API requests propagate as errors.
+- Pull requests from deleted forks are ineligible for approval.
+
+#### Required Environment Variables
+
+| Command Type       | Required Variables |
+|:-------------------|:-------------------|
+| PR, all            | `GH_REPO`          |
+| PR, Reference-data | `BASE_BRANCH`      |
+| Merge preparation  | `GITHUB_EVENT_PATH`, `GITHUB_OUTPUT` |
+| Merge publication  | `GITHUB_EVENT_PATH`, `TESTED_BASE`, `TESTED_HEAD`, `TESTED_MERGE` |
+| Preflight          | `GITHUB_OUTPUT`    |
+
+## Local Workflows
+
+- Authenticate the GitHub CLI, configure Git credentials for `origin`, and
+  use a full checkout with tags. Release metadata commits use the GitHub
+  Actions bot identity.
+
+    ```sh
+    gh auth login
+    export GH_REPO=asylumfunk/python-rfc5646
+    git fetch origin --tags
+    make venv.install
+    ```
+
+- Develop and submit a feature PR.
+
+    ```sh
+    git switch main
+    git pull --ff-only
+    git switch -c feat/example
+    # Edit code and changelog, then stage changes.
+    git commit -m 'feat: add locale support'
+    git push -u origin feat/example
+    gh pr create --base main --head feat/example --fill
+    ```
+
+- Calculate the next version, check eligibility, prepare and nominate from
+  an up-to-date `main` checkout with an empty staging area.
+
+    ```sh
+    git switch main
+    git pull --ff-only
+    make release.version.next VERSION_BUMP=auto
+    make release.preflight
+    make release.candidate.prepare
+    make release.candidate.submit
+    ```
+
+    - Preflight reports `ready`, `recover` or `blocked`. Prepare when ready,
+      submit directly when recovering, and resolve blockers before retrying.
+    - To pin revisions locally, supply `EXPECTED_HEAD`, `EXPECTED_PRODUCTION`,
+      `EXPECTED_BASE` and `EXPECTED_TARGET` from preflight output.
+    - If PR creation fails after a push, retry submission. Recovery reuses
+      the local validation record when available and rebuilds the exact
+      remote commit when no record exists.
+
+- Prepare and escalate a hotfix with an empty staging area.
+
+    ```sh
+    git fetch origin
+    git switch -c release/hotfix/example origin/release/stable
+    # Edit code and changelog, then stage changes.
+    git commit -m 'fix: correct locale handling'
+    make release.preflight HOTFIX_BRANCH=release/hotfix/example
+    make release.candidate.prepare VERSION_BUMP=patch HOTFIX_BRANCH=release/hotfix/example
+    make release.candidate.submit HOTFIX_BRANCH=release/hotfix/example
+    ```
+
+    - Retry the submission command after a successful push if PR creation
+      fails, using the same checkout or updated remote hotfix revision.
+
+- Approve any eligible PR by commenting with a rocket so CI performs the
+  tested merge. Substitute the actual PR number.
+
+    ```sh
+    gh pr comment 124 --body '🚀'
+    ```
+
+- Recover missing promotion, synchronization or reconciliation PRs.
+
+    ```sh
+    make release.prs.submit
+    ```
+
+    - Integration requires a clean working tree. Commit or stash staged,
+      unstaged and untracked changes with `git stash -u` before retrying.
+      Ignored development files are allowed.
+    - Resolve manual integration conflicts on the reusable integration
+      branch, incorporating the current production and destination revisions,
+      then push the resolved branch and retry submission.
+
+- Validate distributions from a specific prepared revision and check tagged
+  distributions from a checkout of the release tag.
+
+    ```sh
+    make release.candidate.validate RELEASE_REVISION=origin/release/prepare
+    git switch --detach v0.3.0
+    make release.pypi.publish RELEASE_TAG=v0.3.0
+    ```
+
+    - If publication fails, rerun the failed Actions jobs or, with valid
+      PyPI credentials, retry locally from the tagged checkout.
+
+        ```sh
+        make release.pypi.publish RELEASE_TAG=v0.3.0 PUBLISH_CHECK_ONLY=0
+        ```
+
+    - Twine skips existing distributions and uploads missing ones. Other
+      upload errors fail publication.
+
+- Refresh reference data from `main` and submit the update.
+
+    ```sh
+    git switch main
+    git pull --ff-only
+    make refresh.data
+    make refresh.data.submit BASE_BRANCH=main
+    make refresh.corpus
+    ```
+
+    - Retry data submission after PR creation failures, even from a clean
+      checkout. Closed refresh PRs can be recreated until changes are merged.
+      Submission commands check for an existing same-repository PR after an
+      ambiguous creation failure.
+
+- Run the full test workflow or individual Python suites. CI uses
+  `FORMAT_CHECK_ONLY=1`.
+
+    ```sh
+    make test
+    make test FORMAT_CHECK_ONLY=1
+    make test.python
+    make test.python.distribution
+    make test.python.automation
+    ```
+
+- Regenerate diagrams from the repository root using Graphviz.
+
+    ```sh
+    neato -n2 -Tsvg .github/workflows/branching-standard.dot -o .github/workflows/branching-standard.svg
+    neato -n2 -Tsvg .github/workflows/branching-hotfix.dot -o .github/workflows/branching-hotfix.svg
+    ```
+
+## Footnotes
+
+- [Standard release Graphviz source](branching-standard.dot).
+
+<details>
+<summary>Standard release Mermaid graph</summary>
+
+```mermaid
+gitGraph
+    commit id: "Published snapshot" tag: "v0.2.0"
+    branch "release/stable"
+    checkout main
+    branch "release/candidate"
+    checkout main
+    commit id: "Development"
+    branch "feature/locale"
+    commit id: "feat: add locale support"
+    checkout main
+    merge "feature/locale" id: "Feature PR for v0.3.0"
+    branch "release/prepare"
+    commit id: "Prepare v0.3.0"
+    checkout "release/candidate"
+    merge "release/prepare" id: "Nominate PR"
+    checkout main
+    branch "feature/next-release"
+    commit id: "Feature work"
+    checkout main
+    merge "feature/next-release" id: "Feature PR for next release"
+    checkout "release/stable"
+    merge "release/candidate" id: "Promote PR" tag: "v0.3.0"
+    checkout main
+    commit id: "Further development"
+    branch "release/reconcile/current"
+    merge "release/stable" id: "Integrate promoted release"
+    checkout main
+    merge "release/reconcile/current" id: "Release reconciliation PR"
+```
+
+</details>
+
+- [Release with an intervening hotfix Graphviz source](branching-hotfix.dot).
+  The Mermaid graph labels successive uses of `release/reconcile/current`
+  with their release stage to depict the separate PRs.
+
+<details>
+<summary>Release with an intervening hotfix Mermaid graph</summary>
+
+```mermaid
+gitGraph
+    commit id: "Published snapshot" tag: "v0.2.0"
+    branch "release/stable"
+    checkout main
+    branch "release/candidate"
+    checkout main
+    commit id: "Development"
+    branch "feature/locale"
+    commit id: "feat: add locale support"
+    checkout main
+    merge "feature/locale" id: "Feature PR for v0.3.0"
+    branch "release/prepare"
+    commit id: "Prepare v0.3.0"
+    checkout "release/candidate"
+    merge "release/prepare" id: "Nominate PR"
+    checkout main
+    branch "feature/next-release"
+    commit id: "Feature work"
+    checkout main
+    merge "feature/next-release" id: "Feature PR for next release"
+    checkout "release/stable"
+    branch "release/hotfix/example"
+    commit id: "Hotfix"
+    commit id: "Prepare v0.2.1"
+    checkout "release/stable"
+    merge "release/hotfix/example" id: "Escalate PR" tag: "v0.2.1"
+    checkout main
+    commit id: "More development"
+    branch "release/reconcile/current (hotfix)"
+    merge "release/stable" id: "Integrate hotfix into main"
+    checkout main
+    merge "release/reconcile/current (hotfix)" id: "Hotfix reconciliation PR"
+    checkout "release/candidate"
+    branch "release/sync/current"
+    merge "release/stable" id: "Integrate hotfix into candidate"
+    checkout "release/candidate"
+    merge "release/sync/current" id: "Synchronize PR"
+    checkout "release/stable"
+    merge "release/candidate" id: "Promote PR" tag: "v0.3.0"
+    checkout main
+    commit id: "Further development"
+    branch "release/reconcile/current (promotion)"
+    merge "release/stable" id: "Integrate promoted release"
+    checkout main
+    merge "release/reconcile/current (promotion)" id: "Release reconciliation PR"
+```
+
+</details>
+
+Release preparation and reconciliation maintain the root changelog and
+`.github/workflows/CHANGELOG.markdown` with synchronized versions, dates and
+comparison links. Manually authored notes are preserved independently. When
+notes are empty, fallback entries come from commit history: non-version-bumping
+commits with type or scope `ci` belong in the CI changelog. All other commits,
+including breaking changes declared in subjects or footers, belong in the root
+changelog. Release notes and tag annotations use the root changelog exclusively.

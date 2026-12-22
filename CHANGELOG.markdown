@@ -6,6 +6,24 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- Unicode locale extension (`u`) validation and canonicalization with bundled CLDR data.
+
+### Changed
+
+- Classify reference-data refresh commits as fixes so they trigger patch
+  releases.
+- Deploy published documentation after successful PyPI publication.
+- Validate absolute repository links in published documentation.
+- Integrate the changelog with the README and published documentation.
+
+### Fixed
+
+- Allow PyPI publication to resume after partial or completed uploads.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
@@ -16,12 +34,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   RFC 5646 and RFC 6497.
 - A monthly reference-data refresh workflow that opens a pull request when
   snapshots change.
-- Automated release candidate preparation based on Conventional Commits,
-  with distribution validation and a daily workflow that opens or updates
-  a release candidate pull request.
 - This changelog.
-- Rocket-triggered pull request merges with test gating and custom merge
-  messages.
 
 ## [0.1.0] - 2026-12-13
 
@@ -35,6 +48,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   ISO 3166-3, and UN M49.
 - Bundled script reference data from ISO 15924 and Unicode CLDR.
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/asylumfunk/python-rfc5646/releases/tag/v0.1.0

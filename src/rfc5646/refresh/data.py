@@ -29,6 +29,7 @@ from rfc5646.language import iso639_3
 from rfc5646.language import unicode_cldr
 from rfc5646.script import iso15924
 from rfc5646.subtag.extension import t
+from rfc5646.subtag.extension import u
 
 ISO_COUNTRY_ASSIGNMENTS_URL = (
     'https://salsa.debian.org/iso-codes-team/iso-codes/-/raw/main/data/iso_3166-1.json'
@@ -662,7 +663,8 @@ def github_file_revision(contents: bytes) -> tuple[str, str]:
     return sha, date.fromisoformat(timestamp[:10]).isoformat()
 
 
-def _transform_dataset(filename: str) -> Dataset:
+def _bcp47_dataset(filename: str) -> Dataset:
+    registry = t if filename in t.SNAPSHOT_NAMES else u
     url = f'{CLDR_BCP47_BASE}/{filename}'
     query = urlencode(dict(sha='main', path=f'common/bcp47/{filename}', per_page=1))
     history_url = f'https://api.github.com/repos/unicode-org/cldr/commits?{query}'
@@ -673,22 +675,22 @@ def _transform_dataset(filename: str) -> Dataset:
             entry['name']
             for entry in listing
             if entry['name'].endswith('.xml')
-            and entry['name'].startswith(('transform', 'test_'))
-        }.difference(t.SNAPSHOT_NAMES)
+            and (registry is u or entry['name'].startswith(('transform', 'test_')))
+        }.difference(t.SNAPSHOT_NAMES + u.SNAPSHOT_NAMES)
         if unexpected:
             raise ValueError(
                 f'Unsupported CLDR BCP 47 files: {", ".join(sorted(unexpected))}.'
             )
         sha, _ = github_file_revision(fetch(history_url))
         contents = fetch(url.replace('/main/', f'/{sha}/', 1))
-        t.read_snapshot(contents)
+        registry.read_snapshot(contents)
         return contents
 
     return Dataset(
         f'cldr-{filename.removesuffix(".xml").replace("_", "-")}',
         f'cldr/common/bcp47/{filename}',
         load,
-        (('CLDR transform registry', url),),
+        ((f'CLDR {"transform" if registry is t else "locale"} registry', url),),
         'XML, UTF-8',
         'Copy',
         commit_history_url=history_url,
@@ -833,7 +835,7 @@ DATASETS = (
         'XML, UTF-8',
         'Copy',
     ),
-    *(_transform_dataset(filename) for filename in t.SNAPSHOT_NAMES),
+    *(_bcp47_dataset(filename) for filename in t.SNAPSHOT_NAMES + u.SNAPSHOT_NAMES),
     Dataset(
         'iana',
         'language_iana-subtag-registry.txt',

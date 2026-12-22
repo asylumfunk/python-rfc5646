@@ -2,7 +2,7 @@
 # =====
 # This workflow runs monthly.
 # It opens or updates a pull request when tracked snapshots change.
-# Reserve branch `chore/data/refresh` for the workflow.
+# Reserve branch `fix/data/refresh` for the workflow.
 #
 # Setup
 # =====
@@ -12,7 +12,7 @@
 # Submit
 # ======
 # For local publication after `make refresh.data`, run
-# `make refresh.data.pr BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
+# `make refresh.data.submit BASE_BRANCH=main GH_REPO=asylumfunk/python-rfc5646`
 # from a checkout of the default branch with an empty staging area.
 # Git uses your configured credentials for `origin` and your commit identity.
 # The GitHub CLI uses your local authentication to manage the pull request.
@@ -45,4 +45,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
-        run: make refresh.data.pr
+        run: make refresh.data.submit
