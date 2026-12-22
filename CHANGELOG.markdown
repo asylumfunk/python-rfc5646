@@ -6,6 +6,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- Unicode locale extension (`u`) validation and canonicalization with bundled CLDR data.
+
 ### Changed
 
 - Classify reference-data refresh commits as fixes so they trigger patch

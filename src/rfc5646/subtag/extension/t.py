@@ -13,6 +13,7 @@ from rfc5646.subtag.extension.common import ExtensionKey
 from rfc5646.subtag.extension.common import ExtensionKeyCollection
 from rfc5646.subtag.extension.common import ExtensionValue
 from rfc5646.subtag.extension.common import ExtensionValueCollection
+from rfc5646.subtag.extension.common import select_registered_value
 from rfc5646.subtag.iana import _TAG_PATTERN
 from rfc5646.subtag.iana import GRANDFATHERED
 from rfc5646.subtag.iana import LanguageTag
@@ -200,24 +201,17 @@ class TransformedExtension:
                 key = allowed_keys().get(
                     code, ExtensionKey(code, '', None, _EMPTY, _EMPTY)
                 )
-                selected = key._allowed.get(value)
-                if selected is None:
-                    selected = next(
-                        (
-                            item
-                            for item in key._allowed.values()
-                            if value in item._alias
-                        ),
-                        ExtensionValue(value),
-                    )
-                preferred = selected.preferred or selected.code
+                selected = select_registered_value(key, value) or ExtensionValue(
+                    value, preferred=value
+                )
                 fields[code] = replace(
                     key,
                     _values=ExtensionValueCollection(
                         {
-                            value: replace(selected, code=value, preferred=preferred),
+                            value: selected,
                         }
                     ),
+                    selected_values=(selected,),
                 )
         return ExtensionKeyCollection(fields)
 

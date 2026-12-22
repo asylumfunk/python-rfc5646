@@ -41,6 +41,7 @@ def on_files(files: Files, config: MkDocsConfig) -> Files:
     for section in (
         '',
         'subtag',
+        'subtag/extension',
         'language',
         'script',
         'geography',

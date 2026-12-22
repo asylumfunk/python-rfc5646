@@ -7,6 +7,7 @@ language/locale identification and parsing
 ## Features
 
 - Validates and canonicalizes RFC 5646 language/locale tags
+- Supports Unicode locale (`u`) and transformed content (`t`) extensions
 - Provides full-listing support for language/locale tags and codes
   within:
     - IANA Subtag Registry

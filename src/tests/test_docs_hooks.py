@@ -36,6 +36,9 @@ class DocsHooksTests(unittest.TestCase):
                 'reference/subtag/README.markdown': (
                     'src/rfc5646/subtag/README.markdown'
                 ),
+                'reference/subtag/extension/README.markdown': (
+                    'src/rfc5646/subtag/extension/README.markdown'
+                ),
                 'reference/language/README.markdown': (
                     'src/rfc5646/language/README.markdown'
                 ),
@@ -78,6 +81,11 @@ class DocsHooksTests(unittest.TestCase):
                 'reference/subtag/README.markdown',
                 '../../../docs/reference/rfc5646.txt',
                 '../rfc5646.txt',
+            ),
+            (
+                'reference/subtag/extension/README.markdown',
+                '../../../../docs/reference/rfc6067.txt',
+                '../../rfc6067.txt',
             ),
             (
                 'README.markdown',
