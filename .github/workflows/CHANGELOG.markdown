@@ -22,6 +22,8 @@ but _exclude_ changes that would require a package version increment:
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - Maintain synchronized package and CI changelogs throughout release automation.
@@ -67,6 +69,7 @@ but _exclude_ changes that would require a package version increment:
 
 ## [0.1.0] - 2026-12-13
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/asylumfunk/python-rfc5646/releases/tag/v0.1.0
