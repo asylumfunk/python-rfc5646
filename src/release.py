@@ -271,7 +271,7 @@ def format_tag_message(tag: str, ref: str = 'HEAD') -> str:
         notes,
         flags=re.M,
     )
-    subject = f'build(release): {tag}'
+    subject = f'chore(release): {tag}'
     return f'{subject}\n\n{notes}' if notes else subject
 
 
