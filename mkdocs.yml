@@ -16,7 +16,9 @@ nav:
   - Changelog: CHANGELOG.markdown
   - Guides:
       - Overview: reference/README.markdown
-      - Language tags: reference/subtag/README.markdown
+      - Language tags:
+          - Subtags: reference/subtag/README.markdown
+          - Extensions: reference/subtag/extension/README.markdown
       - Languages: reference/language/README.markdown
       - Scripts: reference/script/README.markdown
       - Geography: reference/geography/README.markdown
