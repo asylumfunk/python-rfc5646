@@ -38,7 +38,6 @@ SYNC_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'sync/'
 RECONCILE_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'reconcile/'
 SYNC_BRANCH = SYNC_BRANCH_PREFIX + 'current'
 RECONCILE_BRANCH = RECONCILE_BRANCH_PREFIX + 'current'
-INTEGRATION_MESSAGE = 'chore(release): integrate production metadata'
 PREPARATION_MESSAGE = 'chore(release): prepare release candidate'
 DATA_REFRESH_MESSAGE = 'fix(data): refresh reference data'
 DATA_REFRESH_BODY = (

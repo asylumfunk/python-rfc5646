@@ -186,7 +186,9 @@ class PullRequestTests(TestCase):
             self.assertTrue(pull_request.is_generated_preparation('HEAD', parent))
             self.git('checkout', '--detach', parent)
             self.git('merge', '--no-ff', '--no-commit', '@{-1}')
-            pull_request.commit_automation_changes(pull_request.INTEGRATION_MESSAGE)
+            pull_request.commit_automation_changes(
+                'chore(release): synchronize release candidate, v1.0.0'
+            )
             self.assertTrue(pull_request.is_generated_integration('HEAD'))
             self.assertEqual(
                 self.git('show', '-s', '--format=%ae%n%ce'), f'{email}\n{email}'
@@ -212,12 +214,21 @@ class PullRequestTests(TestCase):
             self.assertTrue(pull_request.is_generated_preparation('HEAD', parent))
             self.git('checkout', '--detach', parent)
             self.git('merge', '--no-ff', '--no-commit', '@{-1}')
-            pull_request.commit_automation_changes(pull_request.INTEGRATION_MESSAGE)
+            pull_request.commit_automation_changes(
+                'chore(release): reconcile release candidate, v1.0.0'
+            )
             self.assertTrue(pull_request.is_generated_integration('HEAD'))
             self.assertEqual(
                 self.git('show', '-s', '--format=%ae%n%ce'),
                 'test@example.com\ntest@example.com',
             )
+            self.git(
+                'commit',
+                '--amend',
+                '-m',
+                'chore(release): reconcile release candidate, v9.9.9',
+            )
+            self.assertFalse(pull_request.is_generated_integration('HEAD'))
             api.assert_not_called()
 
     def test_ci_refresh_commit_identity(self) -> None:
@@ -811,6 +822,10 @@ class PullRequestTests(TestCase):
             )
             self.assertEqual(pr.call_args.args[3], 'Reconcile release candidate')
             first = self.git('rev-parse', f'origin/{name}')
+            self.assertEqual(
+                self.git('show', '-s', '--format=%s', first),
+                'chore(release): reconcile release candidate, v1.1.0',
+            )
             integrate_production(production, base, 'main')
             self.assertEqual(self.git('rev-parse', f'origin/{name}'), first)
             self.git('checkout', '--detach', base)
@@ -839,6 +854,10 @@ class PullRequestTests(TestCase):
             integrate_production(production, target, 'main')
             updated = self.git('rev-parse', f'origin/{name}')
             self.assertNotEqual(updated, refreshed)
+            self.assertEqual(
+                self.git('show', '-s', '--format=%s', updated),
+                'chore(release): reconcile release candidate, v1.1.1',
+            )
             self.assertEqual(
                 self.git('show', '-s', '--format=%P', updated), f'{target} {production}'
             )
@@ -1460,6 +1479,7 @@ class MergeRequestTests(TestCase):
                     return_value=CompletedProcess(('git', 'merge'), int(conflict)),
                 ),
                 patch('release.reconcile_release_metadata'),
+                patch('pull_request.working_tree_version', return_value='1.1.0'),
                 patch('pull_request.commit_automation_changes'),
                 patch('pull_request.push_branch') as push,
                 patch('pull_request.create_pull_request') as create,
@@ -1487,6 +1507,7 @@ class MergeRequestTests(TestCase):
                 return_value=CompletedProcess(('git', 'merge'), 0),
             ),
             patch('release.reconcile_release_metadata'),
+            patch('pull_request.working_tree_version', return_value='1.2.2'),
             patch('pull_request.commit_automation_changes'),
             patch(
                 'pull_request.push_branch',
@@ -1540,7 +1561,8 @@ class MergeRequestTests(TestCase):
                 return_value=CompletedProcess(('git', 'merge'), 0),
             ),
             patch('release.reconcile_release_metadata'),
-            patch('pull_request.commit_automation_changes'),
+            patch('pull_request.working_tree_version', return_value='1.2.2'),
+            patch('pull_request.commit_automation_changes') as commit,
             patch('pull_request.push_branch'),
             patch(
                 'pull_request.revision_version',
@@ -1553,6 +1575,9 @@ class MergeRequestTests(TestCase):
             patch('pull_request.create_pull_request') as create,
         ):
             integrate_production('production', 'target', 'release/candidate')
+            commit.assert_called_once_with(
+                'chore(release): synchronize release candidate, v1.2.2'
+            )
             self.assertEqual(
                 create.call_args.args[2],
                 'chore(release): synchronize release candidate, v1.2.2 with v1.2.1',

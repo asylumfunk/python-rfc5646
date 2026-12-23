@@ -28,7 +28,6 @@ from release import DATA_REFRESH_BRANCH
 from release import DATA_REFRESH_MESSAGE
 from release import DEVELOPMENT_MERGE_MESSAGE_FORMAT
 from release import HOTFIX_BRANCH_PREFIX
-from release import INTEGRATION_MESSAGE
 from release import MAIN_BRANCH
 from release import MERGE_COMMIT_SUBJECT_FORMAT
 from release import NOMINATION_BRANCH
@@ -968,10 +967,13 @@ def is_generated_integration(revision: str) -> bool:
     author, committer, subject, parents = git(
         'show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision
     ).split('\n', 3)
-    return (
-        (author, committer) in ((BOT_EMAIL, BOT_EMAIL), automation_emails())
-        and subject == INTEGRATION_MESSAGE
-        and len(parents.split()) == 2
+    if (author, committer) not in ((BOT_EMAIL, BOT_EMAIL), automation_emails()) or len(
+        parents.split()
+    ) != 2:
+        return False
+    return subject in (
+        release_pr_title(ReleaseTransition.SYNCHRONIZE, revision),
+        release_pr_title(ReleaseTransition.RECONCILE, revision),
     )
 
 
@@ -1030,7 +1032,16 @@ def integrate_production(production: str, target: str, branch: str) -> None:
                 str(CHANGELOG_PATH),
                 str(CI_CHANGELOG_PATH),
             )
-            commit_automation_changes(INTEGRATION_MESSAGE)
+            transition = (
+                ReleaseTransition.SYNCHRONIZE
+                if branch == CANDIDATE_BRANCH
+                else ReleaseTransition.RECONCILE
+            )
+            commit_automation_changes(
+                RELEASE_PR_TITLE_FORMAT.format(
+                    transition=transition, version=working_tree_version()
+                )
+            )
         except (ValueError, OSError, subprocess.CalledProcessError):
             git('merge', '--abort')
             raise
