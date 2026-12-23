@@ -14,6 +14,7 @@ from rfc5646.subtag.extension.common import ExtensionKey
 from rfc5646.subtag.extension.common import ExtensionKeyCollection
 from rfc5646.subtag.extension.common import ExtensionValue
 from rfc5646.subtag.extension.common import ExtensionValueCollection
+from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.extension.common import load_snapshots
 from rfc5646.subtag.extension.common import read_value
 from rfc5646.subtag.extension.common import select_registered_value
@@ -47,12 +48,12 @@ def read_snapshot(content: bytes) -> ExtensionKeyCollection:
     keys: dict[str, ExtensionKey] = {}
     for element in root.findall('./keyword/key'):
         code = element.get('name', '')
-        value_type = element.get('valueType', 'single')
+        value_type = element.get('valueType', ExtensionValueType.SINGLE)
         if (
             element.get('extension') != 't'
             or not _KEY.fullmatch(code)
             or code in keys
-            or value_type not in ('single', 'any')
+            or value_type not in (ExtensionValueType.SINGLE, ExtensionValueType.ANY)
         ):
             raise ValueError(f'Unsupported CLDR transform key {code!r}.')
         values: dict[str, ExtensionValue] = {}
@@ -61,19 +62,21 @@ def read_snapshot(content: bytes) -> ExtensionKeyCollection:
             if (
                 not _VALUE.fullmatch(value)
                 and not (
-                    value == 'PRIVATE_USE' and code == 'x0' and value_type == 'any'
+                    value == 'PRIVATE_USE'
+                    and code == 'x0'
+                    and value_type == ExtensionValueType.ANY
                 )
             ) or value in values:
                 raise ValueError(f'Invalid CLDR transform value {value!r}.')
             values[value] = read_value(item)
-        if not values and value_type != 'any':
+        if not values and value_type != ExtensionValueType.ANY:
             raise ValueError(f'Missing CLDR transform values for {code!r}.')
         keys[code] = ExtensionKey(
             code,
             element.attrib['description'],
             element.get('since'),
             ExtensionValueCollection(values),
-            value_type,
+            ExtensionValueType(value_type),
             tuple(element.get('alias', '').lower().split()),
             element.get('deprecated') == 'true',
             element.get('preferred'),
@@ -176,7 +179,7 @@ class TransformedExtension(BaseExtension):
         key: ExtensionKey, value: str
     ) -> tuple[ExtensionValue, ...] | None:
         selected = select_registered_value(key, value)
-        if selected is None and key.value_type == 'any':
+        if selected is None and key.value_type == ExtensionValueType.ANY:
             marker = key._allowed.get('PRIVATE_USE')
             selected = replace(marker, code=value) if marker else ExtensionValue(value)
         return (selected,) if selected is not None else None

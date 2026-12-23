@@ -16,6 +16,7 @@ from rfc5646.subtag.extension.common import ExtensionKey
 from rfc5646.subtag.extension.common import ExtensionKeyCollection
 from rfc5646.subtag.extension.common import ExtensionValue
 from rfc5646.subtag.extension.common import ExtensionValueCollection
+from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.extension.common import load_snapshots
 from rfc5646.subtag.extension.common import read_value
 from rfc5646.subtag.extension.common import select_registered_value
@@ -54,12 +55,12 @@ def read_snapshot(content: bytes) -> ExtensionKeyCollection:
     keys: dict[str, ExtensionKey] = {}
     for element in root.findall('./keyword/key'):
         code = element.get('name', '')
-        value_type = element.get('valueType', 'single')
+        value_type = element.get('valueType', ExtensionValueType.SINGLE)
         if (
             element.get('extension', 'u') != 'u'
             or not _KEY.fullmatch(code)
             or code in keys
-            or value_type not in ('single', 'multiple', 'incremental', 'any')
+            or value_type not in tuple(ExtensionValueType)
         ):
             raise ValueError(f'Invalid CLDR locale key {code!r}.')
         values: dict[str, ExtensionValue] = {}
@@ -77,7 +78,7 @@ def read_snapshot(content: bytes) -> ExtensionKeyCollection:
             element.attrib['description'],
             element.get('since'),
             ExtensionValueCollection(values),
-            value_type,
+            ExtensionValueType(value_type),
             tuple(element.get('alias', '').lower().split()),
             element.get('deprecated') == 'true',
             element.get('preferred'),
@@ -142,7 +143,7 @@ def _select_value(key: ExtensionKey, value: str) -> ExtensionValue | None:
         elif key.code in ('kr', 'dx'):
             reference = SCRIPTS.get(value.title())
         return replace(key._allowed[marker], code=value, reference=reference)
-    if key.value_type == 'any':
+    if key.value_type == ExtensionValueType.ANY:
         return ExtensionValue(value)
     return None
 
@@ -151,13 +152,13 @@ def _select_values(key: ExtensionKey, value: str) -> tuple[ExtensionValue, ...] 
     whole = _select_value(key, value)
     if whole is not None:
         preferred_parts = whole.code_canonical.split('-')
-        if key.value_type == 'incremental' and any(
+        if key.value_type == ExtensionValueType.INCREMENTAL and any(
             _select_value(key, '-'.join(preferred_parts[:index])) is None
             for index in range(1, len(preferred_parts))
         ):
             return None
         return (whole,)
-    if key.value_type != 'multiple':
+    if key.value_type != ExtensionValueType.MULTIPLE:
         return None
     selected: list[ExtensionValue] = []
     for part in value.split('-'):

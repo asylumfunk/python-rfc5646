@@ -7,6 +7,7 @@ from unittest import TestCase
 
 from rfc5646.refresh import data
 from rfc5646.subtag.extension import t
+from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.iana import LanguageTag
 
 
@@ -14,6 +15,21 @@ class TransformedExtensionTests(TestCase):
     """
     Verify standalone extensions, integrated tags, and snapshot validation.
     """
+
+    def test_value_types(self) -> None:
+        keys = t.allowed_keys()
+        self.assertIs(keys['m0'].value_type, ExtensionValueType.SINGLE)
+        self.assertIs(keys['x0'].value_type, ExtensionValueType.ANY)
+        for value_type in ('multiple', 'incremental', 'unknown'):
+            with self.subTest(value_type=value_type):
+                content = (
+                    f'<ldmlBCP47><keyword><key extension="t" name="m0" '
+                    f'valueType="{value_type}"/></keyword></ldmlBCP47>'
+                )
+                with self.assertRaisesRegex(
+                    ValueError, 'Unsupported CLDR transform key'
+                ):
+                    t.read_snapshot(content.encode())
 
     def test_canonicalizes_combined_extension(self) -> None:
         tag = LanguageTag('EN-u-ca-gregory-T-de-Latn-DE-X0-FOO-FOO-M0-names-x-local')

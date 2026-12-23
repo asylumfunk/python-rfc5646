@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import replace
+from enum import StrEnum
 from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
@@ -58,6 +59,17 @@ class ExtensionValue:
         return self._canonical or self._preferred or self.code
 
 
+class ExtensionValueType(StrEnum):
+    """
+    Identify the value selection rules for a CLDR extension key.
+    """
+
+    SINGLE = 'single'
+    MULTIPLE = 'multiple'
+    INCREMENTAL = 'incremental'
+    ANY = 'any'
+
+
 @dataclass(frozen=True, slots=True)
 class ExtensionKey:
     """
@@ -68,7 +80,7 @@ class ExtensionKey:
     name: str
     _added_in_version: str | None
     _allowed: 'ExtensionValueCollection'
-    value_type: str = 'single'
+    value_type: ExtensionValueType = ExtensionValueType.SINGLE
     _alias: tuple[str, ...] = ()
     _deprecated: bool = False
     _preferred: str | None = None
@@ -211,7 +223,11 @@ class BaseExtension(Mapping[str, SelectedValue]):
         values = self._selected[code]
         if values is None:
             raise ValueError(f'Invalid selected value for {code!r}.')
-        return values if key.value_type in ('multiple', 'any') else values[0]
+        return (
+            values
+            if key.value_type in (ExtensionValueType.MULTIPLE, ExtensionValueType.ANY)
+            else values[0]
+        )
 
     def __iter__(self) -> Iterator[str]:
         return (code for code, values in self._selected.items() if values is not None)

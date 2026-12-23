@@ -7,6 +7,9 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from rfc5646.subtag.extension import u
+from rfc5646.subtag.extension.common import ExtensionKey
+from rfc5646.subtag.extension.common import ExtensionValueCollection
+from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.iana import LanguageTag
 
 
@@ -14,6 +17,20 @@ class LocaleExtensionTests(TestCase):
     """
     Verify standalone extensions and integrated language tags.
     """
+
+    def test_value_types(self) -> None:
+        keys = u.allowed_keys()
+        self.assertIs(keys['kn'].value_type, ExtensionValueType.SINGLE)
+        self.assertIs(keys['ca'].value_type, ExtensionValueType.INCREMENTAL)
+        self.assertIs(keys['kr'].value_type, ExtensionValueType.MULTIPLE)
+        self.assertEqual(keys['kn'].value_type, 'single')
+        key = ExtensionKey('aa', '', None, ExtensionValueCollection({}))
+        self.assertIs(key.value_type, ExtensionValueType.SINGLE)
+        with self.assertRaisesRegex(ValueError, 'Invalid CLDR locale key'):
+            u.read_snapshot(
+                b'<ldmlBCP47><keyword><key name="aa" valueType="unknown"/>'
+                b'</keyword></ldmlBCP47>'
+            )
 
     def test_every_literal_and_eligible_alias(self) -> None:
         for key in u.allowed_keys().values():
