@@ -28,6 +28,7 @@ PROJECT_METADATA_PATH = Path('pyproject.toml')
 CHANGELOG_PATH = Path('CHANGELOG.markdown')
 CI_CHANGELOG_PATH = Path('.github/workflows/CHANGELOG.markdown')
 MAIN_BRANCH = 'main'
+DATA_REFRESH_BRANCH = 'fix/data/refresh'
 RELEASE_BRANCH_PREFIX = 'release/'
 CANDIDATE_BRANCH = RELEASE_BRANCH_PREFIX + 'candidate'
 PRODUCTION_BRANCH = RELEASE_BRANCH_PREFIX + 'stable'
@@ -37,6 +38,36 @@ SYNC_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'sync/'
 RECONCILE_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'reconcile/'
 SYNC_BRANCH = SYNC_BRANCH_PREFIX + 'current'
 RECONCILE_BRANCH = RECONCILE_BRANCH_PREFIX + 'current'
+PREPARATION_MESSAGE = 'chore(release): prepare release candidate'
+DATA_REFRESH_MESSAGE = 'fix(data): refresh reference data'
+DATA_REFRESH_BODY = (
+    'Update tracked reference snapshots and licensing metadata '
+    'using `make refresh.data`.'
+)
+BRANCH_REF_FORMAT = 'refs/heads/{branch}'
+TAG_REF_FORMAT = 'refs/tags/{tag}'
+TAG_COMMIT_REF_FORMAT = 'refs/tags/{tag}^{{commit}}'
+TAG_REVISION_RANGE_FORMAT = 'refs/tags/{tag}..{revision}'
+REMOTE_BRANCH_REF_FORMAT = 'origin/{branch}'
+VERSION_TAG_FORMAT = 'v{version}'
+VERSION_TAG_PATTERN = rf'v{VERSION_PATTERN}'
+PULL_REQUEST_MERGE_REF_FORMAT = 'refs/pull/{number}/merge'
+RELEASE_PR_TITLE_FORMAT = 'chore(release): {transition}, v{version}'
+SYNC_PR_TITLE_SUFFIX_FORMAT = ' with v{version}'
+SYNC_PR_BODY = 'Synchronize release candidate'
+RECONCILE_PR_BODY = 'Reconcile release candidate'
+DEVELOPMENT_MERGE_MESSAGE_FORMAT = (
+    'merge(#{number}): {branch}\n\ncommits\n=======\n{subjects}'
+)
+RELEASE_MERGE_MESSAGE_FORMAT = (
+    'merge(#{number}): {transition}, v{version}\n\ncommits\n=======\n{subjects}'
+)
+COMMIT_IDENTITY_LOG_FORMAT = '--format=%ae%n%ce%n%s%n%P'
+PREPARATION_IDENTITY_FORMAT = '{author}\n{committer}\n{message}\n{parent}'
+MERGE_COMMIT_SUBJECT_FORMAT = '--pretty=format:- %<(80,trunc)%s'
+TEST_WORKFLOW_TITLE_FORMAT = 'Tests {merge}'
+TAG_MESSAGE_SUBJECT_FORMAT = 'chore(release): {tag}'
+TAG_MESSAGE_FORMAT = '{subject}\n\n{notes}'
 
 
 class VersionBumpMode(StrEnum):
@@ -163,7 +194,7 @@ def is_release_published(production: str) -> bool:
     )
     version = project_version(document)
     name = document['project']['name']
-    ref = f'refs/tags/v{version}'
+    ref = TAG_REF_FORMAT.format(tag=VERSION_TAG_FORMAT.format(version=version))
     peeled = f'{ref}^{{}}'
     refs = {
         branch: revision
@@ -250,7 +281,7 @@ def release_notes(tag: str, ref: str = 'HEAD') -> str:
     """
     Read release notes exclusively from the root changelog.
     """
-    if not re.fullmatch(rf'v{VERSION_PATTERN}', tag):
+    if not re.fullmatch(VERSION_TAG_PATTERN, tag):
         raise ValueError(f'Invalid release tag: {tag}')
     text = git('show', f'{ref}:{CHANGELOG_PATH}').decode()
     _, _, sections = parse_changelog(text)
@@ -271,24 +302,29 @@ def format_tag_message(tag: str, ref: str = 'HEAD') -> str:
         notes,
         flags=re.M,
     )
-    subject = f'chore(release): {tag}'
-    return f'{subject}\n\n{notes}' if notes else subject
+    subject = TAG_MESSAGE_SUBJECT_FORMAT.format(tag=tag)
+    return TAG_MESSAGE_FORMAT.format(subject=subject, notes=notes) if notes else subject
 
 
 def resolve_release_commit(tag: str) -> str:
     """
     Resolve a stable release tag at HEAD and validate its package version.
     """
-    if not re.fullmatch(rf'v{VERSION_PATTERN}', tag):
+    if not re.fullmatch(VERSION_TAG_PATTERN, tag):
         raise ValueError('Set RELEASE_TAG to a stable tag such as v0.1.0.')
 
-    commit = git('rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}')
+    commit = git('rev-parse', '--verify', TAG_COMMIT_REF_FORMAT.format(tag=tag))
     if commit != git('rev-parse', 'HEAD'):
         raise ValueError(f'{tag} must point to HEAD.')
 
     revision = commit.decode().strip()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
-        git('merge-base', '--is-ancestor', revision, f'origin/{PRODUCTION_BRANCH}')
+        git(
+            'merge-base',
+            '--is-ancestor',
+            revision,
+            REMOTE_BRANCH_REF_FORMAT.format(branch=PRODUCTION_BRANCH),
+        )
     if revision_version(revision) != tag[1:]:
         raise ValueError(f'{tag} must match the tagged pyproject.toml version.')
     return revision
@@ -314,9 +350,13 @@ def get_release_history(ref: str = 'HEAD') -> tuple[str, list[str]]:
         .strip()
     )
     tags = git('tag', '--merged', revision).decode().splitlines()
-    stable = [tag for tag in tags if re.fullmatch(rf'v{VERSION_PATTERN}', tag)]
+    stable = [tag for tag in tags if re.fullmatch(VERSION_TAG_PATTERN, tag)]
     tag = max(stable, key=lambda item: parse_version(item[1:]), default='')
-    selection = f'refs/tags/{tag}..{revision}' if tag else revision
+    selection = (
+        TAG_REVISION_RANGE_FORMAT.format(tag=tag, revision=revision)
+        if tag
+        else revision
+    )
     messages = git('log', '-z', '--format=%B', selection).decode().split('\0')
     return tag[1:] if tag else '0.0.0', [
         message for message in messages if message.strip()
@@ -764,7 +804,7 @@ def validate_distributions(value: str, commit: str) -> None:
     """
     Build and install both candidate archives from a tracked source snapshot.
     """
-    artifacts = build_distributions(commit, f'v{value}')
+    artifacts = build_distributions(commit, VERSION_TAG_FORMAT.format(version=value))
     output = artifacts[0].parent
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
         for index, artifact in enumerate(artifacts):
