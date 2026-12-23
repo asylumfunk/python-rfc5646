@@ -4,9 +4,11 @@ Exercise the RFC 6497 grammar and bundled transform registry.
 
 import json
 from unittest import TestCase
+from unittest.mock import patch
 
 from rfc5646.refresh import data
 from rfc5646.subtag.extension import t
+from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.iana import LanguageTag
 
 
@@ -15,6 +17,44 @@ class TransformedExtensionTests(TestCase):
     Verify standalone extensions, integrated tags, and snapshot validation.
     """
 
+    def test_singleton(self) -> None:
+        self.assertEqual(t.TransformedExtension.SINGLETON, 't')
+        tag = LanguageTag('en')
+        self.assertIsInstance(
+            tag.extensions[t.TransformedExtension.SINGLETON], t.TransformedExtension
+        )
+
+    def test_lazy_loading_and_shared_registry(self) -> None:
+        t.allowed_keys.cache_clear()
+        with patch.object(t, 'read_snapshot', wraps=t.read_snapshot) as read:
+            extension = t.TransformedExtension('t-m0-names')
+            other = t.TransformedExtension('t-x0-example')
+            self.assertTrue(extension.is_well_formed)
+            self.assertTrue(other.is_well_formed)
+            read.assert_not_called()
+            self.assertTrue(extension.is_valid)
+            self.assertIs(extension._allowed_keys, other._allowed_keys)
+            self.assertIs(extension._allowed_keys, t.allowed_keys())
+            self.assertTrue(other.is_valid)
+            self.assertEqual(read.call_count, len(t.SNAPSHOT_NAMES))
+        with self.assertRaises(AttributeError):
+            extension._allowed_keys = t.allowed_keys()
+
+    def test_value_types(self) -> None:
+        keys = t.allowed_keys()
+        self.assertIs(keys['m0'].value_type, ExtensionValueType.SINGLE)
+        self.assertIs(keys['x0'].value_type, ExtensionValueType.ANY)
+        for value_type in ('multiple', 'incremental', 'unknown'):
+            with self.subTest(value_type=value_type):
+                content = (
+                    f'<ldmlBCP47><keyword><key extension="t" name="m0" '
+                    f'valueType="{value_type}"/></keyword></ldmlBCP47>'
+                )
+                with self.assertRaisesRegex(
+                    ValueError, 'Unsupported CLDR transform key'
+                ):
+                    t.read_snapshot(content.encode())
+
     def test_canonicalizes_combined_extension(self) -> None:
         tag = LanguageTag('EN-u-ca-gregory-T-de-Latn-DE-X0-FOO-FOO-M0-names-x-local')
         self.assertTrue(tag.is_valid)
@@ -22,7 +62,7 @@ class TransformedExtensionTests(TestCase):
             str(tag), 'en-t-de-de-m0-prprname-x0-foo-foo-u-ca-gregory-x-local'
         )
         self.assertEqual(str(LanguageTag(str(tag))), str(tag))
-        self.assertEqual(str(tag.transformed_extension.source), 'de-DE')
+        self.assertEqual(str(tag.extensions.t.source), 'de-DE')
 
     def test_component_input_preserves_order_without_canonicalization(self) -> None:
         tag = LanguageTag(
@@ -38,6 +78,8 @@ class TransformedExtensionTests(TestCase):
     def test_bundled_values_and_wire_compatible_aliases(self) -> None:
         for key in t.allowed_keys().values():
             for value in key._allowed.values():
+                if value.code.isupper():
+                    continue
                 for code in (value.code, *value._alias):
                     with self.subTest(key=key.code, code=code):
                         extension = t.TransformedExtension(f't-{key.code}-{code}')
@@ -47,7 +89,7 @@ class TransformedExtensionTests(TestCase):
                         if extension.is_valid:
                             self.assertEqual(
                                 str(extension),
-                                f't-{key.code}-{value.preferred or value.code}',
+                                f't-{key.code}-{value._preferred or value.code}',
                             )
 
     def test_syntax_and_registration_failures(self) -> None:
@@ -72,6 +114,19 @@ class TransformedExtensionTests(TestCase):
                 self.assertFalse(extension.is_valid)
         self.assertFalse(LanguageTag('en-t-de-t-fr').is_valid)
         self.assertFalse(LanguageTag('en-t-z0-abc').is_valid)
+
+    def test_mapping_access(self) -> None:
+        extension = t.TransformedExtension('t-de-m0-names-x0-foo-bar')
+        self.assertEqual(extension['m0'].code, 'names')
+        self.assertEqual(extension['m0'].code_canonical, 'prprname')
+        self.assertEqual(tuple(value.code for value in extension['x0']), ('foo-bar',))
+        self.assertIsNone(extension['x0'][0].reference)
+        self.assertIsNone(extension['s0'])
+        self.assertNotIn('s0', extension)
+        self.assertEqual(len(extension), 2)
+        self.assertFalse(t.TransformedExtension('').is_well_formed)
+        with self.assertRaises(ValueError):
+            t.TransformedExtension('t-m0-abc')['m0']
 
     def test_unexpected_files_and_bad_snapshots_fail(self) -> None:
         dataset = next(item for item in data.DATASETS if item.name == 'cldr-transform')

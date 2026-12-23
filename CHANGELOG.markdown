@@ -10,6 +10,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Refactor extension access into read-only mappings, replacing extension fields
+  and dedicated LanguageTag extension properties.
 
 ### Fixed
 
