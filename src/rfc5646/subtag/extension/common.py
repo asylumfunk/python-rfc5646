@@ -176,9 +176,9 @@ class BaseExtension(Mapping[str, SelectedValue]):
     def _parsed(self) -> tuple[object, dict[str, str]] | None:
         raise NotImplementedError
 
-    @staticmethod
+    @property
     @abstractmethod
-    def _allowed_keys() -> ExtensionKeyCollection:
+    def _allowed_keys(self) -> ExtensionKeyCollection:
         raise NotImplementedError
 
     @staticmethod
@@ -222,7 +222,7 @@ class BaseExtension(Mapping[str, SelectedValue]):
         selected: dict[str, tuple[ExtensionValue, ...] | None] = {}
         if self._parsed is not None:
             for code, value in self._parsed[1].items():
-                key = self._allowed_keys().get(code)
+                key = self._allowed_keys.get(code)
                 selected[code] = self._select_values(key, value) if key else None
         return MappingProxyType(selected)
 
@@ -230,7 +230,7 @@ class BaseExtension(Mapping[str, SelectedValue]):
         if not isinstance(code, str) or not code.isascii():
             raise KeyError(code)
         code = code.lower()
-        key = self._allowed_keys()[code]
+        key = self._allowed_keys[code]
         if code not in self._selected:
             return None
         values = self._selected[code]

@@ -144,8 +144,8 @@ class TransformedExtension(BaseExtension):
 
     SINGLETON = 't'
 
-    @staticmethod
-    def _allowed_keys() -> ExtensionKeyCollection:
+    @property
+    def _allowed_keys(self) -> ExtensionKeyCollection:
         return allowed_keys()
 
     @cached_property

@@ -146,8 +146,13 @@ class LocaleExtensionTests(TestCase):
             read.assert_not_called()
             self.assertTrue(extension.is_valid)
             self.assertEqual(read.call_count, len(u.SNAPSHOT_NAMES))
-            self.assertTrue(u.LocaleExtension('u-ca-gregory').is_valid)
+            other = u.LocaleExtension('u-ca-gregory')
+            self.assertTrue(other.is_valid)
+            self.assertIs(extension._allowed_keys, other._allowed_keys)
+            self.assertIs(extension._allowed_keys, u.allowed_keys())
             self.assertEqual(read.call_count, len(u.SNAPSHOT_NAMES))
+        with self.assertRaises(AttributeError):
+            extension._allowed_keys = u.allowed_keys()
         with self.assertRaises(TypeError):
             extension['kn'] = None
         with self.assertRaises(FrozenInstanceError):

@@ -4,6 +4,7 @@ Exercise the RFC 6497 grammar and bundled transform registry.
 
 import json
 from unittest import TestCase
+from unittest.mock import patch
 
 from rfc5646.refresh import data
 from rfc5646.subtag.extension import t
@@ -22,6 +23,22 @@ class TransformedExtensionTests(TestCase):
         self.assertIsInstance(
             tag.extensions[t.TransformedExtension.SINGLETON], t.TransformedExtension
         )
+
+    def test_lazy_loading_and_shared_registry(self) -> None:
+        t.allowed_keys.cache_clear()
+        with patch.object(t, 'read_snapshot', wraps=t.read_snapshot) as read:
+            extension = t.TransformedExtension('t-m0-names')
+            other = t.TransformedExtension('t-x0-example')
+            self.assertTrue(extension.is_well_formed)
+            self.assertTrue(other.is_well_formed)
+            read.assert_not_called()
+            self.assertTrue(extension.is_valid)
+            self.assertIs(extension._allowed_keys, other._allowed_keys)
+            self.assertIs(extension._allowed_keys, t.allowed_keys())
+            self.assertTrue(other.is_valid)
+            self.assertEqual(read.call_count, len(t.SNAPSHOT_NAMES))
+        with self.assertRaises(AttributeError):
+            extension._allowed_keys = t.allowed_keys()
 
     def test_value_types(self) -> None:
         keys = t.allowed_keys()
