@@ -60,7 +60,7 @@ command also accepts individual UTF-8 captures extracted from Common Crawl.
 ### Transformed content
 
 `LanguageTag('und-t-und-latn-m0-ungegn')` exposes its source and fields
-through `.transformed_extension`. The extension checks field registrations
+through `.extensions.t`. The extension checks field registrations
 against bundled CLDR data. Canonicalization resolves eligible aliases,
 lowercases the extension, and sorts fields by key. Deprecated source
 subtags can canonicalize to their preferred forms. Aliases must fit the
@@ -81,11 +81,22 @@ assert str(extension) == 'u-ca-islamic-civil-kn'
 assert str(LanguageTag('en-U-KN-TRUE-CA-ISLAMICC')) == 'en-u-ca-islamic-civil-kn'
 ```
 
-Access the standalone extension through `LanguageTag.locale_extension`.
-Its immutable `attributes` tuple and `fields` mapping expose parsed data.
-Each field's `selected_values` tuple preserves value order and repetitions,
+Access the standalone extension through `LanguageTag.extensions.u`.
+Its immutable `attributes` tuple and mapping expose parsed data.
+Selected multiple and any values are tuples preserving order and repetitions,
 including repeated code points for `vt`. Use `allowed_keys()` to inspect
-the bundled registry.
+the bundled registry. Single and incremental keys return one value; multiple
+and any keys return tuples. A registered absent key returns `None`.
+Unregistered keys raise `KeyError` and invalid selected values raise
+`ValueError`. The extension collection supports both singleton indexing and
+attribute access. Absent registered extensions return cached empty objects
+which validate successfully and render as empty strings.
+The former `LanguageTag.locale_extension` and
+`LanguageTag.transformed_extension` properties have been replaced by
+`LanguageTag.extensions.u` and `LanguageTag.extensions.t`.
+Direct key lookup replaces the former `fields` and `selected_values`
+interfaces.
+
 
 RFC 6067 permits two alphanumeric characters in a key. Current UTS #35
 requires its second character to be a letter and supplies key-specific

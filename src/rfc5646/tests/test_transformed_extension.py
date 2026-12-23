@@ -22,7 +22,7 @@ class TransformedExtensionTests(TestCase):
             str(tag), 'en-t-de-de-m0-prprname-x0-foo-foo-u-ca-gregory-x-local'
         )
         self.assertEqual(str(LanguageTag(str(tag))), str(tag))
-        self.assertEqual(str(tag.transformed_extension.source), 'de-DE')
+        self.assertEqual(str(tag.extensions.t.source), 'de-DE')
 
     def test_component_input_preserves_order_without_canonicalization(self) -> None:
         tag = LanguageTag(
@@ -38,6 +38,8 @@ class TransformedExtensionTests(TestCase):
     def test_bundled_values_and_wire_compatible_aliases(self) -> None:
         for key in t.allowed_keys().values():
             for value in key._allowed.values():
+                if value.code.isupper():
+                    continue
                 for code in (value.code, *value._alias):
                     with self.subTest(key=key.code, code=code):
                         extension = t.TransformedExtension(f't-{key.code}-{code}')
@@ -72,6 +74,19 @@ class TransformedExtensionTests(TestCase):
                 self.assertFalse(extension.is_valid)
         self.assertFalse(LanguageTag('en-t-de-t-fr').is_valid)
         self.assertFalse(LanguageTag('en-t-z0-abc').is_valid)
+
+    def test_mapping_access(self) -> None:
+        extension = t.TransformedExtension('t-de-m0-names-x0-foo-bar')
+        self.assertEqual(extension['m0'].code, 'names')
+        self.assertEqual(extension['m0'].code_canonical, 'prprname')
+        self.assertEqual(tuple(value.code for value in extension['x0']), ('foo-bar',))
+        self.assertIsNone(extension['x0'][0].reference)
+        self.assertIsNone(extension['s0'])
+        self.assertNotIn('s0', extension)
+        self.assertEqual(len(extension), 2)
+        self.assertFalse(t.TransformedExtension('').is_well_formed)
+        with self.assertRaises(ValueError):
+            t.TransformedExtension('t-m0-abc')['m0']
 
     def test_unexpected_files_and_bad_snapshots_fail(self) -> None:
         dataset = next(item for item in data.DATASETS if item.name == 'cldr-transform')

@@ -9,10 +9,13 @@ from functools import cached_property
 from pathlib import Path
 from xml.etree import ElementTree
 
+from rfc5646.subtag.extension.common import BaseExtension
 from rfc5646.subtag.extension.common import ExtensionKey
 from rfc5646.subtag.extension.common import ExtensionKeyCollection
 from rfc5646.subtag.extension.common import ExtensionValue
 from rfc5646.subtag.extension.common import ExtensionValueCollection
+from rfc5646.subtag.extension.common import load_snapshots
+from rfc5646.subtag.extension.common import read_value
 from rfc5646.subtag.extension.common import select_registered_value
 from rfc5646.subtag.iana import _TAG_PATTERN
 from rfc5646.subtag.iana import GRANDFATHERED
@@ -31,7 +34,6 @@ SNAPSHOT_NAMES = (
 _KEY = re.compile(r'[a-z][0-9]')
 _VALUE = re.compile(r'[a-z0-9]{3,8}(?:-[a-z0-9]{3,8})*')
 _SOURCE = re.compile(r'[a-z]{2,3}(?:-[a-z]{3})?|[a-z]{5,8}')
-_EMPTY = ExtensionValueCollection({})
 
 
 def read_snapshot(content: bytes) -> ExtensionKeyCollection:
@@ -56,17 +58,14 @@ def read_snapshot(content: bytes) -> ExtensionKeyCollection:
         values: dict[str, ExtensionValue] = {}
         for item in element.findall('type'):
             value = item.get('name', '')
-            if value == 'PRIVATE_USE' and code == 'x0' and value_type == 'any':
-                continue
-            if not _VALUE.fullmatch(value) or value in values:
+            if (
+                not _VALUE.fullmatch(value)
+                and not (
+                    value == 'PRIVATE_USE' and code == 'x0' and value_type == 'any'
+                )
+            ) or value in values:
                 raise ValueError(f'Invalid CLDR transform value {value!r}.')
-            values[value] = ExtensionValue(
-                value,
-                item.attrib['description'],
-                item.get('since'),
-                tuple(item.get('alias', '').lower().split()),
-                item.get('preferred'),
-            )
+            values[value] = read_value(item)
         if not values and value_type != 'any':
             raise ValueError(f'Missing CLDR transform values for {code!r}.')
         keys[code] = ExtensionKey(
@@ -74,8 +73,10 @@ def read_snapshot(content: bytes) -> ExtensionKeyCollection:
             element.attrib['description'],
             element.get('since'),
             ExtensionValueCollection(values),
-            _EMPTY,
             value_type,
+            tuple(element.get('alias', '').lower().split()),
+            element.get('deprecated') == 'true',
+            element.get('preferred'),
         )
     if root.tag != 'ldmlBCP47' or not keys:
         raise ValueError('Missing CLDR transform keys.')
@@ -87,13 +88,7 @@ def allowed_keys() -> ExtensionKeyCollection:
     """
     Load the bundled CLDR transform registry on first use.
     """
-    keys: dict[str, ExtensionKey] = {}
-    for filename in SNAPSHOT_NAMES:
-        snapshot = read_snapshot((SNAPSHOT_DIRECTORY / filename).read_bytes())
-        if keys.keys() & snapshot.keys():
-            raise ValueError('Duplicate CLDR transform keys.')
-        keys.update(snapshot)
-    return ExtensionKeyCollection(keys)
+    return load_snapshots(SNAPSHOT_DIRECTORY, SNAPSHOT_NAMES, read_snapshot)
 
 
 class TransformedLanguageTag(LanguageTag):
@@ -139,20 +134,19 @@ class TransformedLanguageTag(LanguageTag):
         )
 
 
-class TransformedExtension:
+class TransformedExtension(BaseExtension):
     """
     Parse a standalone RFC 6497 extension, including its singleton.
     """
 
-    def __init__(self, extension: str, *, canonicalize: bool = True) -> None:
-        """
-        Accept a complete t extension.
-        """
-        self._extension = extension
-        self.canonicalize = canonicalize
+    @staticmethod
+    def _allowed_keys() -> ExtensionKeyCollection:
+        return allowed_keys()
 
     @cached_property
     def _parsed(self) -> tuple[TransformedLanguageTag | None, dict[str, str]] | None:
+        if self._extension is None:
+            return None, {}
         parts = self._extension.lower().split('-')
         if not self._extension.isascii() or parts[0] != 't' or len(parts) == 1:
             return None
@@ -167,21 +161,8 @@ class TransformedExtension:
             )
             if not source.is_well_formed:
                 return None
-        fields: dict[str, str] = {}
-        for start, end in zip(boundaries, boundaries[1:]):
-            key = parts[start]
-            value = '-'.join(parts[start + 1 : end])
-            if key in fields or not _VALUE.fullmatch(value):
-                return None
-            fields[key] = value
-        return source, fields
-
-    @property
-    def is_well_formed(self) -> bool:
-        """
-        Check the RFC 6497 syntax.
-        """
-        return self._parsed is not None
+        fields = self._parse_fields(parts[boundaries[0] :], _KEY, allow_empty=False)
+        return (source, fields) if fields is not None else None
 
     @property
     def source(self) -> TransformedLanguageTag | None:
@@ -190,49 +171,22 @@ class TransformedExtension:
         """
         return self._parsed[0] if self._parsed else None
 
-    @cached_property
-    def fields(self) -> ExtensionKeyCollection:
-        """
-        Return parsed fields with their allowed and selected values.
-        """
-        fields: dict[str, ExtensionKey] = {}
-        if self._parsed:
-            for code, value in self._parsed[1].items():
-                key = allowed_keys().get(
-                    code, ExtensionKey(code, '', None, _EMPTY, _EMPTY)
-                )
-                selected = select_registered_value(key, value) or ExtensionValue(
-                    value, preferred=value
-                )
-                fields[code] = replace(
-                    key,
-                    _values=ExtensionValueCollection(
-                        {
-                            value: selected,
-                        }
-                    ),
-                    selected_values=(selected,),
-                )
-        return ExtensionKeyCollection(fields)
+    @staticmethod
+    def _select_values(
+        key: ExtensionKey, value: str
+    ) -> tuple[ExtensionValue, ...] | None:
+        selected = select_registered_value(key, value)
+        if selected is None and key.value_type == 'any':
+            marker = key._allowed.get('PRIVATE_USE')
+            selected = replace(marker, code=value) if marker else ExtensionValue(value)
+        return (selected,) if selected is not None else None
 
     @property
     def is_valid(self) -> bool:
         """
-        Check the source and field registrations in the bundled snapshots.
+        Check source language and registered fields.
         """
-        return (
-            self.is_well_formed
-            and (self.source is None or self.source.is_valid)
-            and all(
-                key.value_type == 'any'
-                or any(
-                    value.code in key._allowed
-                    or any(value.code in item._alias for item in key._allowed.values())
-                    for value in key._values.values()
-                )
-                for key in self.fields.values()
-            )
-        )
+        return super().is_valid and (self.source is None or self.source.is_valid)
 
     def __str__(self) -> str:
         """
@@ -240,6 +194,8 @@ class TransformedExtension:
         """
         if not self.is_valid:
             raise ValueError(f'Invalid transformed extension: {self._extension!r}.')
+        if self._extension is None:
+            return ''
         if not self.canonicalize:
             return self._extension.lower()
         parts = [
@@ -247,7 +203,5 @@ class TransformedExtension:
         ]
         if self.source is not None:
             parts.append(str(self.source).lower())
-        for code in sorted(self.fields):
-            value = next(iter(self.fields[code]._values.values()))
-            parts.extend((code, value.preferred or value.code))
+        parts.extend(self._canonical_fields())
         return '-'.join(parts)

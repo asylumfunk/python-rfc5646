@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 from typing import ClassVar
 from typing import TypeVar
@@ -664,37 +665,16 @@ class LanguageTag:
                 )
             )
 
-    @property
-    def transformed_extension(self) -> 'TransformedExtension | None':
+    @cached_property
+    def extensions(self) -> ExtensionCollection:
         """
-        Return the parsed transformed extension when the tag has one.
+        Return cached extension objects indexed by singleton.
         """
-        from rfc5646.subtag.extension.t import TransformedExtension
-
         match = _TAG_PATTERN.fullmatch(self._tag.lower())
-        if match is not None:
-            for key, payload in _EXTENSION_BLOCK.findall(match.group(6)):
-                if key == 't':
-                    return TransformedExtension(
-                        f't{payload}', canonicalize=self.canonicalize
-                    )
-        return None
-
-    @property
-    def locale_extension(self) -> 'LocaleExtension | None':
-        """
-        Return the parsed locale extension when the tag has one.
-        """
-        from rfc5646.subtag.extension.u import LocaleExtension
-
-        match = _TAG_PATTERN.fullmatch(self._tag.lower())
-        if match is not None:
-            for key, payload in _EXTENSION_BLOCK.findall(match.group(6)):
-                if key == 'u':
-                    return LocaleExtension(
-                        f'u{payload}', canonicalize=self.canonicalize
-                    )
-        return None
+        return ExtensionCollection(
+            _EXTENSION_BLOCK.findall(match.group(6)) if match else [],
+            canonicalize=self.canonicalize,
+        )
 
     @property
     def is_valid(self) -> bool:
@@ -731,10 +711,10 @@ class LanguageTag:
             before.append(variant)
             seen.add(variant)
         singletons = [key for key, _ in _EXTENSION_BLOCK.findall(extensions)]
-        transformed = self.transformed_extension if 't' in singletons else None
+        transformed = self.extensions['t'] if 't' in singletons else None
         if transformed is not None and not transformed.is_valid:
             return False
-        locale = self.locale_extension if 'u' in singletons else None
+        locale = self.extensions['u'] if 'u' in singletons else None
         if locale is not None and not locale.is_valid:
             return False
         return len(singletons) == len(
@@ -784,8 +764,8 @@ class LanguageTag:
             script = _preferred_code(script, SCRIPTS) if script else ''
             region = _preferred_code(region, REGIONS) if region else ''
             variant_codes = [_preferred_code(code, VARIANTS) for code in variant_codes]
-            transformed = self.transformed_extension
-            locale = self.locale_extension
+            transformed = self.extensions.t
+            locale = self.extensions.u
             extensions = ''.join(
                 f'-{transformed}'
                 if key == 't'
@@ -812,3 +792,54 @@ class LanguageTag:
         if self.canonicalize and not LanguageTag(result).is_valid:
             raise ValueError(f'Invalid canonical language tag: {result!r}.')
         return result
+
+
+class ExtensionCollection(Mapping[str, 'TransformedExtension | LocaleExtension']):
+    """
+    Index present extensions and provide cached empty registered extensions.
+    """
+
+    __slots__ = ('_present', '_objects')
+
+    def __init__(self, blocks: list[tuple[str, str]], *, canonicalize: bool) -> None:
+        """
+        Construct registered extension objects without loading their registries.
+        """
+        from rfc5646.subtag.extension.t import TransformedExtension
+        from rfc5646.subtag.extension.u import LocaleExtension
+
+        payloads = {}
+        for key, payload in blocks:
+            payloads.setdefault(key, payload)
+        self._present = tuple(key for key in payloads if key in _REGISTERED_EXTENSIONS)
+        self._objects = MappingProxyType(
+            {
+                't': TransformedExtension(
+                    't' + payloads['t'] if 't' in payloads else None,
+                    canonicalize=canonicalize,
+                ),
+                'u': LocaleExtension(
+                    'u' + payloads['u'] if 'u' in payloads else None,
+                    canonicalize=canonicalize,
+                ),
+            }
+        )
+
+    def __getitem__(self, key: str) -> TransformedExtension | LocaleExtension:
+        if not isinstance(key, str) or not key.isascii():
+            raise KeyError(key)
+        return self._objects[key.lower()]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._present)
+
+    def __len__(self) -> int:
+        return len(self._present)
+
+    def __contains__(self, key: object) -> bool:
+        return isinstance(key, str) and key.isascii() and key.lower() in self._present
+
+    def __getattr__(self, key: str) -> TransformedExtension | LocaleExtension:
+        if key in _REGISTERED_EXTENSIONS:
+            return self[key]
+        raise AttributeError(key)

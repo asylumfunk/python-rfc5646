@@ -45,13 +45,15 @@ See the [CLDR validity datasets](https://github.com/unicode-org/cldr/tree/main/c
 
 #### Registry and API
 
-- Key and value deprecation status.
-- Key aliases and preferred replacements.
 - Registered attribute metadata for future CLDR releases.
 - Public access to allowed value collections.
-- Canonical IANA time zone identifiers and associated regions.
-- Names and reference records for dynamically validated values such as scripts
-  and subdivisions.
+- TODO: Use linked reference record names for special values. Currently
+  `value.name` retains the generic CLDR marker description and
+  `value.reference.name` exposes the specific name where available.
+- TODO: Investigate Unicode character records for `vt` using `unicodedata`.
+- TODO: Integrate ISO 4217 currency (`cu`), IANA time zone (`tz`), and
+  measurement unit (`mu`) reference records.
+- TODO: Expand CLDR-specific region, subdivision, and script reference coverage.
 - A property for checking whether an extension is canonical (`is_canonical`).
 
 #### Compatibility and conversion
@@ -87,3 +89,5 @@ Operational support for locale preferences is deferred.
 
 
 ## T: Transformed
+
+Private-use transform values (`x0`) have no corresponding reference registry.
