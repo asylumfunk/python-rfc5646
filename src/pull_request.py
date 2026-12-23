@@ -18,18 +18,37 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
+from release import BRANCH_REF_FORMAT
 from release import CANDIDATE_BRANCH
 from release import CHANGELOG_PATH
 from release import CI_CHANGELOG_PATH
+from release import COMMIT_IDENTITY_LOG_FORMAT
+from release import DATA_REFRESH_BODY
+from release import DATA_REFRESH_BRANCH
+from release import DATA_REFRESH_MESSAGE
+from release import DEVELOPMENT_MERGE_MESSAGE_FORMAT
 from release import HOTFIX_BRANCH_PREFIX
+from release import INTEGRATION_MESSAGE
 from release import MAIN_BRANCH
+from release import MERGE_COMMIT_SUBJECT_FORMAT
 from release import NOMINATION_BRANCH
+from release import PREPARATION_IDENTITY_FORMAT
+from release import PREPARATION_MESSAGE
 from release import PRODUCTION_BRANCH
 from release import PROJECT_METADATA_PATH
+from release import PULL_REQUEST_MERGE_REF_FORMAT
 from release import RECONCILE_BRANCH
 from release import RECONCILE_BRANCH_PREFIX
+from release import RECONCILE_PR_BODY
+from release import RELEASE_MERGE_MESSAGE_FORMAT
+from release import RELEASE_PR_TITLE_FORMAT
 from release import SYNC_BRANCH
 from release import SYNC_BRANCH_PREFIX
+from release import SYNC_PR_BODY
+from release import SYNC_PR_TITLE_SUFFIX_FORMAT
+from release import TAG_REF_FORMAT
+from release import TEST_WORKFLOW_TITLE_FORMAT
+from release import VERSION_TAG_FORMAT
 from release import ReleaseTransition
 from release import VersionBumpMode
 from release import classify_transition
@@ -45,14 +64,6 @@ from release import validate_distributions
 from release import working_tree_version
 
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
-INTEGRATION_MESSAGE = 'chore(release): integrate production metadata'
-PREPARATION_MESSAGE = 'chore(release): prepare release candidate'
-DATA_REFRESH_BRANCH = 'fix/data/refresh'
-DATA_REFRESH_MESSAGE = 'fix(data): refresh reference data'
-DATA_REFRESH_BODY = (
-    'Update tracked reference snapshots and licensing metadata '
-    'using `make refresh.data`.'
-)
 DATA_REFRESH_PATHS = ('src/rfc5646/data/', 'LICENSES/README.markdown')
 
 
@@ -248,7 +259,11 @@ def remote_branch_tip(branch: str) -> str:
     Resolve the remote branch tip, if present.
     """
     return git(
-        'ls-remote', '--refs', 'origin', f'refs/heads/{branch}', remote=True
+        'ls-remote',
+        '--refs',
+        'origin',
+        BRANCH_REF_FORMAT.format(branch=branch),
+        remote=True,
     ).split('\t')[0]
 
 
@@ -258,12 +273,12 @@ def push_branch(
     """
     Push HEAD, optionally comparing the remote tip and publishing a tag atomically.
     """
-    ref = f'refs/heads/{branch}'
+    ref = BRANCH_REF_FORMAT.format(branch=branch)
     options = []
     refs = [f'HEAD:{ref}']
     if tag is not None:
         options.append('--atomic')
-        refs.append(f'refs/tags/{tag}')
+        refs.append(TAG_REF_FORMAT.format(tag=tag))
     if previous is not None:
         options.append(f'--force-with-lease={ref}:{previous}')
     git('push', *options, 'origin', *refs, remote=True)
@@ -434,11 +449,21 @@ def is_generated_preparation(revision: str, parent: str) -> bool:
     """
     if len(parent.split()) != 1:
         return False
-    identity = git('show', '-s', '--format=%ae%n%ce%n%s%n%P', revision)
+    identity = git('show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision)
     author, committer = automation_emails()
     if identity not in (
-        f'{BOT_EMAIL}\n{BOT_EMAIL}\n{PREPARATION_MESSAGE}\n{parent}',
-        f'{author}\n{committer}\n{PREPARATION_MESSAGE}\n{parent}',
+        PREPARATION_IDENTITY_FORMAT.format(
+            author=BOT_EMAIL,
+            committer=BOT_EMAIL,
+            message=PREPARATION_MESSAGE,
+            parent=parent,
+        ),
+        PREPARATION_IDENTITY_FORMAT.format(
+            author=author,
+            committer=committer,
+            message=PREPARATION_MESSAGE,
+            parent=parent,
+        ),
     ):
         return False
     paths = set(git('diff', '--name-only', parent, revision).splitlines())
@@ -465,7 +490,13 @@ def validate_candidate_metadata(production: str, ref: str | None = None) -> bool
         for path in (CHANGELOG_PATH, CI_CHANGELOG_PATH)
     )
     validate_changelogs(value, root, ci)
-    if git('ls-remote', '--refs', 'origin', f'refs/tags/v{value}', remote=True):
+    if git(
+        'ls-remote',
+        '--refs',
+        'origin',
+        TAG_REF_FORMAT.format(tag=VERSION_TAG_FORMAT.format(version=value)),
+        remote=True,
+    ):
         raise ValueError('Release tag already exists.')
     return True
 
@@ -650,7 +681,9 @@ def release_pr_title(transition: ReleaseTransition, revision: str) -> str:
     """
     Format the release PR title using the pinned revision.
     """
-    return f'chore(release): {transition}, v{revision_version(revision)}'
+    return RELEASE_PR_TITLE_FORMAT.format(
+        transition=transition, version=revision_version(revision)
+    )
 
 
 def submit_candidate(branch: str) -> None:
@@ -711,7 +744,7 @@ def submit_candidate(branch: str) -> None:
     if capture_submission_context(branch) != context:
         raise ValueError('Release revisions changed before submission.')
     if commit != previous:
-        target_ref = f'refs/heads/{branch}'
+        target_ref = BRANCH_REF_FORMAT.format(branch=branch)
         git(
             'push',
             f'--force-with-lease={target_ref}:{previous}',
@@ -933,7 +966,7 @@ def is_generated_integration(revision: str) -> bool:
     Recognize an automation-created integration merge without manual edits.
     """
     author, committer, subject, parents = git(
-        'show', '-s', '--format=%ae%n%ce%n%s%n%P', revision
+        'show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision
     ).split('\n', 3)
     return (
         (author, committer) in ((BOT_EMAIL, BOT_EMAIL), automation_emails())
@@ -1011,11 +1044,13 @@ def integrate_production(production: str, target: str, branch: str) -> None:
     if branch == CANDIDATE_BRANCH:
         revision = git('rev-parse', 'HEAD') if refresh else previous
         title = release_pr_title(ReleaseTransition.SYNCHRONIZE, revision)
-        title += f' with v{revision_version(production)}'
-        body = 'Synchronize release candidate'
+        title += SYNC_PR_TITLE_SUFFIX_FORMAT.format(
+            version=revision_version(production)
+        )
+        body = SYNC_PR_BODY
     else:
         title = release_pr_title(ReleaseTransition.RECONCILE, production)
-        body = 'Reconcile release candidate'
+        body = RECONCILE_PR_BODY
     ensure_pull_request(
         name,
         branch,
@@ -1072,7 +1107,12 @@ def fetch_proposed_merge(
     """
     Fetch a proposed merge and verify its revision and parents.
     """
-    git('fetch', 'origin', f'refs/pull/{number}/merge', remote=True)
+    git(
+        'fetch',
+        'origin',
+        PULL_REQUEST_MERGE_REF_FORMAT.format(number=number),
+        remote=True,
+    )
     merge = git('rev-parse', 'FETCH_HEAD')
     if expected is not None and merge != expected:
         raise ValueError('The proposed merge changed.')
@@ -1105,7 +1145,12 @@ def prepare_merge(event: dict) -> None:
             f'?event=pull_request&head_sha={head}&per_page=100'
         )['workflow_runs']
         matching = next(
-            (run for run in runs if run['display_title'] == f'Tests {merge}'),
+            (
+                run
+                for run in runs
+                if run['display_title']
+                == TEST_WORKFLOW_TITLE_FORMAT.format(merge=merge)
+            ),
             None,
         )
     if matching:
@@ -1146,8 +1191,10 @@ def merge_pull_request(event: dict) -> None:
         raise ValueError('The pull request changed. Post a new rocket comment.')
     fetch_proposed_merge(number, base, head, merge)
     verify_transition(pr, merge)
-    subjects = git('log', f'{base}..{head}', '--pretty=format:- %<(80,trunc)%s')
-    message = f'merge(#{number}): {pr["head"]["ref"]}\n\ncommits\n=======\n{subjects}'
+    subjects = git('log', f'{base}..{head}', MERGE_COMMIT_SUBJECT_FORMAT)
+    message = DEVELOPMENT_MERGE_MESSAGE_FORMAT.format(
+        number=number, branch=pr['head']['ref'], subjects=subjects
+    )
     kind = classify_transition(pr)
     if kind is not ReleaseTransition.DEVELOPMENT:
         revision = (
@@ -1155,9 +1202,11 @@ def merge_pull_request(event: dict) -> None:
             if kind is ReleaseTransition.RECONCILE
             else merge
         )
-        message = (
-            f'merge(#{number}): {kind}, v{revision_version(revision)}'
-            f'\n\ncommits\n=======\n{subjects}'
+        message = RELEASE_MERGE_MESSAGE_FORMAT.format(
+            number=number,
+            transition=kind,
+            version=revision_version(revision),
+            subjects=subjects,
         )
     identity = automation_identity()
     merge_identity = ()
@@ -1194,7 +1243,7 @@ def merge_pull_request(event: dict) -> None:
         raise ValueError('The pull request changed before publication.')
     verify_transition(pr, merge)
     if branch == PRODUCTION_BRANCH:
-        tag = f'v{revision_version("HEAD")}'
+        tag = VERSION_TAG_FORMAT.format(version=revision_version('HEAD'))
         git(
             *identity,
             'tag',
