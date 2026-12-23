@@ -50,7 +50,7 @@ def read_snapshot(content: bytes) -> ExtensionKeyCollection:
         code = element.get('name', '')
         value_type = element.get('valueType', ExtensionValueType.SINGLE)
         if (
-            element.get('extension') != 't'
+            element.get('extension') != TransformedExtension.SINGLETON
             or not _KEY.fullmatch(code)
             or code in keys
             or value_type not in (ExtensionValueType.SINGLE, ExtensionValueType.ANY)
@@ -142,6 +142,8 @@ class TransformedExtension(BaseExtension):
     Parse a standalone RFC 6497 extension, including its singleton.
     """
 
+    SINGLETON = 't'
+
     @staticmethod
     def _allowed_keys() -> ExtensionKeyCollection:
         return allowed_keys()
@@ -151,7 +153,11 @@ class TransformedExtension(BaseExtension):
         if self._extension is None:
             return None, {}
         parts = self._extension.lower().split('-')
-        if not self._extension.isascii() or parts[0] != 't' or len(parts) == 1:
+        if (
+            not self._extension.isascii()
+            or parts[0] != self.SINGLETON
+            or len(parts) == 1
+        ):
             return None
         boundaries = [
             index for index, part in enumerate(parts[1:], 1) if _KEY.fullmatch(part)
@@ -202,7 +208,7 @@ class TransformedExtension(BaseExtension):
         if not self.canonicalize:
             return self._extension.lower()
         parts = [
-            't',
+            self.SINGLETON,
         ]
         if self.source is not None:
             parts.append(str(self.source).lower())

@@ -16,6 +16,13 @@ class TransformedExtensionTests(TestCase):
     Verify standalone extensions, integrated tags, and snapshot validation.
     """
 
+    def test_singleton(self) -> None:
+        self.assertEqual(t.TransformedExtension.SINGLETON, 't')
+        tag = LanguageTag('en')
+        self.assertIsInstance(
+            tag.extensions[t.TransformedExtension.SINGLETON], t.TransformedExtension
+        )
+
     def test_value_types(self) -> None:
         keys = t.allowed_keys()
         self.assertIs(keys['m0'].value_type, ExtensionValueType.SINGLE)

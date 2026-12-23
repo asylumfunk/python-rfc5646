@@ -18,6 +18,13 @@ class LocaleExtensionTests(TestCase):
     Verify standalone extensions and integrated language tags.
     """
 
+    def test_singleton(self) -> None:
+        self.assertEqual(u.LocaleExtension.SINGLETON, 'u')
+        tag = LanguageTag('en')
+        self.assertIsInstance(
+            tag.extensions[u.LocaleExtension.SINGLETON], u.LocaleExtension
+        )
+
     def test_value_types(self) -> None:
         keys = u.allowed_keys()
         self.assertIs(keys['kn'].value_type, ExtensionValueType.SINGLE)

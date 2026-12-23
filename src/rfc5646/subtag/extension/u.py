@@ -57,7 +57,8 @@ def read_snapshot(content: bytes) -> ExtensionKeyCollection:
         code = element.get('name', '')
         value_type = element.get('valueType', ExtensionValueType.SINGLE)
         if (
-            element.get('extension', 'u') != 'u'
+            element.get('extension', LocaleExtension.SINGLETON)
+            != LocaleExtension.SINGLETON
             or not _KEY.fullmatch(code)
             or code in keys
             or value_type not in tuple(ExtensionValueType)
@@ -181,6 +182,8 @@ class LocaleExtension(BaseExtension):
     Represent a Unicode locale extension including its singleton.
     """
 
+    SINGLETON = 'u'
+
     @staticmethod
     def _allowed_keys() -> ExtensionKeyCollection:
         return allowed_keys()
@@ -190,7 +193,11 @@ class LocaleExtension(BaseExtension):
         if self._extension is None:
             return (), {}
         parts = self._extension.lower().split('-')
-        if not self._extension.isascii() or parts[0] != 'u' or len(parts) == 1:
+        if (
+            not self._extension.isascii()
+            or parts[0] != self.SINGLETON
+            or len(parts) == 1
+        ):
             return None
         boundary = next(
             (index for index, part in enumerate(parts[1:], 1) if _KEY.fullmatch(part)),
@@ -227,6 +234,6 @@ class LocaleExtension(BaseExtension):
             return ''
         if not self.canonicalize:
             return self._extension.lower()
-        parts = ['u', *sorted(self.attributes)]
+        parts = [self.SINGLETON, *sorted(self.attributes)]
         parts.extend(self._canonical_fields(omit_true=True))
         return '-'.join(parts)

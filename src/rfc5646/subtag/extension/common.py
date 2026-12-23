@@ -14,6 +14,7 @@ from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
+from typing import ClassVar
 from typing import Generic
 from typing import TypeVar
 from xml.etree.ElementTree import Element
@@ -160,6 +161,8 @@ class BaseExtension(Mapping[str, SelectedValue]):
         canonicalize: a boolean flag specifying whether the object
             should be canonicalized when rendered as a string
     """
+
+    SINGLETON: ClassVar[str]
 
     def __init__(self, extension: str | None, *, canonicalize: bool = True) -> None:
         """

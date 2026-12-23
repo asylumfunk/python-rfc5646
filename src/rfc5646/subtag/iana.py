@@ -537,8 +537,6 @@ _TAG_PATTERN = re.compile(
 )
 _PRIVATE_TAG = re.compile(r'x(?:-[a-z0-9]{1,8})+')
 _EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
-# https://unicode.org/reports/tr35/#BCP_47_Conformance
-_REGISTERED_EXTENSIONS = frozenset('tu')
 
 
 def _matches_prefix(before: list[str], prefix: str) -> bool:
@@ -711,15 +709,10 @@ class LanguageTag:
             before.append(variant)
             seen.add(variant)
         singletons = [key for key, _ in _EXTENSION_BLOCK.findall(extensions)]
-        transformed = self.extensions['t'] if 't' in singletons else None
-        if transformed is not None and not transformed.is_valid:
-            return False
-        locale = self.extensions['u'] if 'u' in singletons else None
-        if locale is not None and not locale.is_valid:
-            return False
-        return len(singletons) == len(
-            set(singletons)
-        ) and _REGISTERED_EXTENSIONS.issuperset(singletons)
+        return len(singletons) == len(set(singletons)) and all(
+            key in self.extensions and self.extensions[key].is_valid
+            for key in singletons
+        )
 
     @property
     def components(self) -> TagComponents:
@@ -764,13 +757,9 @@ class LanguageTag:
             script = _preferred_code(script, SCRIPTS) if script else ''
             region = _preferred_code(region, REGIONS) if region else ''
             variant_codes = [_preferred_code(code, VARIANTS) for code in variant_codes]
-            transformed = self.extensions.t
-            locale = self.extensions.u
             extensions = ''.join(
-                f'-{transformed}'
-                if key == 't'
-                else f'-{locale}'
-                if key == 'u'
+                f'-{self.extensions[key]}'
+                if key in self.extensions
                 else f'-{key}{payload}'
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
             )
@@ -811,19 +800,21 @@ class ExtensionCollection(Mapping[str, 'TransformedExtension | LocaleExtension']
         payloads = {}
         for key, payload in blocks:
             payloads.setdefault(key, payload)
-        self._present = tuple(key for key in payloads if key in _REGISTERED_EXTENSIONS)
         self._objects = MappingProxyType(
             {
-                't': TransformedExtension(
-                    't' + payloads['t'] if 't' in payloads else None,
+                extension.SINGLETON: extension(
+                    extension.SINGLETON + payloads[extension.SINGLETON]
+                    if extension.SINGLETON in payloads
+                    else None,
                     canonicalize=canonicalize,
-                ),
-                'u': LocaleExtension(
-                    'u' + payloads['u'] if 'u' in payloads else None,
-                    canonicalize=canonicalize,
-                ),
+                )
+                for extension in (
+                    TransformedExtension,
+                    LocaleExtension,
+                )
             }
         )
+        self._present = tuple(key for key in payloads if key in self._objects)
 
     def __getitem__(self, key: str) -> TransformedExtension | LocaleExtension:
         if not isinstance(key, str) or not key.isascii():
@@ -840,6 +831,6 @@ class ExtensionCollection(Mapping[str, 'TransformedExtension | LocaleExtension']
         return isinstance(key, str) and key.isascii() and key.lower() in self._present
 
     def __getattr__(self, key: str) -> TransformedExtension | LocaleExtension:
-        if key in _REGISTERED_EXTENSIONS:
+        if key in self._objects:
             return self[key]
         raise AttributeError(key)
