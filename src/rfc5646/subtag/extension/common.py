@@ -149,6 +149,16 @@ SelectedValue = ExtensionValue | tuple[ExtensionValue, ...] | None
 class BaseExtension(Mapping[str, SelectedValue]):
     """
     Provide read-only access to selected extension values.
+
+    Attributes:
+        _extension: the complete original extension string, including
+            its singleton
+
+                For example:
+                    - 'u-ca-gregory'
+                    - 't-de-m0-names'
+        canonicalize: a boolean flag specifying whether the object
+            should be canonicalized when rendered as a string
     """
 
     def __init__(self, extension: str | None, *, canonicalize: bool = True) -> None:
