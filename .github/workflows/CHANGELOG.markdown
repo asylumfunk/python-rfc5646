@@ -24,14 +24,31 @@ but _exclude_ changes that would require a package version increment:
 
 ### Added
 
+
+### Changed
+
+- Use `MERGE_TOKEN` for GitHub release creation and reference-data submission
+  with read-only built-in workflow token permissions.
+
+### Fixed
+
+- Attribute rocket-triggered merge authorship to the MERGE_TOKEN owner and
+  committer identity to the approving user.
+- Attribute CI-generated release metadata and reference-data commits to the
+  authenticated MERGE_TOKEN owner and use the configured Git identity locally.
+- Correct integration PR descriptions and preserve changelog category spacing
+  during release reconciliation.
+
+## [0.3.0] - 2026-12-22
+
+### Added
+
 - Maintain synchronized package and CI changelogs throughout release automation.
 - Support hotfix releases from the production branch, with synchronization of
   active release candidates and reconciliation PRs to development.
 
 ### Changed
 
-- Use `MERGE_TOKEN` for GitHub release creation and reference-data submission
-  with read-only built-in workflow token permissions.
 - Classify automated release titles, commits and tag annotations as
   `chore(release)`.
 - Standardize automated release and reference-data PR titles and update reused
@@ -51,12 +68,6 @@ but _exclude_ changes that would require a package version increment:
 
 ### Fixed
 
-- Attribute rocket-triggered merge authorship to the MERGE_TOKEN owner and
-  committer identity to the approving user.
-- Attribute CI-generated release metadata and reference-data commits to the
-  authenticated MERGE_TOKEN owner and use the configured Git identity locally.
-- Correct integration PR descriptions and preserve changelog category spacing
-  during release reconciliation.
 - Validate pull request command configuration before side effects and reject
   approvals of pull requests from deleted forks.
 - Recover reference-data refresh pull requests when branch publication
@@ -75,6 +86,7 @@ but _exclude_ changes that would require a package version increment:
 
 ## [0.1.0] - 2026-12-13
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/asylumfunk/python-rfc5646/releases/tag/v0.1.0
