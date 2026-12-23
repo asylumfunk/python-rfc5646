@@ -26,7 +26,7 @@ class LocaleExtensionTests(TestCase):
                             continue
                         extension = u.LocaleExtension(f'u-{key.code}-{code}')
                         self.assertTrue(extension.is_valid)
-                        preferred = value.preferred or value.code
+                        preferred = value._preferred or value.code
                         expected = f'u-{key.code}'
                         if preferred != 'true':
                             expected += f'-{preferred}'
@@ -139,7 +139,7 @@ class LocaleExtensionTests(TestCase):
             extension['sd'].name,
             u.allowed_keys()['sd']._allowed['SUBDIVISION_CODE'].name,
         )
-        self.assertIsNone(extension['sd'].preferred)
+        self.assertIsNone(extension['sd']._preferred)
         self.assertEqual(u.LocaleExtension('u-rg-uszzzz')['rg'].reference.code, 'US')
         self.assertEqual(
             u.LocaleExtension('u-kr-latn')['kr'][0].reference.name, 'Latin'

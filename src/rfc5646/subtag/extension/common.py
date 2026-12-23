@@ -33,7 +33,7 @@ class ExtensionValue:
     name: str = ''
     _added_in_version: str | None = None
     _alias: tuple[str, ...] = ()
-    preferred: str | None = None
+    _preferred: str | None = None
     _deprecated: bool = False
     _iana: str | None = None
     _region: str | None = None
@@ -45,7 +45,7 @@ class ExtensionValue:
         """
         Return the effective canonical value code.
         """
-        return self._canonical or self.preferred or self.code
+        return self._canonical or self._preferred or self.code
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +116,9 @@ def select_registered_value(key: ExtensionKey, value: str) -> ExtensionValue | N
         )
     if selected is None or selected.code.isupper():
         return None
-    return replace(selected, code=value, _canonical=selected.preferred or selected.code)
+    return replace(
+        selected, code=value, _canonical=selected._preferred or selected.code
+    )
 
 
 SelectedValue = ExtensionValue | tuple[ExtensionValue, ...] | None

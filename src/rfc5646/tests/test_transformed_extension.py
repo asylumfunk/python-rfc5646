@@ -49,7 +49,7 @@ class TransformedExtensionTests(TestCase):
                         if extension.is_valid:
                             self.assertEqual(
                                 str(extension),
-                                f't-{key.code}-{value.preferred or value.code}',
+                                f't-{key.code}-{value._preferred or value.code}',
                             )
 
     def test_syntax_and_registration_failures(self) -> None:
