@@ -162,8 +162,8 @@ concurrent changes.
 ## Local Workflows
 
 - Authenticate the GitHub CLI, configure Git credentials for `origin`, and
-  use a full checkout with tags. Release metadata commits use the GitHub
-  Actions bot identity.
+  use a full checkout with tags. Local commits use your configured Git
+  identity. CI commits use the MERGE_TOKEN owner as committer.
 
     ```sh
     gh auth login

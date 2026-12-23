@@ -47,12 +47,6 @@ from release import working_tree_version
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
 INTEGRATION_MESSAGE = 'chore(release): integrate production metadata'
 PREPARATION_MESSAGE = 'chore(release): prepare release candidate'
-BOT_IDENTITY = (
-    '-c',
-    'user.name=github-actions[bot]',
-    '-c',
-    f'user.email={BOT_EMAIL}',
-)
 DATA_REFRESH_BRANCH = 'fix/data/refresh'
 DATA_REFRESH_MESSAGE = 'fix(data): refresh reference data'
 DATA_REFRESH_BODY = (
@@ -237,8 +231,7 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
     git(*stage)
     if diff_is_empty('--cached'):
         return
-    identity = BOT_IDENTITY if os.environ.get('GITHUB_ACTIONS') == 'true' else ()
-    git(*identity, 'commit', '-m', message)
+    commit_automation_changes(message)
     push_branch(branch, previous)
     ensure_pull_request(branch, base, message, body)
 
@@ -442,7 +435,11 @@ def is_generated_preparation(revision: str, parent: str) -> bool:
     if len(parent.split()) != 1:
         return False
     identity = git('show', '-s', '--format=%ae%n%ce%n%s%n%P', revision)
-    if identity != (f'{BOT_EMAIL}\n{BOT_EMAIL}\n{PREPARATION_MESSAGE}\n{parent}'):
+    author, committer = automation_emails()
+    if identity not in (
+        f'{BOT_EMAIL}\n{BOT_EMAIL}\n{PREPARATION_MESSAGE}\n{parent}',
+        f'{author}\n{committer}\n{PREPARATION_MESSAGE}\n{parent}',
+    ):
         return False
     paths = set(git('diff', '--name-only', parent, revision).splitlines())
     return bool(paths) and paths <= {
@@ -621,7 +618,7 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
                                 str(CHANGELOG_PATH),
                                 str(CI_CHANGELOG_PATH),
                             )
-                            commit_as_bot(PREPARATION_MESSAGE)
+                            commit_automation_changes(PREPARATION_MESSAGE)
                         commit = git('rev-parse', 'HEAD')
             finally:
                 git('worktree', 'remove', '--force', str(checkout))
@@ -778,11 +775,40 @@ def nominate_candidate() -> None:
     submit_candidate(NOMINATION_BRANCH)
 
 
-def commit_as_bot(message: str) -> None:
+def automation_emails() -> tuple[str, str]:
     """
-    Commit automation changes with a stable identity.
+    Resolve the author and committer emails used for generated commits.
     """
-    git(*BOT_IDENTITY, 'commit', '-m', message)
+    identity = automation_identity()
+    if identity:
+        email = identity[-1].removeprefix('user.email=')
+        return email, email
+    return (
+        git('var', 'GIT_AUTHOR_IDENT').rpartition('<')[2].partition('>')[0],
+        git('var', 'GIT_COMMITTER_IDENT').rpartition('<')[2].partition('>')[0],
+    )
+
+
+def automation_identity() -> tuple[str, ...]:
+    """
+    Resolve the authenticated MERGE_TOKEN owner for CI commits.
+    """
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        return ()
+    user = github_api('user')
+    return (
+        '-c',
+        f'user.name={user["login"]}',
+        '-c',
+        f'user.email={user["id"]}+{user["login"]}@users.noreply.github.com',
+    )
+
+
+def commit_automation_changes(message: str) -> None:
+    """
+    Commit automation changes using the applicable Git identity.
+    """
+    git(*automation_identity(), 'commit', '-m', message)
 
 
 def verify_transition(pr: dict, merge: str) -> None:
@@ -910,7 +936,7 @@ def is_generated_integration(revision: str) -> bool:
         'show', '-s', '--format=%ae%n%ce%n%s%n%P', revision
     ).split('\n', 3)
     return (
-        author == committer == BOT_EMAIL
+        (author, committer) in ((BOT_EMAIL, BOT_EMAIL), automation_emails())
         and subject == INTEGRATION_MESSAGE
         and len(parents.split()) == 2
     )
@@ -944,7 +970,7 @@ def integrate_production(production: str, target: str, branch: str) -> None:
         result = subprocess.run(
             (
                 'git',
-                *BOT_IDENTITY,
+                *automation_identity(),
                 'merge',
                 '--no-commit',
                 '--no-ff',
@@ -971,7 +997,7 @@ def integrate_production(production: str, target: str, branch: str) -> None:
                 str(CHANGELOG_PATH),
                 str(CI_CHANGELOG_PATH),
             )
-            commit_as_bot(INTEGRATION_MESSAGE)
+            commit_automation_changes(INTEGRATION_MESSAGE)
         except (ValueError, OSError, subprocess.CalledProcessError):
             git('merge', '--abort')
             raise
@@ -1133,18 +1159,23 @@ def merge_pull_request(event: dict) -> None:
             f'merge(#{number}): {kind}, v{revision_version(revision)}'
             f'\n\ncommits\n=======\n{subjects}'
         )
-    author = event['comment']['user']
-    committer = github_api('user')
+    identity = automation_identity()
+    merge_identity = ()
+    if identity:
+        author = event['comment']['user']
+        merge_identity = (
+            '-c',
+            f'author.name={author["login"]}',
+            '-c',
+            f'author.email={author["id"]}+{author["login"]}@users.noreply.github.com',
+            '-c',
+            identity[1].replace('user.name=', 'committer.name=', 1),
+            '-c',
+            identity[3].replace('user.email=', 'committer.email=', 1),
+        )
     git('checkout', '--detach', base)
     git(
-        '-c',
-        f'author.name={author["login"]}',
-        '-c',
-        f'author.email={author["id"]}+{author["login"]}@users.noreply.github.com',
-        '-c',
-        f'committer.name={committer["login"]}',
-        '-c',
-        f'committer.email={committer["id"]}+{committer["login"]}@users.noreply.github.com',
+        *merge_identity,
         '-c',
         'core.hooksPath=/dev/null',
         'merge',
@@ -1165,10 +1196,7 @@ def merge_pull_request(event: dict) -> None:
     if branch == PRODUCTION_BRANCH:
         tag = f'v{revision_version("HEAD")}'
         git(
-            '-c',
-            f'user.name={committer["login"]}',
-            '-c',
-            f'user.email={committer["id"]}+{committer["login"]}@users.noreply.github.com',
+            *identity,
             'tag',
             '-a',
             tag,
