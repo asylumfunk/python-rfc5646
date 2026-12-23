@@ -51,6 +51,12 @@ but _exclude_ changes that would require a package version increment:
 
 ### Fixed
 
+- Attribute rocket-triggered merge authorship to the MERGE_TOKEN owner and
+  committer identity to the approving user.
+- Attribute CI-generated release metadata and reference-data commits to the
+  authenticated MERGE_TOKEN owner and use the configured Git identity locally.
+- Correct integration PR descriptions and preserve changelog category spacing
+  during release reconciliation.
 - Validate pull request command configuration before side effects and reject
   approvals of pull requests from deleted forks.
 - Recover reference-data refresh pull requests when branch publication

@@ -38,7 +38,9 @@ class PullRequestTests(TestCase):
     """
 
     def setUp(self) -> None:
-        self.enterContext(patch.dict(environ, {'GH_REPO': 'test/repo'}))
+        self.enterContext(
+            patch.dict(environ, {'GH_REPO': 'test/repo', 'GITHUB_ACTIONS': 'false'})
+        )
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.repo = self.root / 'repo'
         self.repo.mkdir()
@@ -161,6 +163,85 @@ class PullRequestTests(TestCase):
                     self.assertIsInstance(
                         command.call_args.args[0], pull_request.PullRequestCommand
                     )
+
+    def test_ci_automation_commit_identity(self) -> None:
+        """
+        Attribute generated commits to the authenticated account and recover them.
+        """
+        owner = {'login': 'token-owner', 'id': 84}
+        email = '84+token-owner@users.noreply.github.com'
+        with (
+            chdir(self.repo),
+            patch.dict(environ, {'GITHUB_ACTIONS': 'true'}),
+            patch('pull_request.github_api', return_value=owner) as api,
+        ):
+            parent = self.git('rev-parse', 'HEAD')
+            self.metadata.write_text(self.metadata.read_text() + '# prepared\n')
+            self.git('add', 'pyproject.toml')
+            pull_request.commit_automation_changes(pull_request.PREPARATION_MESSAGE)
+            self.assertEqual(
+                self.git('show', '-s', '--format=%an%n%ae%n%cn%n%ce'),
+                f'token-owner\n{email}\ntoken-owner\n{email}',
+            )
+            self.assertTrue(pull_request.is_generated_preparation('HEAD', parent))
+            self.git('checkout', '--detach', parent)
+            self.git('merge', '--no-ff', '--no-commit', '@{-1}')
+            pull_request.commit_automation_changes(pull_request.INTEGRATION_MESSAGE)
+            self.assertTrue(pull_request.is_generated_integration('HEAD'))
+            self.assertEqual(
+                self.git('show', '-s', '--format=%ae%n%ce'), f'{email}\n{email}'
+            )
+            self.assertTrue(all(call.args == ('user',) for call in api.call_args_list))
+
+    def test_local_automation_commit_identity(self) -> None:
+        """
+        Use and recognize the configured Git identity for local release commits.
+        """
+        with (
+            chdir(self.repo),
+            patch('pull_request.github_api') as api,
+        ):
+            parent = self.git('rev-parse', 'HEAD')
+            self.metadata.write_text(self.metadata.read_text() + '# prepared\n')
+            self.git('add', 'pyproject.toml')
+            pull_request.commit_automation_changes(pull_request.PREPARATION_MESSAGE)
+            self.assertEqual(
+                self.git('show', '-s', '--format=%an%n%ae%n%cn%n%ce'),
+                'Test\ntest@example.com\nTest\ntest@example.com',
+            )
+            self.assertTrue(pull_request.is_generated_preparation('HEAD', parent))
+            self.git('checkout', '--detach', parent)
+            self.git('merge', '--no-ff', '--no-commit', '@{-1}')
+            pull_request.commit_automation_changes(pull_request.INTEGRATION_MESSAGE)
+            self.assertTrue(pull_request.is_generated_integration('HEAD'))
+            self.assertEqual(
+                self.git('show', '-s', '--format=%ae%n%ce'),
+                'test@example.com\ntest@example.com',
+            )
+            api.assert_not_called()
+
+    def test_ci_refresh_commit_identity(self) -> None:
+        """
+        Attribute reference-data updates to the authenticated account.
+        """
+        self.snapshot.write_text('updated\n')
+        with (
+            chdir(self.repo),
+            patch.dict(environ, {'GITHUB_ACTIONS': 'true', 'BASE_BRANCH': 'main'}),
+            patch(
+                'pull_request.github_api',
+                return_value={'login': 'token-owner', 'id': 84},
+            ),
+            patch('pull_request.find_open_pull_requests', return_value=None),
+            patch('pull_request.create_pull_request'),
+        ):
+            pull_request.submit_prepared_changes(
+                pull_request.PullRequestCommand.SUBMIT_DATA_REFRESH
+            )
+        email = '84+token-owner@users.noreply.github.com'
+        self.assertEqual(
+            self.git('show', '-s', '--format=%ae%n%ce'), f'{email}\n{email}'
+        )
 
     def test_unchanged_files_skip_github(self) -> None:
         """
@@ -728,6 +809,7 @@ class PullRequestTests(TestCase):
                 pr.call_args.args[2],
                 'chore(release): reconcile release candidate, v1.1.0',
             )
+            self.assertEqual(pr.call_args.args[3], 'Reconcile release candidate')
             first = self.git('rev-parse', f'origin/{name}')
             integrate_production(production, base, 'main')
             self.assertEqual(self.git('rev-parse', f'origin/{name}'), first)
@@ -798,6 +880,8 @@ class PullRequestTests(TestCase):
         self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
         winner = self.root / 'winner'
         self.git('clone', '-b', 'main', str(self.remote), str(winner))
+        self.git('-C', str(winner), 'config', 'user.name', 'Test')
+        self.git('-C', str(winner), 'config', 'user.email', 'test@example.com')
         opened = []
         winning_revision = ''
 
@@ -904,7 +988,9 @@ class MergeRequestTests(TestCase):
     """
 
     def setUp(self) -> None:
-        self.enterContext(patch.dict(environ, {'GH_REPO': 'test/repo'}))
+        self.enterContext(
+            patch.dict(environ, {'GH_REPO': 'test/repo', 'GITHUB_ACTIONS': 'false'})
+        )
 
     def test_required_configuration(self) -> None:
         """
@@ -1340,11 +1426,12 @@ class MergeRequestTests(TestCase):
             push.assert_not_called()
             self.assertEqual(create.call_count, 2)
             self.assertEqual(
-                create.call_args.args[:3],
+                create.call_args.args,
                 (
                     'release/sync/current',
                     'release/candidate',
                     'chore(release): synchronize release candidate, v1.2.0 with v1.1.0',
+                    'Synchronize release candidate',
                 ),
             )
 
@@ -1373,7 +1460,7 @@ class MergeRequestTests(TestCase):
                     return_value=CompletedProcess(('git', 'merge'), int(conflict)),
                 ),
                 patch('release.reconcile_release_metadata'),
-                patch('pull_request.commit_as_bot'),
+                patch('pull_request.commit_automation_changes'),
                 patch('pull_request.push_branch') as push,
                 patch('pull_request.create_pull_request') as create,
                 self.assertRaises(ValueError),
@@ -1400,7 +1487,7 @@ class MergeRequestTests(TestCase):
                 return_value=CompletedProcess(('git', 'merge'), 0),
             ),
             patch('release.reconcile_release_metadata'),
-            patch('pull_request.commit_as_bot'),
+            patch('pull_request.commit_automation_changes'),
             patch(
                 'pull_request.push_branch',
                 side_effect=CalledProcessError(1, 'git push'),
@@ -1453,7 +1540,7 @@ class MergeRequestTests(TestCase):
                 return_value=CompletedProcess(('git', 'merge'), 0),
             ),
             patch('release.reconcile_release_metadata'),
-            patch('pull_request.commit_as_bot'),
+            patch('pull_request.commit_automation_changes'),
             patch('pull_request.push_branch'),
             patch(
                 'pull_request.revision_version',
@@ -1627,6 +1714,35 @@ class MergeRequestTests(TestCase):
                 )
             create.assert_called_once_with('head', 'base', 'Title', 'Custom body')
 
+    def test_integration_descriptions_on_reuse_and_recovery(self) -> None:
+        """
+        Preserve existing descriptions during reuse and ambiguous creation recovery.
+        """
+        for branch, body in (
+            ('main', 'Reconcile release candidate'),
+            ('release/candidate', 'Synchronize release candidate'),
+        ):
+            for recover in (False, True):
+                existing = {'number': 1, 'title': 'Title', 'body': 'Manual description'}
+                with (
+                    self.subTest(branch=branch, recover=recover),
+                    patch(
+                        'pull_request.find_open_pull_requests',
+                        side_effect=(None, existing) if recover else (existing,),
+                    ),
+                    patch(
+                        'pull_request.create_pull_request',
+                        side_effect=CalledProcessError(1, 'gh'),
+                    ) as create,
+                    patch('pull_request.subprocess.run') as edit,
+                ):
+                    ensure_pull_request('head', branch, 'Title', body)
+                    if recover:
+                        create.assert_called_once_with('head', branch, 'Title', body)
+                    else:
+                        create.assert_not_called()
+                    edit.assert_not_called()
+
     def test_only_exact_rocket(self) -> None:
         for body in (
             '🚀🚀',
@@ -1729,10 +1845,10 @@ class MergeRequestTests(TestCase):
 
     def test_merge_attribution(self) -> None:
         """
-        Attribute the merge to the commenter and authenticated token owner.
+        Attribute the merge author to the token owner and committer to the commenter.
         """
-        author = {'login': 'maintainer', 'id': 42}
-        event = {'comment': {'user': author}}
+        committer = {'login': 'maintainer', 'id': 42}
+        event = {'comment': {'user': committer}}
         pr = {
             'number': 23,
             'base': {'ref': 'main', 'sha': 'base'},
@@ -1743,12 +1859,18 @@ class MergeRequestTests(TestCase):
             'TESTED_HEAD': 'head',
             'TESTED_MERGE': 'merge',
         }
-        for committer in (author, {'login': 'token-owner', 'id': 84}):
-            with self.subTest(committer=committer):
+        for author in (None, committer, {'login': 'token-owner', 'id': 84}):
+            with self.subTest(author=author):
                 with (
-                    patch.dict(environ, variables),
+                    patch.dict(
+                        environ,
+                        {
+                            **variables,
+                            'GITHUB_ACTIONS': 'true' if author else 'false',
+                        },
+                    ),
                     patch('pull_request.get_approved_pull_request', return_value=pr),
-                    patch('pull_request.github_api', return_value=committer) as api,
+                    patch('pull_request.github_api', return_value=author) as api,
                     patch('pull_request.git') as git,
                 ):
                     git.side_effect = (
@@ -1763,15 +1885,21 @@ class MergeRequestTests(TestCase):
                         '',
                     )
                     merge_pull_request(event)
-                    api.assert_called_once_with('user')
                     args = git.call_args_list[5].args
-                    self.assertIn('author.name=maintainer', args)
+                    if author is None:
+                        api.assert_not_called()
+                        self.assertEqual(
+                            args[:3], ('-c', 'core.hooksPath=/dev/null', 'merge')
+                        )
+                        continue
+                    api.assert_called_once_with('user')
+                    self.assertIn('committer.name=maintainer', args)
                     self.assertIn(
-                        'author.email=42+maintainer@users.noreply.github.com', args
+                        'committer.email=42+maintainer@users.noreply.github.com', args
                     )
-                    self.assertIn(f'committer.name={committer["login"]}', args)
+                    self.assertIn(f'author.name={author["login"]}', args)
                     self.assertIn(
-                        f'committer.email={committer["id"]}+'
-                        f'{committer["login"]}@users.noreply.github.com',
+                        f'author.email={author["id"]}+'
+                        f'{author["login"]}@users.noreply.github.com',
                         args,
                     )

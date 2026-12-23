@@ -55,7 +55,7 @@ class ReleaseTests(unittest.TestCase):
             release.remove_published_notes(notes, published),
             '### Added\n\n'
             '- short\n'
-            '- multiline\n  different continuation\n'
+            '- multiline\n  different continuation\n\n'
             '### Fixed\n\n'
             '- exact\n'
             '- new development',

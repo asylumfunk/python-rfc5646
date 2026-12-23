@@ -22,8 +22,8 @@
 # `make release.candidate.submit HOTFIX_BRANCH=release/hotfix/NAME GH_REPO=asylumfunk/python-rfc5646`
 # This escalates the hotfix into release/stable.
 # Git uses your configured credentials for origin. Release metadata commits
-# use the GitHub Actions bot identity, and the GitHub CLI uses your local
-# authentication to manage pull requests.
+# use your configured Git identity locally. In CI, commits use the
+# MERGE_TOKEN owner. The GitHub CLI uses your local authentication locally.
 # See README.markdown for preflight, recovery, and PyPI publication instructions.
 name: Prepare release candidate
 on:
