@@ -1162,16 +1162,16 @@ def merge_pull_request(event: dict) -> None:
     identity = automation_identity()
     merge_identity = ()
     if identity:
-        author = event['comment']['user']
+        committer = event['comment']['user']
         merge_identity = (
             '-c',
-            f'author.name={author["login"]}',
+            identity[1].replace('user.name=', 'author.name=', 1),
             '-c',
-            f'author.email={author["id"]}+{author["login"]}@users.noreply.github.com',
+            identity[3].replace('user.email=', 'author.email=', 1),
             '-c',
-            identity[1].replace('user.name=', 'committer.name=', 1),
+            f'committer.name={committer["login"]}',
             '-c',
-            identity[3].replace('user.email=', 'committer.email=', 1),
+            f'committer.email={committer["id"]}+{committer["login"]}@users.noreply.github.com',
         )
     git('checkout', '--detach', base)
     git(

@@ -1845,10 +1845,10 @@ class MergeRequestTests(TestCase):
 
     def test_merge_attribution(self) -> None:
         """
-        Attribute the merge to the commenter and authenticated token owner.
+        Attribute the merge author to the token owner and committer to the commenter.
         """
-        author = {'login': 'maintainer', 'id': 42}
-        event = {'comment': {'user': author}}
+        committer = {'login': 'maintainer', 'id': 42}
+        event = {'comment': {'user': committer}}
         pr = {
             'number': 23,
             'base': {'ref': 'main', 'sha': 'base'},
@@ -1859,18 +1859,18 @@ class MergeRequestTests(TestCase):
             'TESTED_HEAD': 'head',
             'TESTED_MERGE': 'merge',
         }
-        for committer in (None, author, {'login': 'token-owner', 'id': 84}):
-            with self.subTest(committer=committer):
+        for author in (None, committer, {'login': 'token-owner', 'id': 84}):
+            with self.subTest(author=author):
                 with (
                     patch.dict(
                         environ,
                         {
                             **variables,
-                            'GITHUB_ACTIONS': 'true' if committer else 'false',
+                            'GITHUB_ACTIONS': 'true' if author else 'false',
                         },
                     ),
                     patch('pull_request.get_approved_pull_request', return_value=pr),
-                    patch('pull_request.github_api', return_value=committer) as api,
+                    patch('pull_request.github_api', return_value=author) as api,
                     patch('pull_request.git') as git,
                 ):
                     git.side_effect = (
@@ -1886,20 +1886,20 @@ class MergeRequestTests(TestCase):
                     )
                     merge_pull_request(event)
                     args = git.call_args_list[5].args
-                    if committer is None:
+                    if author is None:
                         api.assert_not_called()
                         self.assertEqual(
                             args[:3], ('-c', 'core.hooksPath=/dev/null', 'merge')
                         )
                         continue
                     api.assert_called_once_with('user')
-                    self.assertIn('author.name=maintainer', args)
+                    self.assertIn('committer.name=maintainer', args)
                     self.assertIn(
-                        'author.email=42+maintainer@users.noreply.github.com', args
+                        'committer.email=42+maintainer@users.noreply.github.com', args
                     )
-                    self.assertIn(f'committer.name={committer["login"]}', args)
+                    self.assertIn(f'author.name={author["login"]}', args)
                     self.assertIn(
-                        f'committer.email={committer["id"]}+'
-                        f'{committer["login"]}@users.noreply.github.com',
+                        f'author.email={author["id"]}+'
+                        f'{author["login"]}@users.noreply.github.com',
                         args,
                     )

@@ -94,8 +94,8 @@
       matrix against the proposed merge. Conflicts, failed tests, changed
       revisions or a mismatch with the tested tree prevent merging. Resolve
       the problem and post a new rocket comment.
-    - The merge author is the approving user and the committer is the owner
-      of `MERGE_TOKEN`, using GitHub usernames and ID-based noreply addresses.
+    - In CI, the merge author is the owner of `MERGE_TOKEN` and the committer
+      is the approving user, using GitHub usernames and ID-based noreply addresses.
 - Development merges approved changes into `main`.
 - Nomination prepares a frozen source revision from `main` in isolation,
   creating one metadata commit when a version increase is needed.
@@ -163,7 +163,8 @@ concurrent changes.
 
 - Authenticate the GitHub CLI, configure Git credentials for `origin`, and
   use a full checkout with tags. Local commits use your configured Git
-  identity. CI commits use the MERGE_TOKEN owner as committer.
+  identity. CI-generated commits use the MERGE_TOKEN owner. Rocket-triggered
+  merges use the approving user as committer.
 
     ```sh
     gh auth login
