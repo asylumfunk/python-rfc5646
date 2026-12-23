@@ -27,6 +27,16 @@ if TYPE_CHECKING:
 class ExtensionValue:
     """
     Describe a registered or selected extension value.
+
+    Attributes:
+        _canonical: the canonical code resolved by
+            [`select_registered_value`][select_registered_value] from CLDR
+            registry metadata before replacing code with the original
+            input value.
+
+                For example, the alias 'yes' resolves to the registered code
+                'true' even when the registry provides no preferred
+                replacement.
     """
 
     code: str
