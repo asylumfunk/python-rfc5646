@@ -12,6 +12,18 @@ class WorkflowTests(TestCase):
     Check publication job configuration.
     """
 
+    def test_github_release_title_uses_version_tag(self) -> None:
+        """
+        Set the release title explicitly while publishing changelog notes.
+        """
+        workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
+        workflow = (workflows / 'publish.yml').read_text()
+        self.assertIn(
+            'gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" '
+            '--notes-file "$RUNNER_TEMP/release-notes.md"',
+            workflow,
+        )
+
     def test_publication_credentials(self) -> None:
         """
         Require MERGE_TOKEN and read-only built-in permissions in both jobs.
