@@ -7,6 +7,9 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from rfc5646.subtag.extension import u
+from rfc5646.subtag.extension.common import ExtensionKey
+from rfc5646.subtag.extension.common import ExtensionValueCollection
+from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.iana import LanguageTag
 
 
@@ -14,6 +17,27 @@ class LocaleExtensionTests(TestCase):
     """
     Verify standalone extensions and integrated language tags.
     """
+
+    def test_singleton(self) -> None:
+        self.assertEqual(u.LocaleExtension.SINGLETON, 'u')
+        tag = LanguageTag('en')
+        self.assertIsInstance(
+            tag.extensions[u.LocaleExtension.SINGLETON], u.LocaleExtension
+        )
+
+    def test_value_types(self) -> None:
+        keys = u.allowed_keys()
+        self.assertIs(keys['kn'].value_type, ExtensionValueType.SINGLE)
+        self.assertIs(keys['ca'].value_type, ExtensionValueType.INCREMENTAL)
+        self.assertIs(keys['kr'].value_type, ExtensionValueType.MULTIPLE)
+        self.assertEqual(keys['kn'].value_type, 'single')
+        key = ExtensionKey('aa', '', None, ExtensionValueCollection({}))
+        self.assertIs(key.value_type, ExtensionValueType.SINGLE)
+        with self.assertRaisesRegex(ValueError, 'Invalid CLDR locale key'):
+            u.read_snapshot(
+                b'<ldmlBCP47><keyword><key name="aa" valueType="unknown"/>'
+                b'</keyword></ldmlBCP47>'
+            )
 
     def test_every_literal_and_eligible_alias(self) -> None:
         for key in u.allowed_keys().values():
@@ -26,7 +50,7 @@ class LocaleExtensionTests(TestCase):
                             continue
                         extension = u.LocaleExtension(f'u-{key.code}-{code}')
                         self.assertTrue(extension.is_valid)
-                        preferred = value.preferred or value.code
+                        preferred = value._preferred or value.code
                         expected = f'u-{key.code}'
                         if preferred != 'true':
                             expected += f'-{preferred}'
@@ -47,7 +71,7 @@ class LocaleExtensionTests(TestCase):
                 extension = u.LocaleExtension(value)
                 self.assertTrue(extension.is_valid)
                 self.assertEqual(str(extension), value)
-        values = u.LocaleExtension(cases[-1]).fields['vt'].selected_values
+        values = u.LocaleExtension(cases[-1])['vt']
         self.assertEqual(
             tuple(item.code for item in values), ('0061', '0061', '10ffff')
         )
@@ -104,9 +128,9 @@ class LocaleExtensionTests(TestCase):
         tag = LanguageTag('EN-U-KN-TRUE-CA-islamicc-T-DE-x-foo')
         self.assertTrue(tag.is_valid)
         self.assertEqual(str(tag), 'en-t-de-u-ca-islamic-civil-kn-x-foo')
-        self.assertEqual(str(tag.locale_extension), 'u-ca-islamic-civil-kn')
+        self.assertEqual(str(tag.extensions.u), 'u-ca-islamic-civil-kn')
         self.assertEqual(str(LanguageTag(str(tag))), str(tag))
-        self.assertIsNone(LanguageTag('en-x-u-kn').locale_extension)
+        self.assertNotIn('u', LanguageTag('en-x-u-kn').extensions)
         self.assertFalse(LanguageTag('en-u-ca-gregory-u-kn').is_valid)
         self.assertFalse(LanguageTag('en-u-ca-unknown').is_valid)
         self.assertEqual(
@@ -122,16 +146,55 @@ class LocaleExtensionTests(TestCase):
             read.assert_not_called()
             self.assertTrue(extension.is_valid)
             self.assertEqual(read.call_count, len(u.SNAPSHOT_NAMES))
-            self.assertTrue(u.LocaleExtension('u-ca-gregory').is_valid)
+            other = u.LocaleExtension('u-ca-gregory')
+            self.assertTrue(other.is_valid)
+            self.assertIs(extension._allowed_keys, other._allowed_keys)
+            self.assertIs(extension._allowed_keys, u.allowed_keys())
             self.assertEqual(read.call_count, len(u.SNAPSHOT_NAMES))
+        with self.assertRaises(AttributeError):
+            extension._allowed_keys = u.allowed_keys()
         with self.assertRaises(TypeError):
-            extension.fields.records['kn'] = None
+            extension['kn'] = None
         with self.assertRaises(FrozenInstanceError):
-            extension.fields.extra = None
-        with self.assertRaises(FrozenInstanceError):
-            extension.fields['kn'].code = 'other'
+            extension['kn'].code = 'other'
         with self.assertRaises(TypeError):
-            extension.fields['kn']._values.records['true'] = None
+            u.allowed_keys()['kn']._allowed.records['true'] = None
+
+    def test_mapping_access(self) -> None:
+        extension = u.LocaleExtension('u-ca-islamicc-sd-usca')
+        self.assertEqual(extension['ca'].code_canonical, 'islamic-civil')
+        self.assertEqual(extension['sd'].reference.name, 'California')
+        self.assertEqual(
+            extension['sd'].name,
+            u.allowed_keys()['sd']._allowed['SUBDIVISION_CODE'].name,
+        )
+        self.assertIsNone(extension['sd']._preferred)
+        self.assertEqual(u.LocaleExtension('u-rg-uszzzz')['rg'].reference.code, 'US')
+        self.assertEqual(
+            u.LocaleExtension('u-kr-latn')['kr'][0].reference.name, 'Latin'
+        )
+        self.assertEqual(u.LocaleExtension('u-dx-thai')['dx'][0].reference.name, 'Thai')
+        self.assertIsNone(u.LocaleExtension('u-vt-0061')['vt'][0].reference)
+        self.assertFalse(u.LocaleExtension('').is_well_formed)
+        self.assertIsNone(extension['nu'])
+        self.assertNotIn('nu', extension)
+        self.assertEqual(list(extension), ['ca', 'sd'])
+        with self.assertRaises(KeyError):
+            extension['foo']
+        with self.assertRaises(ValueError):
+            u.LocaleExtension('u-ca-unknown')['ca']
+        tag = LanguageTag('en-u-ca-gregory')
+        self.assertIs(tag.extensions.u, tag.extensions['u'])
+        self.assertIs(tag.extensions, tag.extensions)
+        self.assertTrue(tag.extensions.t.is_valid)
+        self.assertEqual(str(tag.extensions.t), '')
+        self.assertNotIn('t', tag.extensions)
+        with self.assertRaises(AttributeError):
+            tag.extensions.u = None
+        with self.assertRaises(AttributeError):
+            tag.extensions.z
+        with self.assertRaises(KeyError):
+            tag.extensions['z']
 
     def test_bad_snapshots(self) -> None:
         for content in (

@@ -8,6 +8,54 @@ The Unicode locale extension (`u`) is defined by
 The [locale extension implementation](u.py) supports all 29 registered keys
 in the bundled CLDR registry.
 
+### Supported
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.extension.u import LocaleExtension
+
+extension = LocaleExtension('u-kn-true-ca-islamicc')
+assert extension.is_valid
+assert str(extension) == 'u-ca-islamic-civil-kn'
+assert str(LanguageTag('en-U-KN-TRUE-CA-ISLAMICC')) == 'en-u-ca-islamic-civil-kn'
+```
+
+Access the standalone extension through `LanguageTag.extensions.u`.
+Its immutable `attributes` tuple and mapping expose parsed data.
+Selected multiple and any values are tuples preserving order and repetitions,
+including repeated code points for `vt`. Use `allowed_keys()` to inspect
+the bundled registry. Each key exposes its selection rule as an
+`ExtensionValueType` enum member through `value_type`.
+Single and incremental keys return one value; multiple
+and any keys return tuples. A registered absent key returns `None`.
+Unregistered keys raise `KeyError` and invalid selected values raise
+`ValueError`. The extension collection supports both singleton indexing and
+attribute access. Absent registered extensions return cached empty objects
+which validate successfully and render as empty strings.
+The former `LanguageTag.locale_extension` and
+`LanguageTag.transformed_extension` properties have been replaced by
+`LanguageTag.extensions.u` and `LanguageTag.extensions.t`.
+Direct key lookup replaces the former `fields` and `selected_values`
+interfaces.
+
+RFC 6067 permits two alphanumeric characters in a key. Current UTS #35
+requires its second character to be a letter and supplies key-specific
+value rules. The validator uses the current grammar, rejects duplicate
+attributes and keys, recognizes registered boolean values with omitted
+types, resolves tag-compatible CLDR aliases, and sorts attributes and keys.
+CLDR currently defines no registered attributes; syntactically valid
+attributes are accepted.
+
+Variable values use bundled ISO 15924 scripts, IANA regions and ISO 3166-2
+subdivisions as available reference data. CLDR validity datasets can differ
+from these sources in their coverage and status classifications. Currency
+validation uses the CLDR registry. Locale-dependent collation behavior,
+measurement conversion, and other locale-specific operations are outside
+the scope of these checks.
+
+See [RFC 6067](../../../../docs/reference/rfc6067.txt) and
+[UTS #35](https://unicode.org/reports/tr35/#u_Extension).
+
 ### Unsupported
 
 The following limitations were identified against UTS #35, CLDR Version 49.
@@ -45,13 +93,15 @@ See the [CLDR validity datasets](https://github.com/unicode-org/cldr/tree/main/c
 
 #### Registry and API
 
-- Key and value deprecation status.
-- Key aliases and preferred replacements.
 - Registered attribute metadata for future CLDR releases.
 - Public access to allowed value collections.
-- Canonical IANA time zone identifiers and associated regions.
-- Names and reference records for dynamically validated values such as scripts
-  and subdivisions.
+- TODO: Use linked reference record names for special values. Currently
+  `value.name` retains the generic CLDR marker description and
+  `value.reference.name` exposes the specific name where available.
+- TODO: Investigate Unicode character records for `vt` using `unicodedata`.
+- TODO: Integrate ISO 4217 currency (`cu`), IANA time zone (`tz`), and
+  measurement unit (`mu`) reference records.
+- TODO: Expand CLDR-specific region, subdivision, and script reference coverage.
 - A property for checking whether an extension is canonical (`is_canonical`).
 
 #### Compatibility and conversion
@@ -87,3 +137,17 @@ Operational support for locale preferences is deferred.
 
 
 ## T: Transformed
+
+### Supported
+
+`LanguageTag('und-t-und-latn-m0-ungegn')` exposes its source and fields
+through `.extensions.t`. The extension checks field registrations
+against bundled CLDR data. Canonicalization resolves eligible aliases,
+lowercases the extension, and sorts fields by key. Deprecated source
+subtags can canonicalize to their preferred forms. Aliases must fit the
+tag grammar, and `x0` accepts open-ended values.
+
+Private-use transform values (`x0`) have no corresponding reference registry.
+
+See [RFC 6497](../../../../docs/reference/rfc6497.txt) and
+[UTS #35](https://unicode.org/reports/tr35/#t_Extension).

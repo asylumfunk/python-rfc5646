@@ -23,7 +23,9 @@
 - Enable the Actions setting **Allow GitHub Actions to create and approve pull requests**.
 - Configure the Actions secret `MERGE_TOKEN` with a personal access token
   authorized to write repository contents (including workflow changes) and PRs.
-  Its pushes can trigger subsequent workflows.
+  The workflows use it for merges, release PR submission, GitHub release
+  creation, and reference-data pushes and PR creation or updates.
+  Its pushes and pull requests can trigger subsequent workflows.
 
 ### Repository Rules
 
@@ -92,8 +94,8 @@
       matrix against the proposed merge. Conflicts, failed tests, changed
       revisions or a mismatch with the tested tree prevent merging. Resolve
       the problem and post a new rocket comment.
-    - The merge author is the approving user and the committer is the owner
-      of `MERGE_TOKEN`, using GitHub usernames and ID-based noreply addresses.
+    - In CI, the merge author is the owner of `MERGE_TOKEN` and the committer
+      is the approving user, using GitHub usernames and ID-based noreply addresses.
 - Development merges approved changes into `main`.
 - Nomination prepares a frozen source revision from `main` in isolation,
   creating one metadata commit when a version increase is needed.
@@ -105,6 +107,8 @@
     - Release metadata must contain a stable version greater than production,
       matching entries in both changelogs without duplicate version sections, and no
       existing release tag. Preparation skips submission if no bump is needed.
+- Release preparation omits empty note categories from newly dated entries
+  in both changelogs.
 - Escalation prepares a hotfix independently of the active candidate using
   the same preparation, validation and submission checks.
     - The hotfix must include current production and existing remote hotfix
@@ -135,6 +139,7 @@
   matching changelog entry with underlined category headings.
     - The tag triggers PyPI publication. Successful publication enables
       documentation deployment and GitHub Release creation.
+    - The GitHub Release uses the version tag (`vX.Y.Z`) as its title.
     - After GitHub Release creation, automation submits eligible integration PRs.
 
 Candidate preparation, merge and post-publication integration jobs share the
@@ -160,8 +165,9 @@ concurrent changes.
 ## Local Workflows
 
 - Authenticate the GitHub CLI, configure Git credentials for `origin`, and
-  use a full checkout with tags. Release metadata commits use the GitHub
-  Actions bot identity.
+  use a full checkout with tags. Local commits use your configured Git
+  identity. CI-generated commits use the MERGE_TOKEN owner. Rocket-triggered
+  merges use the approving user as committer.
 
     ```sh
     gh auth login

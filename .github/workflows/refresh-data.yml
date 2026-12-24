@@ -6,8 +6,8 @@
 #
 # Setup
 # =====
-# In the repository’s Actions settings, enable
-# **Allow GitHub Actions to create and approve pull requests**.
+# Configure the repository Actions secret MERGE_TOKEN with a personal access
+# token authorized to write repository contents and pull requests.
 #
 # Submit
 # ======
@@ -29,8 +29,7 @@ jobs:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -42,7 +41,7 @@ jobs:
         run: make refresh.data
       - name: Publish snapshot changes
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: make refresh.data.submit
