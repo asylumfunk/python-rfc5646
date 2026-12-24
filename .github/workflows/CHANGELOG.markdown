@@ -32,6 +32,7 @@ but _exclude_ changes that would require a package version increment:
 
 ### Fixed
 
+- Omit empty note categories from newly dated entries in both changelogs.
 - Attribute rocket-triggered merge authorship to the MERGE_TOKEN owner and
   committer identity to the approving user.
 - Attribute CI-generated release metadata and reference-data commits to the

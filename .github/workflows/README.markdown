@@ -107,6 +107,8 @@
     - Release metadata must contain a stable version greater than production,
       matching entries in both changelogs without duplicate version sections, and no
       existing release tag. Preparation skips submission if no bump is needed.
+- Release preparation omits empty note categories from newly dated entries
+  in both changelogs.
 - Escalation prepares a hotfix independently of the active candidate using
   the same preparation, validation and submission checks.
     - The hotfix must include current production and existing remote hotfix
