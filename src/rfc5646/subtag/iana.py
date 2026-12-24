@@ -448,11 +448,15 @@ class LanguageTag:
                 )
             )
 
-    @cached_property
+    @property
     def variants(self) -> VariantCollection:
         """
-        Return the original variant records indexed by lowercase subtag code.
+        Return the tag's read-only variant collection indexed by lowercase code.
         """
+        return self._variants
+
+    @cached_property
+    def _variants(self) -> VariantCollection:
         if self._tag.isascii() and self._tag in GRANDFATHERED:
             return VariantCollection((), ())
         match = (
