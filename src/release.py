@@ -38,7 +38,7 @@ SYNC_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'sync/'
 RECONCILE_BRANCH_PREFIX = RELEASE_BRANCH_PREFIX + 'reconcile/'
 SYNC_BRANCH = SYNC_BRANCH_PREFIX + 'current'
 RECONCILE_BRANCH = RECONCILE_BRANCH_PREFIX + 'current'
-PREPARATION_MESSAGE = 'chore(release): prepare release candidate'
+PREPARATION_MESSAGE_FORMAT = 'chore(release): prepare release candidate, v{version}'
 DATA_REFRESH_MESSAGE = 'fix(data): refresh reference data'
 DATA_REFRESH_BODY = (
     'Update tracked reference snapshots and licensing metadata '
@@ -63,7 +63,6 @@ RELEASE_MERGE_MESSAGE_FORMAT = (
     'merge(#{number}): {transition}, v{version}\n\ncommits\n=======\n{subjects}'
 )
 COMMIT_IDENTITY_LOG_FORMAT = '--format=%ae%n%ce%n%s%n%P'
-PREPARATION_IDENTITY_FORMAT = '{author}\n{committer}\n{message}\n{parent}'
 MERGE_COMMIT_SUBJECT_FORMAT = '--pretty=format:- %<(80,trunc)%s'
 TEST_WORKFLOW_TITLE_FORMAT = 'Tests {merge}'
 TAG_MESSAGE_SUBJECT_FORMAT = 'chore(release): {tag}'
