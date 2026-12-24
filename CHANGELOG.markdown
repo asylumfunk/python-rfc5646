@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Expose language-tag variants as an ordered, read-only mapping with validation
+  and canonical rendering.
+
 ### Changed
 
 ### Fixed

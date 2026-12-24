@@ -364,6 +364,39 @@ class VariantSubtag(_Subtag):
     __slots__ = ()
     type = 'variant'
 
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Check the syntax of the variant code.
+        """
+        return self.code.isascii() and bool(
+            _VARIANT_PATTERN.fullmatch(self.code.lower())
+        )
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check syntax and IANA registration.
+        """
+        return self.is_well_formed and self.code in VARIANTS
+
+    def matches_prefix(self, preceding: list[str]) -> bool:
+        """
+        Check the registry prefixes against the preceding lowercase subtags.
+        """
+        return (
+            not self.prefixes
+            or bool(preceding)
+            and any(_matches_prefix(preceding, prefix) for prefix in self.prefixes)
+        )
+
+    @property
+    def canonical_code(self) -> str:
+        """
+        Return the lowercase code after resolving IANA Preferred-Value records.
+        """
+        return _preferred_code(self.code, VARIANTS).lower()
+
 
 class GrandfatheredTag(_WholeTag):
     """
@@ -528,10 +561,12 @@ GRANDFATHERED = _registry.grandfathered
 REDUNDANT = _registry.redundant
 
 
+_VARIANT_SYNTAX = r'(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3})'
+_VARIANT_PATTERN = re.compile(_VARIANT_SYNTAX)
 _TAG_PATTERN = re.compile(
     r'([a-z]{2,8})(?:-([a-z]{3}))?(?:-([a-z]{4}))?'
     r'(?:-([a-z]{2}|[0-9]{3}))?'
-    r'((?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*)'
+    rf'((?:-{_VARIANT_SYNTAX})*)'
     r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
     r'(-x(?:-[a-z0-9]{1,8})+)?',
 )
@@ -556,6 +591,68 @@ def _preferred_code(code: str, entries: Mapping[str, RegistryEntry]) -> str:
         seen.add(key)
         code = entry.preferred_value
     return code
+
+
+class VariantCollection(Mapping[str, VariantSubtag]):
+    """
+    Index the variants of a language tag in their original order.
+    """
+
+    def __init__(self, codes: tuple[str, ...], prefix: tuple[str, ...]) -> None:
+        """
+        Keep the original sequence for validation and index its first occurrences.
+        """
+        self._codes = codes
+        self._prefix = prefix
+        entries: dict[str, VariantSubtag] = {}
+        for code in codes:
+            key = code.lower()
+            if key not in entries:
+                record = VARIANTS.get(key) if code.isascii() else None
+                entries[key] = record or VariantSubtag(code, (), None)
+        self._entries = MappingProxyType(entries)
+
+    def __getitem__(self, code: str) -> VariantSubtag:
+        if not isinstance(code, str):
+            raise KeyError(code)
+        return self._entries[code.lower()]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._entries)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Check syntax and case-insensitive uniqueness.
+        """
+        return len(self._codes) == len(self) and all(
+            entry.is_well_formed for entry in self._entries.values()
+        )
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check syntax, registration, and the prefixes in input order.
+        """
+        if not self.is_well_formed:
+            return False
+        preceding = list(self._prefix)
+        for code, entry in self._entries.items():
+            if not entry.is_valid or not entry.matches_prefix(preceding):
+                return False
+            preceding.append(code)
+        return True
+
+    def __str__(self) -> str:
+        """
+        Render the canonical variant sequence without a leading hyphen.
+        """
+        if not self.is_valid:
+            raise ValueError('Invalid language tag variants.')
+        return '-'.join(entry.canonical_code for entry in self._entries.values())
 
 
 @dataclass(frozen=True, slots=True)
@@ -601,6 +698,8 @@ class LanguageTag:
             extensions,
             private_use,
         )
+        self._variant_codes = None if variants is None else tuple(variants)
+        self._variant_prefix = tuple(value.lower() for value in components[:4] if value)
         if tag is not None:
             if grandfathered is not None or any(
                 part is not None for part in components
@@ -664,6 +763,24 @@ class LanguageTag:
             )
 
     @cached_property
+    def variants(self) -> VariantCollection:
+        """
+        Return the original variant records indexed by lowercase subtag code.
+        """
+        if self._tag.isascii() and self._tag in GRANDFATHERED:
+            return VariantCollection((), ())
+        match = (
+            _TAG_PATTERN.fullmatch(self._tag.lower()) if self._tag.isascii() else None
+        )
+        prefix = self._variant_prefix
+        codes = self._variant_codes
+        if match is not None:
+            prefix = tuple(filter(None, match.groups('')[:4]))
+            if codes is None:
+                codes = tuple(match.group(5).split('-')[1:])
+        return VariantCollection(codes or (), prefix)
+
+    @cached_property
     def extensions(self) -> ExtensionCollection:
         """
         Return cached extension objects indexed by singleton.
@@ -687,7 +804,7 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             return False
-        language, extlang, script, region, variants, extensions, _ = match.groups('')
+        language, extlang, script, region, _, extensions, _ = match.groups('')
         if language not in LANGUAGES or (script and script not in SCRIPTS):
             return False
         if region and region not in REGIONS:
@@ -696,18 +813,8 @@ class LanguageTag:
             entry = EXTLANGS.get(extlang)
             if entry is None or language not in entry.prefixes:
                 return False
-        before = list(filter(None, (language, extlang, script, region)))
-        seen: set[str] = set()
-        for variant in variants.split('-')[1:]:
-            record = VARIANTS.get(variant)
-            if record is None or variant in seen:
-                return False
-            if record.prefixes and not any(
-                _matches_prefix(before, prefix) for prefix in record.prefixes
-            ):
-                return False
-            before.append(variant)
-            seen.add(variant)
+        if not self.variants.is_valid:
+            return False
         singletons = [key for key, _ in _EXTENSION_BLOCK.findall(extensions)]
         return len(singletons) == len(set(singletons)) and all(
             key in self.extensions and self.extensions[key].is_valid
@@ -746,17 +853,16 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        language, extlang, script, region, variants, extensions, private = match.groups(
-            ''
-        )
-        variant_codes = variants.split('-')[1:]
+        language, extlang, script, region, _, extensions, private = match.groups('')
+        variants = self.variants if tag == self._tag else LanguageTag(tag).variants
+        variant_part = '-'.join(variants)
         if self.canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
             script = _preferred_code(script, SCRIPTS) if script else ''
             region = _preferred_code(region, REGIONS) if region else ''
-            variant_codes = [_preferred_code(code, VARIANTS) for code in variant_codes]
+            variant_part = str(variants)
             extensions = ''.join(
                 f'-{self.extensions[key]}'
                 if key in self.extensions
@@ -769,7 +875,7 @@ class LanguageTag:
             extlang,
             script.title(),
             region.upper(),
-            *variant_codes,
+            variant_part,
         ]
         if self.canonicalize:
             entry = LANGUAGES.get(language)

@@ -21,6 +21,21 @@ default. Set `canonicalize=False` to retain the supplied subtags with
 conventional casing. Extensions `t` and `u` are checked against their grammars and bundled
 CLDR keyword registrations.
 
+## Variant subtags
+
+`LanguageTag.variants` is a read-only mapping of lowercase codes to
+`VariantSubtag` records. It preserves input order and supports case-insensitive
+lookup. Use `variants.is_well_formed` to check syntax and uniqueness, and
+`variants.is_valid` to also check IANA registration and prefixes.
+`str(variants)` renders the canonical variant sequence.
+
+```python
+tag = LanguageTag('sl-ROZAJ-biske')
+assert list(tag.variants) == ['rozaj', 'biske']
+assert tag.variants['ROZAJ'].code == 'rozaj'
+assert str(tag.variants) == 'rozaj-biske'
+```
+
 ## Registry lookups
 
 `rfc5646.subtag.iana` exposes `LANGUAGES`, `EXTLANGS`, `SCRIPTS`,
