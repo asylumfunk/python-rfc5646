@@ -15,6 +15,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Reject case-insensitive duplicate identifiers in IANA registry snapshots.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

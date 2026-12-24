@@ -51,6 +51,44 @@ class IanaSubtagRegistryTests(TestCase):
         )
         return iana.IanaSubtagRegistry(path)
 
+    def test_snapshot_rejects_case_insensitive_duplicates(self) -> None:
+        """
+        Detect duplicate identifiers within each type, including expanded codes.
+        """
+        path = self.root / 'duplicates.txt'
+        cases = (
+            ('script', 'Subtag', 'Latn', 'latn'),
+            ('grandfathered', 'Tag', 'i-klingon', 'I-KLINGON'),
+            ('language', 'Subtag', 'qaa..qab', 'QAB'),
+            ('language', 'Subtag', 'QAB', 'qaa..qab'),
+        )
+        for kind, field, first, second in cases:
+            with self.subTest(kind=kind, first=first, second=second):
+                path.write_text(
+                    'File-Date: 2026-11-18\n%%\n'
+                    'Type: language\nSubtag: en\nDescription: English\n'
+                    f'%%\nType: {kind}\n{field}: {first}\nDescription: Test\n'
+                    f'%%\nType: {kind}\n{field}: {second}\nDescription: Test\n',
+                    encoding='utf-8',
+                )
+                with self.assertRaisesRegex(ValueError, f'duplicate {kind}'):
+                    iana.read_registry_snapshot(path)
+
+    def test_snapshot_preserves_spelling_and_distinguishes_record_types(self) -> None:
+        """
+        Allow the same identifier in two record types and preserve original keys.
+        """
+        path = self.root / 'codes.txt'
+        path.write_text(
+            'File-Date: 2026-11-18\n%%\n'
+            'Type: language\nSubtag: YUE\nDescription: Chinese, Yue\n'
+            '%%\nType: extlang\nSubtag: yue\nDescription: Chinese, Yue\n',
+            encoding='utf-8',
+        )
+        _, records = iana.read_registry_snapshot(path)
+        self.assertIn('YUE', records['language'])
+        self.assertIn('yue', records['extlang'])
+
     def test_links_expanded_private_use_scripts(self) -> None:
         """
         Resolve every individual private-use subtag with its IANA metadata.
