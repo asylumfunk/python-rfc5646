@@ -168,6 +168,25 @@ class VariantSubtagTests(TestCase):
         self.assertFalse(cases[2][0].variants['zzzzz'].is_valid)
         self.assertFalse(cases[3][0].variants['abc!'].is_well_formed)
 
+    def test_rejects_variants_with_duplicate_canonical_codes(self) -> None:
+        """
+        Reject preferred-value collisions in either order and rendering mode.
+        """
+        for source in (
+            'ja-Latn-hepburn-heploc-alalc97',
+            'ja-Latn-hepburn-alalc97-heploc',
+        ):
+            for canonicalize in (True, False):
+                with self.subTest(source=source, canonicalize=canonicalize):
+                    tag = iana.LanguageTag(source, canonicalize=canonicalize)
+                    self.assertTrue(tag.variants.is_well_formed)
+                    self.assertFalse(tag.variants.is_valid)
+                    self.assertFalse(tag.is_valid)
+                    with self.assertRaises(ValueError):
+                        str(tag.variants)
+                    with self.assertRaises(ValueError):
+                        str(tag)
+
     def test_renders_variant_preferred_value(self) -> None:
         """
         Resolve a deprecated variant and allow conventional tag rendering.
