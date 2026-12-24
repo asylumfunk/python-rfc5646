@@ -169,6 +169,49 @@ class VariantSubtagTests(TestCase):
         with self.assertRaises(TypeError):
             variants['rozaj'] = variants['biske']
 
+    def test_variant_prefix_casing_across_constructors(self) -> None:
+        """
+        Match ASCII prefixes consistently without folding Unicode lookalikes.
+        """
+        cases = (
+            ('SL', None, None, 'rozaj', 'rozaj', 'sl-rozaj'),
+            (
+                'ja',
+                'Latn',
+                None,
+                'hepburn-heploc',
+                'hepburn-alalc97',
+                'ja-Latn-hepburn-alalc97',
+            ),
+            ('EN', None, 'CA', 'newfound', 'newfound', 'en-CA-newfound'),
+            ('EN', None, None, 'rozaj', None, None),
+            ('\N{KELVIN SIGN}ea', None, None, 'barla', None, None),
+        )
+        for language, script, region, suffix, expected_variants, expected_tag in cases:
+            prefix = tuple(filter(None, (language, script, region)))
+            codes = tuple(suffix.split('-'))
+            source = '-'.join((*prefix, *codes))
+            with self.subTest(source=source):
+                parsed = iana.LanguageTag(source)
+                structured = iana.LanguageTag(
+                    language=language, script=script, region=region, variants=codes
+                )
+                direct = variant.VariantCollection(codes, prefix)
+                for variants in (direct, parsed.variants, structured.variants):
+                    self.assertEqual(variants.is_valid, expected_variants is not None)
+                    if expected_variants is None:
+                        with self.assertRaises(ValueError):
+                            str(variants)
+                    else:
+                        self.assertEqual(str(variants), expected_variants)
+                for tag in (parsed, structured):
+                    self.assertEqual(tag.is_valid, expected_tag is not None)
+                    if expected_tag is None:
+                        with self.assertRaises(ValueError):
+                            str(tag)
+                    else:
+                        self.assertEqual(str(tag), expected_tag)
+
     def test_distinguishes_variant_syntax_from_registration(self) -> None:
         """
         Preserve invalid component values and enforce uniqueness and prefixes.
