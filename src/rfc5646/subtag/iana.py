@@ -385,7 +385,7 @@ class LanguageTag:
             private_use,
         )
         self._variant_codes = None if variants is None else tuple(variants)
-        self._variant_prefix = tuple(value.lower() for value in components[:4] if value)
+        self._variant_prefix = tuple(filter(None, components[:4]))
         if tag is not None:
             if grandfathered is not None or any(
                 part is not None for part in components
@@ -459,15 +459,15 @@ class LanguageTag:
     def _variants(self) -> VariantCollection:
         if self._tag.isascii() and self._tag in GRANDFATHERED:
             return VariantCollection((), ())
-        match = (
-            _TAG_PATTERN.fullmatch(self._tag.lower()) if self._tag.isascii() else None
-        )
+        match = _TAG_PATTERN.fullmatch(self._tag.lower())
         prefix = self._variant_prefix
         codes = self._variant_codes
         if match is not None:
-            prefix = tuple(filter(None, match.groups('')[:4]))
+            # Use the match only for boundaries so Unicode lookalikes stay intact.
+            start, end = match.span(5)
+            prefix = tuple(self._tag[:start].split('-'))
             if codes is None:
-                codes = tuple(match.group(5).split('-')[1:])
+                codes = tuple(self._tag[start:end].split('-')[1:])
         return VariantCollection(codes or (), prefix)
 
     @cached_property

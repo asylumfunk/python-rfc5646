@@ -88,9 +88,13 @@ class VariantCollection(Mapping[str, VariantSubtag]):
     def __init__(self, codes: tuple[str, ...], prefix: tuple[str, ...]) -> None:
         """
         Keep the original sequence for validation and index its first occurrences.
+
+        Lowercase only ASCII prefix subtags to avoid folding Unicode lookalikes.
         """
         self._codes = codes
-        self._prefix = prefix
+        self._prefix = tuple(
+            part.lower() if part.isascii() else part for part in prefix
+        )
         entries: dict[str, VariantSubtag] = {}
         for code in codes:
             if not code.isascii():
