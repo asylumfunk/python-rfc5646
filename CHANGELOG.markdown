@@ -13,6 +13,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Share variant syntax and duplicate checks between language tags and
+  transformed content extensions.
 - Move variant handling into `rfc5646.subtag.variant` and retain the existing
   IANA imports.
 

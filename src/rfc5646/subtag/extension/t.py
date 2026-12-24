@@ -21,6 +21,7 @@ from rfc5646.subtag.extension.common import select_registered_value
 from rfc5646.subtag.iana import _TAG_PATTERN
 from rfc5646.subtag.iana import GRANDFATHERED
 from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.variant import are_variant_codes_well_formed
 
 SNAPSHOT_DIRECTORY = Path(__file__).resolve().parents[2] / 'data/cldr/common/bcp47'
 SNAPSHOT_NAMES = (
@@ -112,7 +113,7 @@ class TransformedLanguageTag(LanguageTag):
         return (
             not extensions
             and not private
-            and len(variant_codes) == len(set(variant_codes))
+            and are_variant_codes_well_formed(variant_codes)
             and _SOURCE.fullmatch('-'.join(filter(None, (language, extlang))))
             is not None
         )

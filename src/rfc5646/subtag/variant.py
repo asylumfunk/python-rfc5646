@@ -5,6 +5,7 @@ Validate and render RFC 5646 variant subtags.
 import re
 from collections.abc import Iterator
 from collections.abc import Mapping
+from collections.abc import Sequence
 
 from rfc5646.subtag._registry import RegistryCollection
 from rfc5646.subtag._registry import _preferred_code
@@ -13,6 +14,19 @@ from rfc5646.subtag._registry import load_bundled_registry
 
 VARIANT_SYNTAX = r'(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3})'
 _VARIANT_PATTERN = re.compile(VARIANT_SYNTAX)
+
+
+def _is_variant_code(code: str) -> bool:
+    return code.isascii() and _VARIANT_PATTERN.fullmatch(code.lower()) is not None
+
+
+def are_variant_codes_well_formed(codes: Sequence[str]) -> bool:
+    """
+    Check variant syntax and case-insensitive uniqueness without registry lookups.
+    """
+    return all(_is_variant_code(code) for code in codes) and len(codes) == len(
+        {code.lower() for code in codes}
+    )
 
 
 class VariantSubtag(_Subtag):
@@ -28,9 +42,7 @@ class VariantSubtag(_Subtag):
         """
         Check the syntax of the variant code.
         """
-        return self.code.isascii() and bool(
-            _VARIANT_PATTERN.fullmatch(self.code.lower())
-        )
+        return _is_variant_code(self.code)
 
     @property
     def is_valid(self) -> bool:
@@ -105,9 +117,7 @@ class VariantCollection(Mapping[str, VariantSubtag]):
         """
         Check syntax and case-insensitive uniqueness.
         """
-        return len(self._codes) == len(self) and all(
-            entry.is_well_formed for entry in self._entries.values()
-        )
+        return are_variant_codes_well_formed(self._codes)
 
     @property
     def is_valid(self) -> bool:
