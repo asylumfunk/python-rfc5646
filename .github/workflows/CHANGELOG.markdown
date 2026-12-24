@@ -27,6 +27,7 @@ but _exclude_ changes that would require a package version increment:
 
 ### Changed
 
+- Include the package version in release candidate preparation commit subjects.
 
 ### Fixed
 

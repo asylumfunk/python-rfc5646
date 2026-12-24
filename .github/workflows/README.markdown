@@ -99,6 +99,8 @@
 - Development merges approved changes into `main`.
 - Nomination prepares a frozen source revision from `main` in isolation,
   creating one metadata commit when a version increase is needed.
+    - Preparation commits for nominations and hotfixes use
+      `chore(release): prepare release candidate, vX.Y.Z`.
     - Preflight blocks while an active candidate or nomination PR exists,
       or current production has yet to be reconciled into the source.
     - Preparation validates distributions and submission checks the recorded
