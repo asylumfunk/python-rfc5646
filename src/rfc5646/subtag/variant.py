@@ -122,16 +122,18 @@ class VariantCollection(Mapping[str, VariantSubtag]):
     @property
     def is_valid(self) -> bool:
         """
-        Check syntax, registration, and the prefixes in input order.
+        Check syntax, registration, prefix compatibility, and canonical uniqueness.
         """
         if not self.is_well_formed:
             return False
         preceding = list(self._prefix)
+        canonical_codes: set[str] = set()
         for code, entry in self._entries.items():
             if not entry.is_valid or not entry.matches_prefix(preceding):
                 return False
+            canonical_codes.add(entry.canonical_code)
             preceding.append(code)
-        return True
+        return len(canonical_codes) == len(self._entries)
 
     def __str__(self) -> str:
         """

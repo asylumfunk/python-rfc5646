@@ -23,6 +23,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Reject language tags and variant collections with duplicate variant codes
+  after resolving IANA preferred values.
 - Reject case-insensitive duplicate identifiers within each IANA record type.
 - Reject non-ASCII lookup keys in IANA registry collections.
 
