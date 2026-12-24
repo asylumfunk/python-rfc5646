@@ -71,6 +71,45 @@ class IanaSubtagRegistryTests(TestCase):
         )
         return self._fixture_registry(path)
 
+    def test_snapshot_rejects_duplicate_identifiers_with_different_case(self) -> None:
+        """
+        Check whole tags, subtags, and overlapping ranges before indexing.
+        """
+        path = self.root / 'duplicates.txt'
+        cases = (
+            ('variant', 'Subtag', 'rozaj', 'ROZAJ'),
+            ('grandfathered', 'Tag', 'i-klingon', 'I-KLINGON'),
+            ('language', 'Subtag', 'qaa..qab', 'QAB'),
+            ('region', 'Subtag', 'qm', 'QM..QN'),
+            ('script', 'Subtag', 'Qaaa..Qabx', 'qaaa..qabx'),
+        )
+        for kind, field, first, second in cases:
+            with self.subTest(kind=kind, first=first, second=second):
+                path.write_text(
+                    'File-Date: 2026-11-18\n%%\n'
+                    'Type: language\nSubtag: en\nDescription: English\n'
+                    f'%%\nType: {kind}\n{field}: {first}\nDescription: First\n'
+                    f'%%\nType: {kind}\n{field}: {second}\nDescription: Second\n',
+                    encoding='utf-8',
+                )
+                with self.assertRaisesRegex(ValueError, f'duplicate {kind}'):
+                    iana.read_registry_snapshot(path)
+
+    def test_snapshot_preserves_spelling_across_record_types(self) -> None:
+        """
+        Allow the same identifier in separate record types.
+        """
+        path = self.root / 'codes.txt'
+        path.write_text(
+            'File-Date: 2026-11-18\n%%\n'
+            'Type: language\nSubtag: YUE\nDescription: Cantonese\n'
+            '%%\nType: extlang\nSubtag: yue\nDescription: Cantonese\n',
+            encoding='utf-8',
+        )
+        _, records = iana.read_registry_snapshot(path)
+        self.assertIn('YUE', records['language'])
+        self.assertIn('yue', records['extlang'])
+
     def test_links_expanded_private_use_scripts(self) -> None:
         """
         Resolve every individual private-use subtag with its IANA metadata.

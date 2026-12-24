@@ -23,6 +23,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Reject case-insensitive duplicate identifiers within each IANA record type.
 - Reject non-ASCII lookup keys in IANA registry collections.
 
 ## [0.3.1] - 2026-12-24

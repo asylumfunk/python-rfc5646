@@ -48,6 +48,7 @@ def read_registry_snapshot(
         raise ValueError(f'{path}: invalid IANA registry file date.') from error
 
     registry: Registry = {}
+    seen_codes: dict[str, set[str]] = {}
     for block in re.split(r'^%%$', data, flags=re.MULTILINE):
         fields: RegistryRecord = {}
         field = ''
@@ -68,16 +69,18 @@ def read_registry_snapshot(
                 raise ValueError(f'{path}: registry record is missing required fields.')
             if kind in ('language', 'region'):
                 codes = expand_alpha_range(code, width=3 if kind == 'language' else 2)
-            elif not include_ranges and '..' in code:
-                continue
             else:
                 codes = (code,)
-            entries = registry.setdefault(kind, {})
+            seen = seen_codes.setdefault(kind, set())
             for entry_code in codes:
-                if entry_code in entries:
+                key = entry_code.lower()
+                if key in seen:
                     raise ValueError(
                         f'{path}: duplicate {kind} registry record {entry_code}.'
                     )
+                seen.add(key)
+                if not include_ranges and '..' in entry_code:
+                    continue
                 entry = fields
                 if entry_code != code:
                     entry = dict(
@@ -86,7 +89,7 @@ def read_registry_snapshot(
                             entry_code,
                         ],
                     )
-                entries[entry_code] = entry
+                registry.setdefault(kind, {})[entry_code] = entry
     if not registry.get('language'):
         raise ValueError(f'{path}: no primary language records.')
     return file_date, registry
