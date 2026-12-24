@@ -572,14 +572,17 @@ def prepare_changelog(
     if value in indexed:
         raise ValueError(f'Changelog already contains {value}.')
     unreleased = indexed.get('Unreleased')
-    notes = unreleased['notes'].strip() if unreleased else ''
+    notes = unreleased['notes'] if unreleased else ''
+    notes = re.sub(
+        r'^### [^\n]*(?:\n[^\S\n]*)*(?=^### |\Z)', '', notes, flags=re.M
+    ).strip()
     if not re.search(r'^\s*[-*+] |^\s*\d+\. |^(?!\s*#)\S', notes, re.M):
         notes = '\n'.join(
             f'- {message.splitlines()[0]}'
             for message in messages
             if is_ci_commit(message) == (path == CI_CHANGELOG_PATH)
         )
-    entry = f'## [Unreleased]\n\n## [{value}] - {date}\n\n{notes}\n\n'
+    entry = f'## [Unreleased]\n\n## [{value}] - {date}\n\n{notes}'.rstrip() + '\n\n'
     body = replace_unreleased_section(body, unreleased, entry)
     repository = tomllib.loads(PROJECT_METADATA_PATH.read_text())['project']['urls'][
         'Repository'
