@@ -23,6 +23,9 @@ CLDR keyword registrations.
 
 ## Variant subtags
 
+The variant record and collection types live in `rfc5646.subtag.variant`.
+They are also available from `rfc5646.subtag.iana`.
+
 `LanguageTag.variants` is a read-only mapping of lowercase codes to
 `VariantSubtag` records. It preserves input order and supports case-insensitive
 lookup. Use `variants.is_well_formed` to check syntax and uniqueness, and

@@ -1,0 +1,132 @@
+"""
+Validate and render RFC 5646 variant subtags.
+"""
+
+import re
+from collections.abc import Iterator
+from collections.abc import Mapping
+
+from rfc5646.subtag._registry import RegistryCollection
+from rfc5646.subtag._registry import _preferred_code
+from rfc5646.subtag._registry import _Subtag
+from rfc5646.subtag._registry import load_bundled_registry
+
+VARIANT_SYNTAX = r'(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3})'
+_VARIANT_PATTERN = re.compile(VARIANT_SYNTAX)
+
+
+class VariantSubtag(_Subtag):
+    """
+    Represent a variant subtag.
+    """
+
+    __slots__ = ()
+    type = 'variant'
+
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Check the syntax of the variant code.
+        """
+        return self.code.isascii() and bool(
+            _VARIANT_PATTERN.fullmatch(self.code.lower())
+        )
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check syntax and IANA registration.
+        """
+        return self.is_well_formed and self.code in VARIANTS
+
+    def matches_prefix(self, preceding: list[str]) -> bool:
+        """
+        Check the registry prefixes against the preceding lowercase subtags.
+        """
+        return (
+            not self.prefixes
+            or bool(preceding)
+            and any(_matches_prefix(preceding, prefix) for prefix in self.prefixes)
+        )
+
+    @property
+    def canonical_code(self) -> str:
+        """
+        Return the lowercase code after resolving IANA Preferred-Value records.
+        """
+        return _preferred_code(self.code, VARIANTS).lower()
+
+
+VARIANTS = RegistryCollection(load_bundled_registry, VariantSubtag)
+
+
+def _matches_prefix(before: list[str], prefix: str) -> bool:
+    wanted = prefix.lower().split('-')
+    if wanted[0] != before[0]:
+        return False
+    remaining = iter(before[1:])
+    return all(part in remaining for part in wanted[1:])
+
+
+class VariantCollection(Mapping[str, VariantSubtag]):
+    """
+    Index the variants of a language tag in their original order.
+    """
+
+    def __init__(self, codes: tuple[str, ...], prefix: tuple[str, ...]) -> None:
+        """
+        Keep the original sequence for validation and index its first occurrences.
+        """
+        self._codes = codes
+        self._prefix = prefix
+        entries: dict[str, VariantSubtag] = {}
+        for code in codes:
+            if not code.isascii():
+                continue
+            key = code.lower()
+            if key not in entries:
+                record = VARIANTS.get(key)
+                entries[key] = record or VariantSubtag(code, (), None)
+        self._entries = entries
+
+    def __getitem__(self, code: str) -> VariantSubtag:
+        if not isinstance(code, str) or not code.isascii():
+            raise KeyError(code)
+        return self._entries[code.lower()]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._entries)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Check syntax and case-insensitive uniqueness.
+        """
+        return len(self._codes) == len(self) and all(
+            entry.is_well_formed for entry in self._entries.values()
+        )
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check syntax, registration, and the prefixes in input order.
+        """
+        if not self.is_well_formed:
+            return False
+        preceding = list(self._prefix)
+        for code, entry in self._entries.items():
+            if not entry.is_valid or not entry.matches_prefix(preceding):
+                return False
+            preceding.append(code)
+        return True
+
+    def __str__(self) -> str:
+        """
+        Render the canonical variant sequence without a leading hyphen.
+        """
+        if not self.is_valid:
+            raise ValueError('Invalid language tag variants.')
+        return '-'.join(entry.canonical_code for entry in self._entries.values())

@@ -13,7 +13,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Move variant handling into `rfc5646.subtag.variant` and retain the existing
+  IANA imports.
+
 ### Fixed
+
+- Reject non-ASCII lookup keys in IANA registry collections.
 
 ## [0.3.1] - 2026-12-24
 

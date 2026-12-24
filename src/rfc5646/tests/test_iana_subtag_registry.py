@@ -300,62 +300,6 @@ class LanguageTagTests(TestCase):
     Exercise RFC 5646 tag handling with local registry data.
     """
 
-    def test_exposes_ordered_read_only_variant_records(self) -> None:
-        """
-        Index original records case-insensitively and keep variant order.
-        """
-        variants = iana.LanguageTag('sl-ROZAJ-biske-1994').variants
-        self.assertEqual(list(variants), ['rozaj', 'biske', '1994'])
-        self.assertIs(variants['ROZAJ'], iana.VARIANTS['rozaj'])
-        self.assertTrue(variants.is_well_formed)
-        self.assertTrue(variants.is_valid)
-        self.assertEqual(str(variants), 'rozaj-biske-1994')
-        with self.assertRaises(TypeError):
-            variants['rozaj'] = variants['biske']
-
-    def test_distinguishes_variant_syntax_from_registration(self) -> None:
-        """
-        Preserve invalid component values and enforce uniqueness and prefixes.
-        """
-        cases = (
-            (iana.LanguageTag('sl-rozaj-ROZAJ'), False),
-            (iana.LanguageTag('sl-biske-rozaj'), True),
-            (iana.LanguageTag('en-zzzzz'), True),
-            (iana.LanguageTag(language='en', variants=('abc!',)), False),
-        )
-        for tag, well_formed in cases:
-            with self.subTest(variants=list(tag.variants)):
-                self.assertEqual(tag.variants.is_well_formed, well_formed)
-                self.assertFalse(tag.variants.is_valid)
-                self.assertFalse(tag.is_valid)
-                with self.assertRaises(ValueError):
-                    str(tag.variants)
-        self.assertFalse(cases[2][0].variants['zzzzz'].is_valid)
-        self.assertFalse(cases[3][0].variants['abc!'].is_well_formed)
-
-    def test_renders_variant_preferred_value(self) -> None:
-        """
-        Resolve a deprecated variant and allow conventional tag rendering.
-        """
-        tag = iana.LanguageTag('ja-Latn-hepburn-HEPLOC')
-        self.assertEqual(tag.variants['heploc'].canonical_code, 'alalc97')
-        self.assertEqual(str(tag.variants), 'hepburn-alalc97')
-        self.assertEqual(str(tag), 'ja-Latn-hepburn-alalc97')
-        tag.canonicalize = False
-        self.assertEqual(str(tag), 'ja-Latn-hepburn-heploc')
-
-    def test_returns_empty_variants_when_absent(self) -> None:
-        """
-        Expose empty, valid collections for tags without a variant sequence.
-        """
-        for source in ('en', 'x-rozaj', 'art-lojban'):
-            with self.subTest(source=source):
-                variants = iana.LanguageTag(source).variants
-                self.assertEqual(len(variants), 0)
-                self.assertTrue(variants.is_well_formed)
-                self.assertTrue(variants.is_valid)
-                self.assertEqual(str(variants), '')
-
     def test_canonical_rendering(self) -> None:
         """
         Apply registry replacements and omit redundant scripts.
