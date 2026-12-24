@@ -27,6 +27,7 @@ but _exclude_ changes that would require a package version increment:
 
 ### Changed
 
+- Use the version tag as the GitHub Release title.
 - Use `MERGE_TOKEN` for GitHub release creation and reference-data submission
   with read-only built-in workflow token permissions.
 

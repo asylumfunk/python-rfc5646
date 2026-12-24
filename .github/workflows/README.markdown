@@ -139,6 +139,7 @@
   matching changelog entry with underlined category headings.
     - The tag triggers PyPI publication. Successful publication enables
       documentation deployment and GitHub Release creation.
+    - The GitHub Release uses the version tag (`vX.Y.Z`) as its title.
     - After GitHub Release creation, automation submits eligible integration PRs.
 
 Candidate preparation, merge and post-publication integration jobs share the
