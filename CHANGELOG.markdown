@@ -13,6 +13,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- `IanaSubtagRegistry()` now uses only the bundled IANA snapshot.
+  Remove the path argument when constructing a registry and replace
+  `iana.DEFAULT_PATH` with `iana.BUNDLED_REGISTRY_PATH`.
 - Share variant syntax and duplicate checks between language tags and
   transformed content extensions.
 - Move variant handling into `rfc5646.subtag.variant` and retain the existing

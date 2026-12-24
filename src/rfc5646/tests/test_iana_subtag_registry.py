@@ -34,6 +34,26 @@ class IanaSubtagRegistryTests(TestCase):
         self.iso_scripts = ScriptCollection(lambda: iso15924.load_scripts(iso_path))
         self.enterContext(patch.object(iso15924, 'SCRIPTS', self.iso_scripts))
 
+    def _fixture_registry(self, path: Path) -> iana.IanaSubtagRegistry:
+        def load() -> iana.Registry:
+            return iana.read_registry(path, include_ranges=True)
+
+        self.enterContext(patch.object(iana, 'BUNDLED_REGISTRY_PATH', path))
+        self.enterContext(patch.object(iana, '_load_bundled_registry', load))
+        variants = iana.RegistryCollection(load, iana.VariantSubtag)
+        with patch.object(iana, 'VARIANTS', variants):
+            return iana.IanaSubtagRegistry()
+
+    def test_registry_accepts_only_bundled_data(self) -> None:
+        """
+        Reject caller-selected snapshot paths and share the bundled variants.
+        """
+        with self.assertRaises(TypeError):
+            iana.IanaSubtagRegistry(self.root / 'other.txt')
+        with self.assertRaises(TypeError):
+            iana.IanaSubtagRegistry(path=self.root / 'other.txt')
+        self.assertIs(iana.IanaSubtagRegistry().variants, iana.VARIANTS)
+
     def script_registry(self, script_codes: tuple[str, ...]) -> iana.IanaSubtagRegistry:
         """
         Build a registry containing the requested script records.
@@ -49,7 +69,7 @@ class IanaSubtagRegistryTests(TestCase):
             ),
             encoding='utf-8',
         )
-        return iana.IanaSubtagRegistry(path)
+        return self._fixture_registry(path)
 
     def test_links_expanded_private_use_scripts(self) -> None:
         """
@@ -158,7 +178,7 @@ class IanaSubtagRegistryTests(TestCase):
             """
         )
         path = Path(self.enterContext(TemporaryDirectory())) / 'registry.txt'
-        registry = iana.IanaSubtagRegistry(path)
+        registry = self._fixture_registry(path)
         path.write_text(snapshot, encoding='utf-8')
 
         self.assertIsInstance(registry.languages['EN'], iana.LanguageSubtag)
@@ -251,7 +271,7 @@ class IanaSubtagRegistryTests(TestCase):
                     encoding='utf-8',
                 )
                 with self.assertRaisesRegex(ValueError, rf'languages\.txt.*{code}'):
-                    len(iana.IanaSubtagRegistry(path).languages)
+                    len(self._fixture_registry(path).languages)
 
     def test_bundled_region_links_preserve_exact_codes(self) -> None:
         """
@@ -279,7 +299,7 @@ class IanaSubtagRegistryTests(TestCase):
             'Type: region\nSubtag: 000\nDescription: Missing region\n',
             encoding='utf-8',
         )
-        registry = iana.IanaSubtagRegistry(path)
+        registry = self._fixture_registry(path)
         with self.assertRaisesRegex(ValueError, r'regions\.txt.*000'):
             len(registry.regions)
 
@@ -289,7 +309,7 @@ class IanaSubtagRegistryTests(TestCase):
         """
         path = Path(self.enterContext(TemporaryDirectory())) / 'registry.txt'
         path.write_text('Invalid header\n', encoding='utf-8')
-        registry = iana.IanaSubtagRegistry(path)
+        registry = self._fixture_registry(path)
 
         with self.assertRaisesRegex(ValueError, 'invalid IANA registry header'):
             len(registry.languages)

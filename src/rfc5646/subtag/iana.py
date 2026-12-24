@@ -10,7 +10,6 @@ from collections.abc import Iterator
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cached_property
-from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -20,16 +19,16 @@ from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
 from rfc5646.script import iso15924
-from rfc5646.subtag._registry import DEFAULT_PATH as DEFAULT_PATH
+from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
 from rfc5646.subtag._registry import RegistryCollection as RegistryCollection
 from rfc5646.subtag._registry import RegistryEntry as RegistryEntry
 from rfc5646.subtag._registry import RegistryRecord as RegistryRecord
+from rfc5646.subtag._registry import _load_bundled_registry
 from rfc5646.subtag._registry import _preferred_code
 from rfc5646.subtag._registry import _Subtag
 from rfc5646.subtag._registry import _WholeTag
-from rfc5646.subtag._registry import load_bundled_registry
 from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
@@ -257,65 +256,54 @@ class RedundantTag(_WholeTag):
 
 class IanaSubtagRegistry:
     """
-    Share one local registry snapshot across the seven record collections.
+    Expose the seven record collections from the bundled IANA snapshot.
     """
 
-    def __init__(self, path: Path = DEFAULT_PATH) -> None:
+    def __init__(self) -> None:
         """
-        Set up lazy collections for the selected local file.
+        Set up lazy collections for the bundled registry.
         """
-        self._path = path
         self.languages = RegistryCollection(
-            self._load, LanguageSubtag, validate=self._validate_language
+            _load_bundled_registry, LanguageSubtag, validate=self._validate_language
         )
-        self.extlangs = RegistryCollection(self._load, ExtlangSubtag)
+        self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
         self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
         self.regions = RegistryCollection(
-            self._load, RegionSubtag, validate=self._validate_region
+            _load_bundled_registry, RegionSubtag, validate=self._validate_region
         )
-        self.variants = (
-            VARIANTS
-            if path == DEFAULT_PATH
-            else RegistryCollection(self._load, VariantSubtag)
+        self.variants = VARIANTS
+        self.grandfathered = RegistryCollection(
+            _load_bundled_registry, GrandfatheredTag
         )
-        self.grandfathered = RegistryCollection(self._load, GrandfatheredTag)
-        self.redundant = RegistryCollection(self._load, RedundantTag)
-
-    @cached_property
-    def _records(self) -> Registry:
-        if self._path == DEFAULT_PATH:
-            return load_bundled_registry()
-        return read_registry(self._path, include_ranges=True)
-
-    def _load(self) -> Registry:
-        return self._records
+        self.redundant = RegistryCollection(_load_bundled_registry, RedundantTag)
 
     def _validate_region(self, entry: RegionSubtag) -> None:
         try:
             entry.region
         except ValueError as error:
-            raise ValueError(f'{self._path}: {error}') from error
+            raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 
     def _validate_language(self, entry: LanguageSubtag) -> None:
         try:
             entry.language
         except ValueError as error:
-            raise ValueError(f'{self._path}: {error}') from error
+            raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 
     def _load_scripts(self) -> Registry:
         scripts: dict[str, RegistryRecord] = {}
         seen: set[str] = set()
-        for code, fields in self._records.get('script', {}).items():
+        for code, fields in _load_bundled_registry().get('script', {}).items():
             for expanded in expand_alpha_range(code, width=4):
                 entry_code = expanded.title() if expanded != code else code
                 key = entry_code.lower()
                 if key in seen:
                     raise ValueError(
-                        f'{self._path}: duplicate script registry record {entry_code}.'
+                        f'{BUNDLED_REGISTRY_PATH}: duplicate script registry record '
+                        f'{entry_code}.'
                     )
                 if entry_code not in iso15924.SCRIPTS:
                     raise ValueError(
-                        f'{self._path}: script subtag {entry_code} '
+                        f'{BUNDLED_REGISTRY_PATH}: script subtag {entry_code} '
                         'has no ISO 15924 record.'
                     )
                 seen.add(key)

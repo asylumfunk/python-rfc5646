@@ -17,7 +17,7 @@ from typing import TypeVar
 from rfc5646.common import REFERENCE_DIRECTORY
 from rfc5646.common.codes import expand_alpha_range
 
-DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iana-subtag-registry.txt'
+BUNDLED_REGISTRY_PATH = REFERENCE_DIRECTORY / 'language_iana-subtag-registry.txt'
 
 RegistryRecord = dict[str, list[str]]
 Registry = dict[str, dict[str, RegistryRecord]]
@@ -216,7 +216,7 @@ class RegistryCollection(Mapping[str, EntryT]):
 
 def _preferred_code(code: str, entries: Mapping[str, RegistryEntry]) -> str:
     seen: set[str] = set()
-    while (entry := entries.get(code)) is not None and entry.preferred_value:
+    while (entry := entries.get(code.lower())) is not None and entry.preferred_value:
         key = code.lower()
         if key in seen:
             raise ValueError('IANA Preferred-Value cycle.')
@@ -226,8 +226,8 @@ def _preferred_code(code: str, entries: Mapping[str, RegistryEntry]) -> str:
 
 
 @cache
-def load_bundled_registry() -> Registry:
+def _load_bundled_registry() -> Registry:
     """
     Share the bundled snapshot across the default registry collections.
     """
-    return read_registry(DEFAULT_PATH, include_ranges=True)
+    return read_registry(BUNDLED_REGISTRY_PATH, include_ranges=True)

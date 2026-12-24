@@ -8,9 +8,9 @@ from collections.abc import Mapping
 from collections.abc import Sequence
 
 from rfc5646.subtag._registry import RegistryCollection
+from rfc5646.subtag._registry import _load_bundled_registry
 from rfc5646.subtag._registry import _preferred_code
 from rfc5646.subtag._registry import _Subtag
-from rfc5646.subtag._registry import load_bundled_registry
 
 VARIANT_SYNTAX = r'(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3})'
 _VARIANT_PATTERN = re.compile(VARIANT_SYNTAX)
@@ -69,7 +69,7 @@ class VariantSubtag(_Subtag):
         return _preferred_code(self.code, VARIANTS).lower()
 
 
-VARIANTS = RegistryCollection(load_bundled_registry, VariantSubtag)
+VARIANTS = RegistryCollection(_load_bundled_registry, VariantSubtag)
 
 
 def _matches_prefix(before: list[str], prefix: str) -> bool:

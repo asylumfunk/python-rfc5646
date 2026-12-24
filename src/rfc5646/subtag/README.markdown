@@ -25,6 +25,7 @@ CLDR keyword registrations.
 
 The variant record and collection types live in `rfc5646.subtag.variant`.
 They are also available from `rfc5646.subtag.iana`.
+Variant registration and preferred values always use the bundled IANA registry.
 
 `LanguageTag.variants` is a read-only mapping of lowercase codes to
 `VariantSubtag` records. It preserves input order and supports case-insensitive
@@ -40,6 +41,10 @@ assert str(tag.variants) == 'rozaj-biske'
 ```
 
 ## Registry lookups
+
+Use `IanaSubtagRegistry()` without arguments. All seven collections use the
+same bundled snapshot, loaded on first access. To inspect a separate file,
+`read_registry_snapshot(path)` returns its date and raw records independently.
 
 `rfc5646.subtag.iana` exposes `LANGUAGES`, `EXTLANGS`, `SCRIPTS`,
 `REGIONS`, `VARIANTS`, `GRANDFATHERED`, and `REDUNDANT` as read-only,

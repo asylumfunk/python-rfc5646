@@ -2,16 +2,17 @@
 Test RFC 5646 variant subtags and their integration with language tags.
 """
 
+from copy import copy
 from copy import deepcopy
-from pathlib import Path
+from dataclasses import asdict
 from pickle import dumps
 from pickle import loads
 from subprocess import run
 from sys import executable
-from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from rfc5646.subtag import iana
+from rfc5646.subtag import variant
 
 
 class VariantSubtagTests(TestCase):
@@ -48,6 +49,16 @@ class VariantSubtagTests(TestCase):
                 check=True,
             )
 
+    def test_public_modules_keep_cached_snapshot_private(self) -> None:
+        """
+        Public snapshot reads expose independent data.
+        """
+        for module in (iana, variant):
+            self.assertFalse(hasattr(module, 'load_bundled_registry'))
+        snapshot = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
+        snapshot['variant'].pop('rozaj')
+        self.assertTrue(iana.LanguageTag('sl-rozaj').is_valid)
+
     def test_cached_variants_survive_tag_serialization(self) -> None:
         """
         Accessing variants preserves copying, pickling, and read-only lookups.
@@ -73,23 +84,56 @@ class VariantSubtagTests(TestCase):
         self.assertFalse(invalid.variants.is_well_formed)
         self.assertNotIn('biske', invalid.variants)
 
-    def test_custom_variant_snapshot_is_independent(self) -> None:
+    def test_bundled_variants_survive_copying_and_pickling(self) -> None:
         """
-        Read variant records from a custom snapshot without changing bundled records.
+        Preserve public fields and preferred values through serialization.
         """
-        root = Path(self.enterContext(TemporaryDirectory()))
-        path = root / 'variants.txt'
-        path.write_text(
-            'File-Date: 2026-11-18\n%%\n'
-            'Type: language\nSubtag: en\nDescription: English\n'
-            '%%\nType: variant\nSubtag: rozaj\nDescription: Custom record\n',
-            encoding='utf-8',
-        )
-        custom = iana.IanaSubtagRegistry(path).variants
-        self.assertEqual(custom['rozaj'].descriptions, ('Custom record',))
-        self.assertIsNot(custom['rozaj'], iana.VARIANTS['rozaj'])
-        self.assertNotIn('biske', custom)
-        self.assertIn('biske', iana.VARIANTS)
+        record = iana.VARIANTS['heploc']
+        self.assertIs(record, iana.VARIANTS['HEPLOC'])
+        for restored in (copy(record), deepcopy(record), loads(dumps(record))):
+            self.assertEqual(asdict(restored), asdict(record))
+            self.assertTrue(restored.is_valid)
+            self.assertEqual(restored.canonical_code, 'alalc97')
+
+    def test_direct_records_consult_bundled_variants_after_copying(self) -> None:
+        """
+        Preserve fallback lookups for directly constructed records.
+        """
+        known = iana.VariantSubtag('HEPLOC', (), None)
+        unknown = iana.VariantSubtag('ZZZZZ', (), None)
+        for record in (known, deepcopy(known), loads(dumps(known))):
+            self.assertTrue(record.is_valid)
+            self.assertEqual(record.canonical_code, 'alalc97')
+        self.assertFalse(loads(dumps(unknown)).is_valid)
+        self.assertEqual(unknown.canonical_code, 'zzzzz')
+
+    def test_validation_callback_uses_bundled_registration(self) -> None:
+        """
+        Local metadata cannot override the bundled variant registrations.
+        """
+        validated_codes: list[str] = []
+
+        def validate(record: iana.VariantSubtag) -> None:
+            self.assertEqual(record.is_valid, record.code == 'heploc')
+            validated_codes.append(record.canonical_code)
+
+        def load() -> iana.Registry:
+            return {
+                'variant': {
+                    'heploc': {
+                        'Description': ['Source'],
+                        'Preferred-Value': ['zzzzz'],
+                    },
+                    'zzzzz': {
+                        'Description': ['Unknown'],
+                    },
+                },
+            }
+
+        entries = iana.RegistryCollection(load, iana.VariantSubtag, validate=validate)
+        self.assertEqual(validated_codes, [])
+        self.assertIs(entries['heploc'], entries['HEPLOC'])
+        self.assertEqual(validated_codes, ['alalc97', 'zzzzz'])
 
     def test_exposes_ordered_read_only_variant_records(self) -> None:
         """
