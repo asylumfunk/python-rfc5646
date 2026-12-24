@@ -55,7 +55,7 @@ class ReleaseTests(unittest.TestCase):
             release.remove_published_notes(notes, published),
             '### Added\n\n'
             '- short\n'
-            '- multiline\n  different continuation\n'
+            '- multiline\n  different continuation\n\n'
             '### Fixed\n\n'
             '- exact\n'
             '- new development',
@@ -311,12 +311,16 @@ class ReleaseTests(unittest.TestCase):
             )
             release.CHANGELOG_PATH.write_text(
                 '# Changelog\n\nIntroductory text.\n\n'
-                '## [Unreleased]\n\n### Added\n\n'
+                '## [Unreleased]\n\n### Added\n\n### Removed\n\n### Changed\n\n'
                 '- Locale support with\n  continued text.\n\n'
-                '### Fixed\n\n- Validation.\n\n'
+                '### Fixed\n\n'
                 '## [0.2.0] - 2026-12-19\n\n- Older release.\n\n'
                 '[Unreleased]: https://example.com/repo/compare/v0.2.0...HEAD\n'
                 '[0.2.0]: https://example.com/repo/releases/tag/v0.2.0\n'
+            )
+            release.CI_CHANGELOG_PATH.parent.mkdir(parents=True)
+            release.CI_CHANGELOG_PATH.write_text(
+                '# Changelog\n\n## [Unreleased]\n\n### Fixed\n'
             )
             with patch(
                 'release.get_release_history', return_value=('0.2.0', ['feat: new'])
@@ -326,6 +330,9 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn('Introductory text.', text)
             self.assertIn('## [Unreleased]\n\n## [0.3.0]', text)
             self.assertIn('## [0.2.0] - 2026-12-19\n\n- Older release.', text)
+            ci = release.CI_CHANGELOG_PATH.read_text()
+            release.validate_changelogs('0.3.0', text, ci)
+            self.assertEqual(release.parse_changelog(ci)[2][1]['notes'].strip(), '')
             self.assertTrue(
                 text.endswith(
                     '[Unreleased]: https://example.com/repo/compare/v0.3.0...HEAD\n'
@@ -335,22 +342,27 @@ class ReleaseTests(unittest.TestCase):
             )
             with patch('release.git', return_value=text.encode()):
                 self.assertEqual(
+                    release.release_notes('v0.3.0'),
+                    '### Changed\n\n- Locale support with\n  continued text.',
+                )
+                self.assertEqual(
                     release.format_tag_message('v0.3.0'),
-                    'chore(release): v0.3.0\n\nAdded\n=====\n'
-                    '- Locale support with\n  continued text.\n\n'
-                    'Fixed\n=====\n- Validation.',
+                    'chore(release): v0.3.0\n\nChanged\n=======\n'
+                    '- Locale support with\n  continued text.',
                 )
 
     def test_release_log_falls_back_to_commit_history(self) -> None:
         """
-        Insert release notes from history when the unreleased section is missing.
+        Insert release notes from history when there are no unreleased notes.
         """
         with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
             release.PROJECT_METADATA_PATH.write_text(
                 '[project]\nversion = "0.1.0"\n[project.urls]\n'
                 'Repository = "https://example.com/repo"\n'
             )
-            release.CHANGELOG_PATH.write_text('# Changelog\n')
+            release.CHANGELOG_PATH.write_text(
+                '# Changelog\n\n## [Unreleased]\n\n### Added\n\n### Fixed\n'
+            )
             with patch(
                 'release.get_release_history',
                 return_value=(
@@ -371,6 +383,7 @@ class ReleaseTests(unittest.TestCase):
             text = release.CHANGELOG_PATH.read_text()
             self.assertIn('## [Unreleased]\n\n## [0.1.0]', text)
             self.assertIn('- feat: new', text)
+            self.assertNotIn('### ', text)
             ci = release.CI_CHANGELOG_PATH.read_text()
             self.assertIn('- ci: workflow', ci)
             self.assertIn('- build(ci): tools', ci)

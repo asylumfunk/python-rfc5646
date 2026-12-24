@@ -6,6 +6,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-24
+
+### Changed
+
+- Refactor extension access into read-only mappings, replacing extension fields
+  and dedicated LanguageTag extension properties.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
@@ -48,7 +55,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   ISO 3166-3, and UN M49.
 - Bundled script reference data from ISO 15924 and Unicode CLDR.
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/asylumfunk/python-rfc5646/releases/tag/v0.1.0

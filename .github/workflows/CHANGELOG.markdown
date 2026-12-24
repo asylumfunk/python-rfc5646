@@ -22,6 +22,24 @@ but _exclude_ changes that would require a package version increment:
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-24
+
+### Changed
+
+- Use the version tag as the GitHub Release title.
+- Use `MERGE_TOKEN` for GitHub release creation and reference-data submission
+  with read-only built-in workflow token permissions.
+
+### Fixed
+
+- Omit empty note categories from newly dated entries in both changelogs.
+- Attribute rocket-triggered merge authorship to the MERGE_TOKEN owner and
+  committer identity to the approving user.
+- Attribute CI-generated release metadata and reference-data commits to the
+  authenticated MERGE_TOKEN owner and use the configured Git identity locally.
+- Correct integration PR descriptions and preserve changelog category spacing
+  during release reconciliation.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
@@ -69,7 +87,8 @@ but _exclude_ changes that would require a package version increment:
 
 ## [0.1.0] - 2026-12-13
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/asylumfunk/python-rfc5646/releases/tag/v0.1.0
