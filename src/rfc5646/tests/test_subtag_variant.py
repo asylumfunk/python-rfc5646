@@ -59,6 +59,27 @@ class VariantSubtagTests(TestCase):
         snapshot['variant'].pop('rozaj')
         self.assertTrue(iana.LanguageTag('sl-rozaj').is_valid)
 
+    def test_variants_property_is_read_only(self) -> None:
+        """
+        Keep validation tied to the original variants before and after caching.
+        """
+        tag = iana.LanguageTag('en-zzzzz')
+        replacement = iana.LanguageTag('sl-rozaj').variants
+        with self.assertRaises(AttributeError):
+            tag.variants = replacement
+
+        original = tag.variants
+        with self.assertRaises(AttributeError):
+            tag.variants = replacement
+        with self.assertRaises(AttributeError):
+            del tag.variants
+
+        self.assertIs(tag.variants, original)
+        self.assertIn('zzzzz', tag.variants)
+        self.assertFalse(tag.is_valid)
+        with self.assertRaises(ValueError):
+            str(tag)
+
     def test_cached_variants_survive_tag_serialization(self) -> None:
         """
         Accessing variants preserves copying, pickling, and read-only lookups.
