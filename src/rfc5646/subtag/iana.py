@@ -6,25 +6,37 @@ from __future__ import annotations
 
 import re
 from collections import ChainMap
-from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
 from functools import cached_property
-from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
-from typing import ClassVar
-from typing import TypeVar
 
-from rfc5646.common import REFERENCE_DIRECTORY
 from rfc5646.common.codes import expand_alpha_range
 from rfc5646.language import iso639_1
 from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
 from rfc5646.script import iso15924
+from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
+from rfc5646.subtag._registry import EntryT as EntryT
+from rfc5646.subtag._registry import Registry as Registry
+from rfc5646.subtag._registry import RegistryCollection as RegistryCollection
+from rfc5646.subtag._registry import RegistryEntry as RegistryEntry
+from rfc5646.subtag._registry import RegistryRecord as RegistryRecord
+from rfc5646.subtag._registry import _load_bundled_registry
+from rfc5646.subtag._registry import _preferred_code
+from rfc5646.subtag._registry import _Subtag
+from rfc5646.subtag._registry import _WholeTag
+from rfc5646.subtag._registry import read_registry as read_registry
+from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
+from rfc5646.subtag._registry import registry_date as registry_date
+from rfc5646.subtag._registry import registry_value as registry_value
+from rfc5646.subtag.variant import VARIANT_SYNTAX
+from rfc5646.subtag.variant import VARIANTS as VARIANTS
+from rfc5646.subtag.variant import VariantCollection as VariantCollection
+from rfc5646.subtag.variant import VariantSubtag as VariantSubtag
 
 if TYPE_CHECKING:
     from rfc5646.geography import iso3166_1
@@ -34,138 +46,6 @@ if TYPE_CHECKING:
 if TYPE_CHECKING:
     from rfc5646.subtag.extension.t import TransformedExtension
     from rfc5646.subtag.extension.u import LocaleExtension
-
-
-DEFAULT_PATH = REFERENCE_DIRECTORY / 'language_iana-subtag-registry.txt'
-
-RegistryRecord = dict[str, list[str]]
-Registry = dict[str, dict[str, RegistryRecord]]
-
-
-def read_registry(path: Path, *, include_ranges: bool = False) -> Registry:
-    """
-    Read IANA records and expand private-use language and region ranges.
-    """
-    return read_registry_snapshot(path, include_ranges=include_ranges)[1]
-
-
-def read_registry_snapshot(
-    path: Path, *, include_ranges: bool = False
-) -> tuple[date, Registry]:
-    """
-    Read the file date and records from the same registry snapshot.
-    """
-    text = path.read_text(encoding='utf-8')
-    header, separator, data = text.partition('\n%%\n')
-    if not separator or not re.fullmatch(
-        r'File-Date: [0-9]{4}-[0-9]{2}-[0-9]{2}', header
-    ):
-        raise ValueError(f'{path}: invalid IANA registry header.')
-    try:
-        file_date = date.fromisoformat(header.removeprefix('File-Date: '))
-    except ValueError as error:
-        raise ValueError(f'{path}: invalid IANA registry file date.') from error
-
-    registry: Registry = {}
-    for block in re.split(r'^%%$', data, flags=re.MULTILINE):
-        fields: RegistryRecord = {}
-        field = ''
-        for line in block.splitlines():
-            if not line.strip():
-                continue
-            if line[0].isspace() and field:
-                fields[field][-1] = f'{fields[field][-1]} {line.strip()}'
-                continue
-            field, colon, value = line.partition(':')
-            if not colon or not field:
-                raise ValueError(f'{path}: invalid registry field {line!r}.')
-            fields.setdefault(field, []).append(value.strip())
-        if fields:
-            kind = registry_value(fields, 'Type')
-            code = registry_value(fields, 'Subtag') or registry_value(fields, 'Tag')
-            if not kind or not code or not registry_value(fields, 'Description'):
-                raise ValueError(f'{path}: registry record is missing required fields.')
-            if kind in ('language', 'region'):
-                codes = expand_alpha_range(code, width=3 if kind == 'language' else 2)
-            elif not include_ranges and '..' in code:
-                continue
-            else:
-                codes = (code,)
-            entries = registry.setdefault(kind, {})
-            for entry_code in codes:
-                if entry_code in entries:
-                    raise ValueError(
-                        f'{path}: duplicate {kind} registry record {entry_code}.'
-                    )
-                entry = fields
-                if entry_code != code:
-                    entry = dict(
-                        fields,
-                        Subtag=[
-                            entry_code,
-                        ],
-                    )
-                entries[entry_code] = entry
-    if not registry.get('language'):
-        raise ValueError(f'{path}: no primary language records.')
-    return file_date, registry
-
-
-def registry_value(fields: RegistryRecord, field: str) -> str:
-    """
-    Return the first value of an IANA field, or an empty string.
-    """
-    values = fields.get(field)
-    return values[0] if values else ''
-
-
-def registry_date(fields: RegistryRecord, field: str) -> date | None:
-    """
-    Convert an IANA registration or deprecation date when one is present.
-    """
-    value = registry_value(fields, field)
-    return date.fromisoformat(value) if value else None
-
-
-@dataclass(frozen=True, slots=True)
-class RegistryEntry:
-    """
-    Store the fields of an IANA registry entry, including repeatable fields.
-    """
-
-    type: ClassVar[str]
-    code: str
-    descriptions: tuple[str, ...]
-    added: date | None
-    deprecated: date | None = None
-    preferred_value: str | None = None
-    prefixes: tuple[str, ...] = ()
-    suppress_script: str | None = None
-    macrolanguage: str | None = None
-    scope: str | None = None
-    comments: tuple[str, ...] = ()
-
-
-class _Subtag(RegistryEntry):
-    __slots__ = ()
-
-    @property
-    def subtag(self) -> str:
-        """
-        Return the code of this subtag.
-        """
-        return self.code
-
-
-class _WholeTag(RegistryEntry):
-    __slots__ = ()
-
-    @property
-    def tag(self) -> str:
-        """
-        Return the registry's complete Tag value.
-        """
-        return self.code
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,15 +236,6 @@ class RegionSubtag(_Subtag):
         return None
 
 
-class VariantSubtag(_Subtag):
-    """
-    Represent a variant subtag.
-    """
-
-    __slots__ = ()
-    type = 'variant'
-
-
 class GrandfatheredTag(_WholeTag):
     """
     Represent a grandfathered language tag.
@@ -383,124 +254,56 @@ class RedundantTag(_WholeTag):
     type = 'redundant'
 
 
-EntryT = TypeVar('EntryT', bound=RegistryEntry)
-
-
-class RegistryCollection(Mapping[str, EntryT]):
-    """
-    Provide read-only, case-insensitive lookups by subtag or whole tag.
-    """
-
-    def __init__(
-        self,
-        load: Callable[[], Registry],
-        entry_type: type[EntryT],
-        *,
-        validate: Callable[[EntryT], None] | None = None,
-    ) -> None:
-        """
-        Defer loading records of the selected type until first access.
-        """
-        self._load = load
-        self._entry_type = entry_type
-        self._validate = validate
-
-    @cached_property
-    def _entries(self) -> dict[str, EntryT]:
-        entries = {
-            code.lower(): self._entry_type(
-                code=code,
-                descriptions=tuple(fields['Description']),
-                added=registry_date(fields, 'Added'),
-                deprecated=registry_date(fields, 'Deprecated'),
-                preferred_value=registry_value(fields, 'Preferred-Value') or None,
-                prefixes=tuple(fields.get('Prefix', ())),
-                suppress_script=registry_value(fields, 'Suppress-Script') or None,
-                macrolanguage=registry_value(fields, 'Macrolanguage') or None,
-                scope=registry_value(fields, 'Scope') or None,
-                comments=tuple(fields.get('Comments', ())),
-            )
-            for code, fields in self._load().get(self._entry_type.type, {}).items()
-        }
-        if self._validate is not None:
-            for entry in entries.values():
-                self._validate(entry)
-        return entries
-
-    def __getitem__(self, code: str) -> EntryT:
-        """
-        Retrieve an entry by code without regard to case.
-        """
-        return self._entries[code.lower()]
-
-    def __iter__(self) -> Iterator[str]:
-        """
-        Iterate over codes with their original case and registry order.
-        """
-        return (entry.code for entry in self._entries.values())
-
-    def __len__(self) -> int:
-        """
-        Return the number of entries of this type.
-        """
-        return len(self._entries)
-
-
 class IanaSubtagRegistry:
     """
-    Share one local registry snapshot across the seven record collections.
+    Expose the seven record collections from the bundled IANA snapshot.
     """
 
-    def __init__(self, path: Path = DEFAULT_PATH) -> None:
+    def __init__(self) -> None:
         """
-        Set up lazy collections for the selected local file.
+        Set up lazy collections for the bundled registry.
         """
-        self._path = path
         self.languages = RegistryCollection(
-            self._load, LanguageSubtag, validate=self._validate_language
+            _load_bundled_registry, LanguageSubtag, validate=self._validate_language
         )
-        self.extlangs = RegistryCollection(self._load, ExtlangSubtag)
+        self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
         self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
         self.regions = RegistryCollection(
-            self._load, RegionSubtag, validate=self._validate_region
+            _load_bundled_registry, RegionSubtag, validate=self._validate_region
         )
-        self.variants = RegistryCollection(self._load, VariantSubtag)
-        self.grandfathered = RegistryCollection(self._load, GrandfatheredTag)
-        self.redundant = RegistryCollection(self._load, RedundantTag)
-
-    @cached_property
-    def _records(self) -> Registry:
-        return read_registry(self._path, include_ranges=True)
-
-    def _load(self) -> Registry:
-        return self._records
+        self.variants = VARIANTS
+        self.grandfathered = RegistryCollection(
+            _load_bundled_registry, GrandfatheredTag
+        )
+        self.redundant = RegistryCollection(_load_bundled_registry, RedundantTag)
 
     def _validate_region(self, entry: RegionSubtag) -> None:
         try:
             entry.region
         except ValueError as error:
-            raise ValueError(f'{self._path}: {error}') from error
+            raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 
     def _validate_language(self, entry: LanguageSubtag) -> None:
         try:
             entry.language
         except ValueError as error:
-            raise ValueError(f'{self._path}: {error}') from error
+            raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 
     def _load_scripts(self) -> Registry:
         scripts: dict[str, RegistryRecord] = {}
         seen: set[str] = set()
-        for code, fields in self._records.get('script', {}).items():
+        for code, fields in _load_bundled_registry().get('script', {}).items():
             for expanded in expand_alpha_range(code, width=4):
                 entry_code = expanded.title() if expanded != code else code
                 key = entry_code.lower()
                 if key in seen:
                     raise ValueError(
-                        f'{self._path}: duplicate script registry record {entry_code}.'
+                        f'{BUNDLED_REGISTRY_PATH}: duplicate script registry record '
+                        f'{entry_code}.'
                     )
                 if entry_code not in iso15924.SCRIPTS:
                     raise ValueError(
-                        f'{self._path}: script subtag {entry_code} '
+                        f'{BUNDLED_REGISTRY_PATH}: script subtag {entry_code} '
                         'has no ISO 15924 record.'
                     )
                 seen.add(key)
@@ -523,7 +326,6 @@ LANGUAGES = _registry.languages
 EXTLANGS = _registry.extlangs
 SCRIPTS = _registry.scripts
 REGIONS = _registry.regions
-VARIANTS = _registry.variants
 GRANDFATHERED = _registry.grandfathered
 REDUNDANT = _registry.redundant
 
@@ -531,31 +333,12 @@ REDUNDANT = _registry.redundant
 _TAG_PATTERN = re.compile(
     r'([a-z]{2,8})(?:-([a-z]{3}))?(?:-([a-z]{4}))?'
     r'(?:-([a-z]{2}|[0-9]{3}))?'
-    r'((?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*)'
+    rf'((?:-{VARIANT_SYNTAX})*)'
     r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
     r'(-x(?:-[a-z0-9]{1,8})+)?',
 )
 _PRIVATE_TAG = re.compile(r'x(?:-[a-z0-9]{1,8})+')
 _EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
-
-
-def _matches_prefix(before: list[str], prefix: str) -> bool:
-    wanted = prefix.lower().split('-')
-    if wanted[0] != before[0]:
-        return False
-    remaining = iter(before[1:])
-    return all(part in remaining for part in wanted[1:])
-
-
-def _preferred_code(code: str, entries: Mapping[str, RegistryEntry]) -> str:
-    seen: set[str] = set()
-    while (entry := entries.get(code)) is not None and entry.preferred_value:
-        key = code.lower()
-        if key in seen:
-            raise ValueError('IANA Preferred-Value cycle.')
-        seen.add(key)
-        code = entry.preferred_value
-    return code
 
 
 @dataclass(frozen=True, slots=True)
@@ -601,6 +384,8 @@ class LanguageTag:
             extensions,
             private_use,
         )
+        self._variant_codes = None if variants is None else tuple(variants)
+        self._variant_prefix = tuple(filter(None, components[:4]))
         if tag is not None:
             if grandfathered is not None or any(
                 part is not None for part in components
@@ -663,6 +448,28 @@ class LanguageTag:
                 )
             )
 
+    @property
+    def variants(self) -> VariantCollection:
+        """
+        Return the tag's read-only variant collection indexed by lowercase code.
+        """
+        return self._variants
+
+    @cached_property
+    def _variants(self) -> VariantCollection:
+        if self._tag.isascii() and self._tag in GRANDFATHERED:
+            return VariantCollection((), ())
+        match = _TAG_PATTERN.fullmatch(self._tag.lower())
+        prefix = self._variant_prefix
+        codes = self._variant_codes
+        if match is not None:
+            # Use the match only for boundaries so Unicode lookalikes stay intact.
+            start, end = match.span(5)
+            prefix = tuple(self._tag[:start].split('-'))
+            if codes is None:
+                codes = tuple(self._tag[start:end].split('-')[1:])
+        return VariantCollection(codes or (), prefix)
+
     @cached_property
     def extensions(self) -> ExtensionCollection:
         """
@@ -687,7 +494,7 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             return False
-        language, extlang, script, region, variants, extensions, _ = match.groups('')
+        language, extlang, script, region, _, extensions, _ = match.groups('')
         if language not in LANGUAGES or (script and script not in SCRIPTS):
             return False
         if region and region not in REGIONS:
@@ -696,18 +503,8 @@ class LanguageTag:
             entry = EXTLANGS.get(extlang)
             if entry is None or language not in entry.prefixes:
                 return False
-        before = list(filter(None, (language, extlang, script, region)))
-        seen: set[str] = set()
-        for variant in variants.split('-')[1:]:
-            record = VARIANTS.get(variant)
-            if record is None or variant in seen:
-                return False
-            if record.prefixes and not any(
-                _matches_prefix(before, prefix) for prefix in record.prefixes
-            ):
-                return False
-            before.append(variant)
-            seen.add(variant)
+        if not self.variants.is_valid:
+            return False
         singletons = [key for key, _ in _EXTENSION_BLOCK.findall(extensions)]
         return len(singletons) == len(set(singletons)) and all(
             key in self.extensions and self.extensions[key].is_valid
@@ -746,17 +543,16 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        language, extlang, script, region, variants, extensions, private = match.groups(
-            ''
-        )
-        variant_codes = variants.split('-')[1:]
+        language, extlang, script, region, _, extensions, private = match.groups('')
+        variants = self.variants if tag == self._tag else LanguageTag(tag).variants
+        variant_part = '-'.join(variants)
         if self.canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
             script = _preferred_code(script, SCRIPTS) if script else ''
             region = _preferred_code(region, REGIONS) if region else ''
-            variant_codes = [_preferred_code(code, VARIANTS) for code in variant_codes]
+            variant_part = str(variants)
             extensions = ''.join(
                 f'-{self.extensions[key]}'
                 if key in self.extensions
@@ -769,7 +565,7 @@ class LanguageTag:
             extlang,
             script.title(),
             region.upper(),
-            *variant_codes,
+            variant_part,
         ]
         if self.canonicalize:
             entry = LANGUAGES.get(language)

@@ -9,6 +9,7 @@ from unittest.mock import patch
 from rfc5646.refresh import data
 from rfc5646.subtag.extension import t
 from rfc5646.subtag.extension.common import ExtensionValueType
+from rfc5646.subtag.extension.t import TransformedLanguageTag
 from rfc5646.subtag.iana import LanguageTag
 
 
@@ -16,6 +17,14 @@ class TransformedExtensionTests(TestCase):
     """
     Verify standalone extensions, integrated tags, and snapshot validation.
     """
+
+    def test_source_variant_syntax_does_not_require_registration(self) -> None:
+        """
+        Accept unknown variants syntactically and reject case-insensitive duplicates.
+        """
+        with patch('rfc5646.subtag.variant.VARIANTS', None):
+            self.assertTrue(TransformedLanguageTag('en-zzzzz').is_well_formed)
+            self.assertFalse(TransformedLanguageTag('sl-rozaj-ROZAJ').is_well_formed)
 
     def test_singleton(self) -> None:
         self.assertEqual(t.TransformedExtension.SINGLETON, 't')

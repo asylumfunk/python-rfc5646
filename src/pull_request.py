@@ -31,8 +31,7 @@ from release import HOTFIX_BRANCH_PREFIX
 from release import MAIN_BRANCH
 from release import MERGE_COMMIT_SUBJECT_FORMAT
 from release import NOMINATION_BRANCH
-from release import PREPARATION_IDENTITY_FORMAT
-from release import PREPARATION_MESSAGE
+from release import PREPARATION_MESSAGE_FORMAT
 from release import PRODUCTION_BRANCH
 from release import PROJECT_METADATA_PATH
 from release import PULL_REQUEST_MERGE_REF_FORMAT
@@ -448,29 +447,26 @@ def is_generated_preparation(revision: str, parent: str) -> bool:
     """
     if len(parent.split()) != 1:
         return False
-    identity = git('show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision)
-    author, committer = automation_emails()
-    if identity not in (
-        PREPARATION_IDENTITY_FORMAT.format(
-            author=BOT_EMAIL,
-            committer=BOT_EMAIL,
-            message=PREPARATION_MESSAGE,
-            parent=parent,
-        ),
-        PREPARATION_IDENTITY_FORMAT.format(
-            author=author,
-            committer=committer,
-            message=PREPARATION_MESSAGE,
-            parent=parent,
-        ),
+    author, committer, subject, parents = git(
+        'show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision
+    ).split('\n', 3)
+    if parents != parent or (author, committer) not in (
+        (BOT_EMAIL, BOT_EMAIL),
+        automation_emails(),
     ):
         return False
     paths = set(git('diff', '--name-only', parent, revision).splitlines())
-    return bool(paths) and paths <= {
+    if not paths or not paths <= {
         str(PROJECT_METADATA_PATH),
         str(CHANGELOG_PATH),
         str(CI_CHANGELOG_PATH),
-    }
+    }:
+        return False
+    try:
+        version = revision_version(revision)
+    except (ValueError, subprocess.CalledProcessError):
+        return False
+    return subject == PREPARATION_MESSAGE_FORMAT.format(version=version)
 
 
 def validate_candidate_metadata(production: str, ref: str | None = None) -> bool:
@@ -648,7 +644,11 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
                                 str(CHANGELOG_PATH),
                                 str(CI_CHANGELOG_PATH),
                             )
-                            commit_automation_changes(PREPARATION_MESSAGE)
+                            commit_automation_changes(
+                                PREPARATION_MESSAGE_FORMAT.format(
+                                    version=working_tree_version()
+                                )
+                            )
                         commit = git('rev-parse', 'HEAD')
             finally:
                 git('worktree', 'remove', '--force', str(checkout))

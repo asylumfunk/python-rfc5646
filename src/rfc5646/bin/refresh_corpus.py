@@ -83,8 +83,8 @@ def export_locale_list(
 def _export_counts(
     counts: Counter[tuple[str, str]], output: Path, *, source: str, capture_date: date
 ) -> None:
-    registry_digest = sha256(iana.DEFAULT_PATH.read_bytes()).hexdigest()
-    registry_date, _ = iana.read_registry_snapshot(iana.DEFAULT_PATH)
+    registry_digest = sha256(iana.BUNDLED_REGISTRY_PATH.read_bytes()).hexdigest()
+    registry_date, _ = iana.read_registry_snapshot(iana.BUNDLED_REGISTRY_PATH)
     with output.open('w', encoding='utf-8', newline='') as stream:
         writer = csv.writer(stream)
         writer.writerow(
