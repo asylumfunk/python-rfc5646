@@ -161,7 +161,9 @@ Configure formatting and linting tools to respect these conventions.
 
 ### Documentation
 
-- Use docstrings for public classes, functions, and modules.
+- Keep API documentation alongside the implementation in Google-style
+  docstrings. Document modules, classes, functions and methods, including
+  private helpers, constructors, properties and special methods.
 - Document non-obvious behavior and architectural decisions.
     - Link to external documentation sources when relevant.
 - Prefer comments that explain why something is necessary rather than restating
@@ -169,20 +171,76 @@ Configure formatting and linting tools to respect these conventions.
 
 #### Docstrings
 
-- Use triple double quotes
+- Use triple double quotes.
 - Put docstring opening and closing double quotes on their own lines.
     - Start the summary on the line after the opening quotes.
+- Keep wrapped lines in the summary and ordinary paragraphs aligned with
+  the first line of the paragraph.
+- Separate the summary, descriptive paragraphs and Google-style sections
+  with blank lines. Put each section heading on its own line.
+    - Indent each entry four spaces from its section heading.
+    - When an entry wraps, indent every continuation line an additional
+      four spaces from the entry's first line. Align the next entry with
+      the first line of the previous entry.
+    - Preserve Python indentation and expected output in doctest examples.
 - Ruff checks the quotes and summary placement for multiline docstrings.
 - The test suite also checks for single-line docstrings in Python
   files listed by Git.
 
-Examples:
+##### Content and sections
+
+Explain the module's purpose, how its main objects work together and any
+important distinctions, such as syntax versus registry validity. Link to
+specific RFC sections when they define the behavior. Describe each class's
+responsibilities and any ordering, lookup or validation rules callers need.
+
+Use the following sections where applicable. Rely on type annotations for
+types and describe the meaning of each value in prose.
+
+- `Attributes:` lists module constants in the module docstring and instance
+  or class attributes in the class docstring. Include relevant inherited
+  fields, properties and private state. Explain absent or empty values.
+- `Args:` describes parameters by name, including expected casing,
+  normalization and ordering. Omit `self` and `cls`.
+- `Returns:` explains the result, including what a predicate tests and how
+  empty or invalid input affects the result.
+- `Raises:` names each meaningful exception and the condition that triggers it.
+- `Examples:` shows practical usage in the class docstring. Add focused
+  function or method examples when they clarify behavior. Use executable
+  doctest prompts with imports and expected output. Include invalid or
+  boundary cases when they help distinguish related behaviors.
+
+The following example shows how to wrap paragraphs and section entries.
 
 ```python
 """
-Format docstrings to always be multiple lines.
+Check a sequence of variant subtags.
+
+This check considers syntax and uniqueness. It does not consult the
+registry or check the preceding language subtags.
+
+Args:
+    codes: Variant subtags in tag order, preserving the original
+        spelling of each code.
+
+Returns:
+    True if every code is well formed and the codes are unique
+        when compared without regard to letter case.
 """
 ```
+
+##### Cross-references and verification
+
+- Use MkDocs' scoped cross-references for API objects with rendered targets.
+  Use a code-formatted label and the shortest unambiguous target, such as
+  `` [`VariantSubtag`][VariantSubtag] `` or
+  `` [`matches_prefix`][VariantSubtag.matches_prefix] ``.
+- Qualify the target when linking across modules, for example
+  `` [`LanguageTag.variants`][rfc5646.subtag.iana.LanguageTag.variants] ``.
+  Use inline code for names without a rendered target.
+- Run `make docs.build` for a strict MkDocs build. Inspect the rendered API
+  headings, sections, examples and links. Execute doctest examples separately
+  against the bundled data where applicable.
 
 ## Shell Scripting
 

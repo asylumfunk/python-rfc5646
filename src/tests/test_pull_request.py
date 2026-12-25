@@ -178,7 +178,9 @@ class PullRequestTests(TestCase):
             parent = self.git('rev-parse', 'HEAD')
             self.metadata.write_text(self.metadata.read_text() + '# prepared\n')
             self.git('add', 'pyproject.toml')
-            pull_request.commit_automation_changes(pull_request.PREPARATION_MESSAGE)
+            pull_request.commit_automation_changes(
+                'chore(release): prepare release candidate, v1.0.0'
+            )
             self.assertEqual(
                 self.git('show', '-s', '--format=%an%n%ae%n%cn%n%ce'),
                 f'token-owner\n{email}\ntoken-owner\n{email}',
@@ -206,12 +208,23 @@ class PullRequestTests(TestCase):
             parent = self.git('rev-parse', 'HEAD')
             self.metadata.write_text(self.metadata.read_text() + '# prepared\n')
             self.git('add', 'pyproject.toml')
-            pull_request.commit_automation_changes(pull_request.PREPARATION_MESSAGE)
+            pull_request.commit_automation_changes(
+                'chore(release): prepare release candidate, v1.0.0'
+            )
             self.assertEqual(
                 self.git('show', '-s', '--format=%an%n%ae%n%cn%n%ce'),
                 'Test\ntest@example.com\nTest\ntest@example.com',
             )
             self.assertTrue(pull_request.is_generated_preparation('HEAD', parent))
+            for subject in (
+                'chore(release): prepare release candidate',
+                'chore(release): prepare release candidate, v9.9.9',
+            ):
+                with self.subTest(subject=subject):
+                    self.git('commit', '--amend', '-m', subject)
+                    self.assertFalse(
+                        pull_request.is_generated_preparation('HEAD', parent)
+                    )
             self.git('checkout', '--detach', parent)
             self.git('merge', '--no-ff', '--no-commit', '@{-1}')
             pull_request.commit_automation_changes(
@@ -380,6 +393,10 @@ class PullRequestTests(TestCase):
         ):
             prepare_candidate('patch')
             commit = validate.call_args.args[1]
+            self.assertEqual(
+                self.git('show', '-s', '--format=%s', commit),
+                'chore(release): prepare release candidate, v1.0.1',
+            )
             self.assertEqual(self.git('rev-parse', 'HEAD'), head)
             self.assertEqual(self.metadata.read_text(), original)
             self.assertEqual(self.git('diff', '--cached'), '')
@@ -500,6 +517,10 @@ class PullRequestTests(TestCase):
             self.git('checkout', '--detach', head)
             pull_request.escalate_hotfix(branch)
             commit = validate.call_args.args[1]
+            self.assertEqual(
+                self.git('show', '-s', '--format=%s', commit),
+                'chore(release): prepare release candidate, v1.0.1',
+            )
             self.assertEqual(
                 self.git('ls-remote', 'origin', f'refs/heads/{branch}').split()[0],
                 commit,
@@ -1214,6 +1235,7 @@ class MergeRequestTests(TestCase):
                 patch('pull_request.remote_branch_tip', side_effect=refs),
                 patch('pull_request.git', return_value='head'),
                 patch('pull_request.is_ancestor', side_effect=ancestors),
+                patch('pull_request.is_generated_preparation', return_value=False),
                 patch('pull_request.check_nomination_eligibility') as regular,
             ):
                 self.assertEqual(
