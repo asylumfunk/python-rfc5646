@@ -18,6 +18,7 @@ from rfc5646.geography import iso3166_1
 from rfc5646.geography import unm49
 from rfc5646.geography.common import CountryCollection
 from rfc5646.subtag import iana
+from rfc5646.subtag.region import RegionSubtag
 
 
 class CountryDataTests(TestCase):
@@ -497,7 +498,7 @@ class CountryDataTests(TestCase):
             lambda: {
                 'region': {code: {'Description': [code]} for code in region_codes},
             },
-            iana.RegionSubtag,
+            RegionSubtag,
         )
         self.enterContext(patch.object(iana, 'REGIONS', registry))
 

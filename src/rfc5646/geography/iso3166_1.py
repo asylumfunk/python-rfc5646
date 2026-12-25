@@ -21,7 +21,7 @@ from rfc5646.geography.common import REFERENCE_DIRECTORY
 from rfc5646.geography.common import CountryCollection
 
 if TYPE_CHECKING:
-    from rfc5646.subtag.iana import RegionSubtag
+    from rfc5646.subtag.region import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.csv'
 RESERVED_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_reserved.csv'

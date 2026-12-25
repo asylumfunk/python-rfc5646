@@ -14,6 +14,7 @@ from rfc5646.geography import iso3166_2
 from rfc5646.geography import iso3166_3
 from rfc5646.geography.common import CountryCollection
 from rfc5646.subtag import iana
+from rfc5646.subtag.region import RegionSubtag
 
 
 class ISO3166DataTests(TestCase):
@@ -180,10 +181,10 @@ class ISO3166DataTests(TestCase):
         countries = iso3166_1.ISO3166CountryCollection(
             lambda: current, alpha3_code=lambda country: country._alpha3_code
         )
-        historic_region = iana.RegionSubtag(
+        historic_region = RegionSubtag(
             code='BU', descriptions=('Burma',), added=None, preferred_value='MM'
         )
-        alias = iana.RegionSubtag(
+        alias = RegionSubtag(
             code='ZZ', descriptions=('Test alias',), added=None, preferred_value='BU'
         )
         with (

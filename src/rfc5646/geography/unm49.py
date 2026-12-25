@@ -19,7 +19,7 @@ from rfc5646.geography.common import CountryCollection
 if TYPE_CHECKING:
     from rfc5646.geography import Country
     from rfc5646.geography import MetaCountryCollection
-    from rfc5646.subtag.iana import RegionSubtag
+    from rfc5646.subtag.region import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_un-m-49.csv'
 HISTORY_PATH = REFERENCE_DIRECTORY / 'country_un-m-49_history.json'

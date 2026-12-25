@@ -22,7 +22,7 @@ from xml.etree.ElementTree import Element
 if TYPE_CHECKING:
     from rfc5646.geography.iso3166_2 import ISO3166Subdivision
     from rfc5646.script.iso15924 import ISO15924Script
-    from rfc5646.subtag.iana import RegionSubtag
+    from rfc5646.subtag.region import RegionSubtag
 
 
 @dataclass(frozen=True, slots=True)

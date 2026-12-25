@@ -363,9 +363,10 @@ class RegistryCollection(Mapping[str, EntryT]):
 
     Examples:
         >>> from rfc5646.subtag import iana
+        >>> from rfc5646.subtag.region import RegionSubtag
         >>> def load():
         ...     return iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
-        >>> regions = iana.RegistryCollection(load, iana.RegionSubtag)
+        >>> regions = iana.RegistryCollection(load, RegionSubtag)
         >>> regions['us'] is regions['US']
         True
         >>> 'US' in list(regions)

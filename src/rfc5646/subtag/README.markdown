@@ -48,9 +48,20 @@ same bundled snapshot, loaded on first access. To inspect a separate file,
 
 `rfc5646.subtag.iana` exposes `LANGUAGES`, `EXTLANGS`, `SCRIPTS`,
 `REGIONS`, `VARIANTS`, `GRANDFATHERED`, and `REDUNDANT` as read-only,
-case-insensitive mappings. For example, look up `iana.REGIONS['us']`.
+case-insensitive mappings.
 Private-use ranges are available as individual entries in the language, script,
 and region collections.
+
+Look up region records through `iana.REGIONS` and import their type from
+`rfc5646.subtag.region`.
+
+```python
+from rfc5646.subtag import iana
+from rfc5646.subtag.region import RegionSubtag
+
+united_states: RegionSubtag = iana.REGIONS['us']
+assert united_states.region.code == 'US'
+```
 
 Language, script, and region records link to their reference entries through
 `.language`, `.iso_script`, and `.region`, respectively. See the
