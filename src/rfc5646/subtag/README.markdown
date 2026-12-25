@@ -21,7 +21,30 @@ default. Set `canonicalize=False` to retain the supplied subtags with
 conventional casing. Extensions `t` and `u` are checked against their grammars and bundled
 CLDR keyword registrations.
 
+## Variant subtags
+
+The variant record and collection types live in `rfc5646.subtag.variant`.
+They are also available from `rfc5646.subtag.iana`.
+Variant registration and preferred values always use the bundled IANA registry.
+
+`LanguageTag.variants` is a read-only mapping of lowercase codes to
+`VariantSubtag` records. It preserves input order and supports case-insensitive
+lookup. Use `variants.is_well_formed` to check syntax and uniqueness, and
+`variants.is_valid` to also check IANA registration and prefixes.
+`str(variants)` renders the canonical variant sequence.
+
+```python
+tag = LanguageTag('sl-ROZAJ-biske')
+assert list(tag.variants) == ['rozaj', 'biske']
+assert tag.variants['ROZAJ'].code == 'rozaj'
+assert str(tag.variants) == 'rozaj-biske'
+```
+
 ## Registry lookups
+
+Use `IanaSubtagRegistry()` without arguments. All seven collections use the
+same bundled snapshot, loaded on first access. To inspect a separate file,
+`read_registry_snapshot(path)` returns its date and raw records independently.
 
 `rfc5646.subtag.iana` exposes `LANGUAGES`, `EXTLANGS`, `SCRIPTS`,
 `REGIONS`, `VARIANTS`, `GRANDFATHERED`, and `REDUNDANT` as read-only,

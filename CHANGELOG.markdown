@@ -8,9 +8,29 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Document IANA registry snapshots, typed records and read-only collections
+  in a dedicated Registry API reference.
+- Document variant lookup, prefix validation and canonical rendering with
+  examples in the API reference.
+- Expose language-tag variants as an ordered, read-only mapping with validation
+  and canonical rendering.
+
 ### Changed
 
+- `IanaSubtagRegistry()` now uses only the bundled IANA snapshot.
+  Remove the path argument when constructing a registry and replace
+  `iana.DEFAULT_PATH` with `iana.BUNDLED_REGISTRY_PATH`.
+- Share variant syntax and duplicate checks between language tags and
+  transformed content extensions.
+- Move variant handling into `rfc5646.subtag.variant` and retain the existing
+  IANA imports.
+
 ### Fixed
+
+- Reject language tags and variant collections with duplicate variant codes
+  after resolving IANA preferred values.
+- Reject case-insensitive duplicate identifiers within each IANA record type.
+- Reject non-ASCII lookup keys in IANA registry collections.
 
 ## [0.3.1] - 2026-12-24
 
