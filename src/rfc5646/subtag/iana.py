@@ -19,6 +19,7 @@ from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
 from rfc5646.script import iso15924
+from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
@@ -33,15 +34,11 @@ from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
+from rfc5646.subtag.region import REGION_SYNTAX
 from rfc5646.subtag.variant import VARIANT_SYNTAX
 from rfc5646.subtag.variant import VARIANTS as VARIANTS
 from rfc5646.subtag.variant import VariantCollection as VariantCollection
 from rfc5646.subtag.variant import VariantSubtag as VariantSubtag
-
-if TYPE_CHECKING:
-    from rfc5646.geography import iso3166_1
-    from rfc5646.geography import iso3166_3
-    from rfc5646.geography import unm49
 
 if TYPE_CHECKING:
     from rfc5646.subtag.extension.t import TransformedExtension
@@ -136,106 +133,6 @@ class ScriptSubtag(_Subtag):
         return iso15924.SCRIPTS[self.subtag]
 
 
-class RegionSubtag(_Subtag):
-    """
-    Represent a region subtag.
-    """
-
-    __slots__ = ()
-    type = 'region'
-
-    @property
-    def region(
-        self,
-    ) -> (
-        iso3166_1.ISO3166Country
-        | iso3166_1.ISO3166ReservedCode
-        | iso3166_3.ISO3166FormerCountry
-        | unm49.Planet
-        | unm49.Region
-        | unm49.SubRegion
-        | unm49.IntermediateRegion
-        | unm49.GeographicGrouping
-        | unm49.UNM49Country
-    ):
-        """
-        Return the exact ISO alpha-2 or UN M49 numeric target.
-        """
-        from rfc5646.geography import iso3166_1
-        from rfc5646.geography import iso3166_3
-
-        if len(self.code) == 2 and self.code.isascii() and self.code.isalpha():
-            code = self.code.upper()
-            country = iso3166_1.COUNTRIES.get_exact_alpha2(code)
-            if country is not None:
-                return country
-            reserved = iso3166_1.RESERVED_CODES.get(code)
-            if reserved is not None and reserved.code.upper() == code:
-                return reserved
-            former = [
-                record
-                for record in iso3166_3.COUNTRIES.values()
-                if record._alpha_2 == code
-            ]
-            if len(former) == 1:
-                return former[0]
-        elif target := self.unm49_geography or (
-            self.unm49_country if len(self.code) == 3 else None
-        ):
-            return target
-        raise ValueError(f'No ISO 3166 or UN M49 region record for {self.code}.')
-
-    @property
-    def iso_country(self) -> 'iso3166_1.ISO3166Country | None':
-        """
-        Resolve an alpha-2 subtag through the ISO 3166-1 country collection.
-        """
-        from rfc5646.geography import iso3166_1
-
-        if len(self.subtag) == 2 and self.subtag.isalpha():
-            return iso3166_1.COUNTRIES.get(self.subtag)
-        return None
-
-    @property
-    def unm49_country(self) -> unm49.UNM49Country | None:
-        """
-        Resolve an exact alpha-2 or M49 code to a UN country or area.
-        """
-        from rfc5646.geography import unm49
-
-        if (len(self.subtag) == 2 and self.subtag.isalpha()) or (
-            len(self.subtag) == 3 and self.subtag.isascii() and self.subtag.isdecimal()
-        ):
-            return unm49.COUNTRIES.get(self.subtag)
-        return None
-
-    @property
-    def unm49_geography(
-        self,
-    ) -> (
-        unm49.Planet
-        | unm49.Region
-        | unm49.SubRegion
-        | unm49.IntermediateRegion
-        | unm49.GeographicGrouping
-        | None
-    ):
-        """
-        Resolve a three-digit subtag to an exact UN M49 geographic entry.
-        """
-        from rfc5646.geography import unm49
-
-        if len(self.subtag) == 3 and self.subtag.isascii() and self.subtag.isdecimal():
-            return (
-                unm49.PLANETS.get(self.subtag)
-                or unm49.REGIONS.get(self.subtag)
-                or unm49.SUBREGIONS.get(self.subtag)
-                or unm49.INTERMEDIATE_REGIONS.get(self.subtag)
-                or unm49.GROUPINGS.get(self.subtag)
-            )
-        return None
-
-
 class GrandfatheredTag(_WholeTag):
     """
     Represent a grandfathered language tag.
@@ -268,20 +165,12 @@ class IanaSubtagRegistry:
         )
         self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
         self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
-        self.regions = RegistryCollection(
-            _load_bundled_registry, RegionSubtag, validate=self._validate_region
-        )
+        self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
         self.grandfathered = RegistryCollection(
             _load_bundled_registry, GrandfatheredTag
         )
         self.redundant = RegistryCollection(_load_bundled_registry, RedundantTag)
-
-    def _validate_region(self, entry: RegionSubtag) -> None:
-        try:
-            entry.region
-        except ValueError as error:
-            raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 
     def _validate_language(self, entry: LanguageSubtag) -> None:
         try:
@@ -332,7 +221,7 @@ REDUNDANT = _registry.redundant
 
 _TAG_PATTERN = re.compile(
     r'([a-z]{2,8})(?:-([a-z]{3}))?(?:-([a-z]{4}))?'
-    r'(?:-([a-z]{2}|[0-9]{3}))?'
+    rf'(?:-({REGION_SYNTAX}))?'
     rf'((?:-{VARIANT_SYNTAX})*)'
     r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
     r'(-x(?:-[a-z0-9]{1,8})+)?',
@@ -344,12 +233,15 @@ _EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
 @dataclass(frozen=True, slots=True)
 class TagComponents:
     """
-    Hold the explicit components commonly used for tag filtering.
+    Hold the explicit language and script used for tag filtering.
+
+    Attributes:
+        language: Lowercase language code or `None` when absent.
+        script: Title-case script code or `None` when absent.
     """
 
     language: str | None
     script: str | None
-    region: str | None
 
 
 class LanguageTag:
@@ -384,6 +276,8 @@ class LanguageTag:
             extensions,
             private_use,
         )
+        self._has_complete_tag_input = tag is not None
+        self._region_code = region
         self._variant_codes = None if variants is None else tuple(variants)
         self._variant_prefix = tuple(filter(None, components[:4]))
         if tag is not None:
@@ -449,6 +343,57 @@ class LanguageTag:
             )
 
     @property
+    def region(self) -> region_subtags.RegionSubtag | None:
+        """
+        Return the original [`RegionSubtag`][rfc5646.subtag.region.RegionSubtag].
+
+        This read-only property caches the region from the complete tag or
+        the explicit `region` argument. A transformed source, Unicode region
+        override or private-use sequence cannot supply the tag's region.
+        Rendering the tag leaves the cached record unchanged, even when a
+        whole-tag replacement introduces or removes a region.
+
+        Returns:
+            The shared registry record, or a candidate retaining the supplied
+                spelling for unknown codes and malformed `region=` arguments.
+                Tags without a region and grandfathered tags return `None`.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('en-BU')
+            >>> tag.region.code, str(tag.region), str(tag)
+            ('BU', 'MM', 'en-MM')
+            >>> original = LanguageTag(language='en', region='bu', canonicalize=False)
+            >>> original.region is tag.region
+            True
+            >>> str(original), str(original.region)
+            ('en-BU', 'MM')
+            >>> LanguageTag('en-u-rg-uszzzz').region is None
+            True
+            >>> LanguageTag(language='en', region='USA').region.is_well_formed
+            False
+        """
+        return self._region
+
+    @cached_property
+    def _region(self) -> region_subtags.RegionSubtag | None:
+        """
+        Cache the explicit region or extract it from the original tag.
+        """
+        code = self._region_code
+        if self._has_complete_tag_input:
+            if self._tag.isascii() and self._tag in GRANDFATHERED:
+                return None
+            match = _TAG_PATTERN.fullmatch(self._tag.lower())
+            if match is None or match.group(4) is None:
+                return None
+            start, end = match.span(4)
+            code = self._tag[start:end]
+        if code is None:
+            return None
+        return region_subtags.RegionSubtag._from_code(code)
+
+    @property
     def variants(self) -> VariantCollection:
         """
         Return the tag's read-only variant collection indexed by lowercase code.
@@ -494,10 +439,11 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             return False
-        language, extlang, script, region, _, extensions, _ = match.groups('')
+        language, extlang, script, _, _, extensions, _ = match.groups('')
         if language not in LANGUAGES or (script and script not in SCRIPTS):
             return False
-        if region and region not in REGIONS:
+        region = self.region
+        if region is not None and not region.is_valid:
             return False
         if extlang:
             entry = EXTLANGS.get(extlang)
@@ -514,18 +460,21 @@ class LanguageTag:
     @property
     def components(self) -> TagComponents:
         """
-        Return the explicit language, script, and region of a valid tag.
+        Return the explicit language and script of a valid tag.
+
+        Use [`region`][LanguageTag.region] for the original region subtag.
+
+        Raises:
+            ValueError: The language tag is invalid.
         """
         if not self.is_valid:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
         if self._tag not in GRANDFATHERED:
             match = _TAG_PATTERN.fullmatch(self._tag.lower())
             if match is not None:
-                language, _, script, region, *_ = match.groups('')
-                return TagComponents(
-                    language, script.title() or None, region.upper() or None
-                )
-        return TagComponents(None, None, None)
+                language, _, script, *_ = match.groups('')
+                return TagComponents(language, script.title() or None)
+        return TagComponents(None, None)
 
     def __str__(self) -> str:
         """
@@ -543,15 +492,19 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        language, extlang, script, region, _, extensions, private = match.groups('')
-        variants = self.variants if tag == self._tag else LanguageTag(tag).variants
+        language, extlang, script, _, _, extensions, private = match.groups('')
+        resolved = self if tag == self._tag else LanguageTag(tag)
+        region = resolved.region
+        region_part = ''
+        if region is not None:
+            region_part = str(region) if self.canonicalize else region.code.upper()
+        variants = resolved.variants
         variant_part = '-'.join(variants)
         if self.canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
             script = _preferred_code(script, SCRIPTS) if script else ''
-            region = _preferred_code(region, REGIONS) if region else ''
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{self.extensions[key]}'
@@ -564,7 +517,7 @@ class LanguageTag:
             language.lower(),
             extlang,
             script.title(),
-            region.upper(),
+            region_part,
             variant_part,
         ]
         if self.canonicalize:

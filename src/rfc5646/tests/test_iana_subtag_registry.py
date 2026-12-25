@@ -4,7 +4,6 @@ Test typed collections loaded from a local IANA registry snapshot.
 
 from datetime import date
 from pathlib import Path
-from string import ascii_uppercase
 from tempfile import TemporaryDirectory
 from textwrap import dedent
 from unittest import TestCase
@@ -17,6 +16,7 @@ from rfc5646.language import iso639_5
 from rfc5646.script import iso15924
 from rfc5646.script.common import ScriptCollection
 from rfc5646.subtag import iana
+from rfc5646.subtag import region
 
 
 class IanaSubtagRegistryTests(TestCase):
@@ -41,7 +41,11 @@ class IanaSubtagRegistryTests(TestCase):
         self.enterContext(patch.object(iana, 'BUNDLED_REGISTRY_PATH', path))
         self.enterContext(patch.object(iana, '_load_bundled_registry', load))
         variants = iana.RegistryCollection(load, iana.VariantSubtag)
-        with patch.object(iana, 'VARIANTS', variants):
+        regions = iana.RegistryCollection(load, region.RegionSubtag)
+        with (
+            patch.object(region, 'REGIONS', regions),
+            patch.object(iana, 'VARIANTS', variants),
+        ):
             return iana.IanaSubtagRegistry()
 
     def test_registry_accepts_only_bundled_data(self) -> None:
@@ -186,16 +190,6 @@ class IanaSubtagRegistryTests(TestCase):
               and SX
             Comments: Example second comment
             %%
-            Type: region
-            Subtag: QM..QZ
-            Description: Private use
-            Added: 2005-10-16
-            %%
-            Type: region
-            Subtag: XY-XZ
-            Description: Private use
-            Added: 2005-10-16
-            %%
             Type: variant
             Subtag: rozaj
             Description: Resian
@@ -238,7 +232,7 @@ class IanaSubtagRegistryTests(TestCase):
         self.assertIsInstance(registry.scripts['latn'], iana.ScriptSubtag)
         self.assertEqual(registry.scripts['latn'].subtag, 'Latn')
         self.assertIs(registry.scripts['latn'].iso_script, self.iso_scripts['Latn'])
-        self.assertIsInstance(registry.regions['an'], iana.RegionSubtag)
+        self.assertIsInstance(registry.regions['an'], region.RegionSubtag)
         self.assertEqual(registry.regions['an'].deprecated, date(2011, 1, 7))
         self.assertEqual(
             registry.regions['an'].comments,
@@ -247,16 +241,6 @@ class IanaSubtagRegistryTests(TestCase):
                 'Example second comment',
             ),
         )
-        private_codes = ['Q' + chr(letter) for letter in range(ord('M'), ord('Z') + 1)]
-        private_codes.extend(('XY', 'XZ'))
-        self.assertEqual(list(registry.regions), ['AN', *private_codes])
-        self.assertEqual(list(registry.regions.values())[0], registry.regions['an'])
-        for code in private_codes:
-            entry = registry.regions[code.lower()]
-            self.assertEqual(entry.subtag, code)
-            self.assertEqual(entry.added, date(2005, 10, 16))
-        self.assertNotIn('QM..QZ', registry.regions)
-        self.assertNotIn('XY-XZ', registry.regions)
         self.assertIsInstance(registry.variants['ROZAJ'], iana.VariantSubtag)
         self.assertEqual(
             registry.variants['rozaj'].prefixes,
@@ -271,11 +255,6 @@ class IanaSubtagRegistryTests(TestCase):
         self.assertEqual(registry.grandfathered['i-klingon'].preferred_value, 'tlh')
         self.assertIsInstance(registry.redundant['zh-hant'], iana.RedundantTag)
         self.assertEqual(registry.redundant['zh-hant'].tag, 'zh-Hant')
-        self.assertNotIn('QM..QZ', iana.read_registry(path)['region'])
-        self.assertEqual(
-            iana.registry_value(iana.read_registry(path)['region']['QM'], 'Subtag'),
-            'QM',
-        )
 
     def test_bundled_primary_language_links(self) -> None:
         """
@@ -311,36 +290,6 @@ class IanaSubtagRegistryTests(TestCase):
                 )
                 with self.assertRaisesRegex(ValueError, rf'languages\.txt.*{code}'):
                     len(self._fixture_registry(path).languages)
-
-    def test_bundled_region_links_preserve_exact_codes(self) -> None:
-        """
-        Resolve the bundled registry including private and former alpha-2 codes.
-        """
-        regions = iana.IanaSubtagRegistry().regions
-        private_codes = ['AA', 'ZZ']
-        private_codes.extend(f'Q{letter}' for letter in ascii_uppercase[12:])
-        private_codes.extend(f'X{letter}' for letter in ascii_uppercase)
-        for code in private_codes:
-            with self.subTest(code=code):
-                self.assertEqual(regions[code.lower()].region.code, code)
-        self.assertEqual(regions['EU'].region.code, 'EU')
-        self.assertEqual(regions['DD'].region.code, 'DDDE')
-        self.assertEqual(regions['YD'].region.code, 'YDYE')
-
-    def test_rejects_an_unresolved_region(self) -> None:
-        """
-        Identify a missing region and its source when the collection loads.
-        """
-        path = self.root / 'regions.txt'
-        path.write_text(
-            'File-Date: 2026-11-18\n%%\n'
-            'Type: language\nSubtag: en\nDescription: English\n%%\n'
-            'Type: region\nSubtag: 000\nDescription: Missing region\n',
-            encoding='utf-8',
-        )
-        registry = self._fixture_registry(path)
-        with self.assertRaisesRegex(ValueError, r'regions\.txt.*000'):
-            len(registry.regions)
 
     def test_rejects_an_invalid_snapshot_header(self) -> None:
         """

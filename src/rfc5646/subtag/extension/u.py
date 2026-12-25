@@ -20,7 +20,8 @@ from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.extension.common import load_snapshots
 from rfc5646.subtag.extension.common import read_value
 from rfc5646.subtag.extension.common import select_registered_value
-from rfc5646.subtag.iana import REGIONS
+from rfc5646.subtag.region import REGION_SYNTAX
+from rfc5646.subtag.region import REGIONS
 
 SNAPSHOT_DIRECTORY = Path(__file__).resolve().parents[2] / 'data/cldr/common/bcp47'
 SNAPSHOT_NAMES = (
@@ -35,6 +36,7 @@ SNAPSHOT_NAMES = (
 )
 _KEY = re.compile(r'[a-z0-9][a-z]')
 _VALUE = re.compile(r'[a-z0-9]{3,8}(?:-[a-z0-9]{3,8})*')
+_SUBDIVISION = re.compile(rf'({REGION_SYNTAX})([a-z0-9]{{1,4}})')
 _VARIABLE_TYPES = {
     'rg': 'RG_KEY_VALUE',
     'sd': 'SUBDIVISION_CODE',
@@ -98,14 +100,14 @@ def allowed_keys() -> ExtensionKeyCollection:
 
 
 def _subdivision(value: str) -> bool:
-    match = re.fullmatch(r'([a-z]{2}|[0-9]{3})([a-z0-9]{1,4})', value)
+    match = _SUBDIVISION.fullmatch(value)
     return bool(match and '-'.join(match.groups()).upper() in SUBDIVISIONS)
 
 
 def _special_value(key: str, value: str) -> bool:
     if key == 'rg':
         return bool(
-            re.fullmatch(r'(?:[a-z]{2}|[0-9]{3})zzzz', value) and value[:-4] in REGIONS
+            re.fullmatch(rf'{REGION_SYNTAX}zzzz', value) and value[:-4] in REGIONS
         ) or _subdivision(value)
     if key == 'sd':
         return _subdivision(value)
@@ -138,7 +140,7 @@ def _select_value(key: ExtensionKey, value: str) -> ExtensionValue | None:
             if key.code == 'rg' and value.endswith('zzzz'):
                 reference = REGIONS.get(value[:-4])
             if reference is None:
-                match = re.fullmatch(r'([a-z]{2}|[0-9]{3})([a-z0-9]{1,4})', value)
+                match = _SUBDIVISION.fullmatch(value)
                 if match:
                     reference = SUBDIVISIONS.get('-'.join(match.groups()).upper())
         elif key.code in ('kr', 'dx'):
