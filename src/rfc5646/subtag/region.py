@@ -7,6 +7,7 @@ the original code, including reserved and former country codes.
 Attributes:
     REGION_SYNTAX: Lowercase region grammar from
         https://www.rfc-editor.org/rfc/rfc5646#section-2.2.4.
+    _REGION_PATTERN: Case-insensitive ASCII matcher for individual codes.
     REGIONS: Lazy, case-insensitive collection of bundled region records.
 """
 
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 
 
 REGION_SYNTAX = r'(?:[a-z]{2}|[0-9]{3})'
+_REGION_PATTERN = re.compile(REGION_SYNTAX, re.ASCII | re.IGNORECASE)
 
 
 def _resolve_iso_region(
@@ -61,6 +63,21 @@ def _resolve_iso_region(
         record for record in iso3166_3.COUNTRIES.values() if record._alpha_2 == code
     ]
     return former[0] if len(former) == 1 else None
+
+
+def _resolve_unm49_country(code: str) -> unm49.UNM49Country | None:
+    """
+    Look up a country or area after checking region syntax.
+
+    Args:
+        code: Two ASCII letters in either case or three ASCII digits.
+
+    Returns:
+        The matching UN M49 country or area, or `None` if absent.
+    """
+    from rfc5646.geography import unm49
+
+    return unm49.COUNTRIES.get(code)
 
 
 def _resolve_unm49_geography(
@@ -117,6 +134,24 @@ class RegionSubtag(_Subtag):
     __slots__ = ()
     type = 'region'
 
+    @classmethod
+    def _from_code(cls, code: str) -> RegionSubtag:
+        """
+        Resolve a tag component without following preferred values.
+
+        Args:
+            code: Original spelling of the supplied region, including invalid input.
+
+        Returns:
+            The shared record or a candidate without registry metadata.
+                Malformed codes never require a registry lookup.
+        """
+        if _REGION_PATTERN.fullmatch(code):
+            entry = REGIONS.get(code)
+            if entry is not None:
+                return entry
+        return cls(code, (), None)
+
     @property
     def is_well_formed(self) -> bool:
         """
@@ -125,10 +160,7 @@ class RegionSubtag(_Subtag):
         Returns:
             True for two ASCII letters in either case or three ASCII digits.
         """
-        return (
-            self.code.isascii()
-            and re.fullmatch(REGION_SYNTAX, self.code.lower()) is not None
-        )
+        return _REGION_PATTERN.fullmatch(self.code) is not None
 
     @property
     def is_valid(self) -> bool:
@@ -194,12 +226,13 @@ class RegionSubtag(_Subtag):
         Raises:
             ValueError: The code is malformed or has no unambiguous match.
         """
+        code = self.code
         if not self.is_well_formed:
             target = None
-        elif len(self.code) == 2:
-            target = _resolve_iso_region(self.code.upper())
+        elif len(code) == 2:
+            target = _resolve_iso_region(code.upper())
         else:
-            target = self.unm49_geography or self.unm49_country
+            target = _resolve_unm49_geography(code) or _resolve_unm49_country(code)
         if target is None:
             raise ValueError(f'No ISO 3166 or UN M49 region record for {self.code}.')
         return target
@@ -231,10 +264,7 @@ class RegionSubtag(_Subtag):
         """
         if not self.is_well_formed:
             return None
-
-        from rfc5646.geography import unm49
-
-        return unm49.COUNTRIES.get(self.code)
+        return _resolve_unm49_country(self.code)
 
     @property
     def unm49_geography(

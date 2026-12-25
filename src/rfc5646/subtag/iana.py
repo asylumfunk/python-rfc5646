@@ -379,7 +379,7 @@ class LanguageTag:
             code = self._tag[start:end]
         if code is None:
             return None
-        return REGIONS.get(code) or region_subtags.RegionSubtag(code, (), None)
+        return region_subtags.RegionSubtag._from_code(code)
 
     @property
     def variants(self) -> VariantCollection:
@@ -430,7 +430,8 @@ class LanguageTag:
         language, extlang, script, _, _, extensions, _ = match.groups('')
         if language not in LANGUAGES or (script and script not in SCRIPTS):
             return False
-        if self.region is not None and not self.region.is_valid:
+        region = self.region
+        if region is not None and not region.is_valid:
             return False
         if extlang:
             entry = EXTLANGS.get(extlang)
@@ -479,8 +480,12 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        language, extlang, script, region, _, extensions, private = match.groups('')
+        language, extlang, script, _, _, extensions, private = match.groups('')
         resolved = self if tag == self._tag else LanguageTag(tag)
+        region = resolved.region
+        region_part = ''
+        if region is not None:
+            region_part = str(region) if self.canonicalize else region.code.upper()
         variants = resolved.variants
         variant_part = '-'.join(variants)
         if self.canonicalize:
@@ -488,7 +493,6 @@ class LanguageTag:
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
             script = _preferred_code(script, SCRIPTS) if script else ''
-            region = str(resolved.region) if resolved.region is not None else ''
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{self.extensions[key]}'
@@ -501,7 +505,7 @@ class LanguageTag:
             language.lower(),
             extlang,
             script.title(),
-            region.upper(),
+            region_part,
             variant_part,
         ]
         if self.canonicalize:
