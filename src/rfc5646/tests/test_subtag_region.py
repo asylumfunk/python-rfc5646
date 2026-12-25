@@ -74,6 +74,25 @@ class RegionSubtagTests(TestCase):
         self.assertIs(first.regions, region.REGIONS)
         self.assertIs(second.regions, first.regions)
 
+    def test_malformed_region_skips_registry_loading(self) -> None:
+        """
+        Inspect malformed input without building the shared region index.
+        """
+        run(
+            [
+                executable,
+                '-B',
+                '-c',
+                'from rfc5646.subtag import iana\n'
+                'tag = iana.LanguageTag(language="en", region="USA")\n'
+                'assert tag.region.code == "USA"\n'
+                'assert not tag.region.is_valid\n'
+                'assert "_entries" not in vars(iana.REGIONS)\n'
+                'assert iana.LanguageTag("en-us").region is iana.REGIONS["US"]\n',
+            ],
+            check=True,
+        )
+
     def test_region_syntax(self) -> None:
         """
         Accept two lowercase ASCII letters or three ASCII digits.
