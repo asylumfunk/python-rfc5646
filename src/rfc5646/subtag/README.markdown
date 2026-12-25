@@ -23,28 +23,10 @@ CLDR keyword registrations.
 
 ## Region subtags
 
-`LanguageTag.components` contains the language and script. The read-only
-`LanguageTag.region` returns the original region, or `None` for grandfathered
-tags and tags without a region. Registered codes share records with `REGIONS`.
-Unknown codes and malformed `region=` arguments retain their spelling for inspection.
-
-```python
-tag = LanguageTag('en-bu')
-assert tag.region.code == 'BU'
-assert tag.region.reference.code == 'BU'
-assert str(tag.region) == 'MM'
-assert str(tag) == 'en-MM'
-
-candidate = LanguageTag(language='en', region='020').region
-assert candidate.is_well_formed
-assert not candidate.is_valid
-assert candidate.reference.code == '020'
-```
-
-Andorra has the UN M49 code `020`. Use `AD` in a language tag such as
-`ca-AD`. The [Region API](../../../docs/api/subtag-region.markdown)
-explains how to check registration, follow preferred values and look up
-the original geographic record.
+Use [`LanguageTag.region`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.region)
+to access the tag's original region. See the
+[Region API](https://asylumfunk.github.io/python-rfc5646/api/subtag-region/)
+for validation, canonical rendering and geographic lookups.
 
 ## Variant subtags
 
@@ -77,21 +59,8 @@ case-insensitive mappings.
 Private-use ranges are available as individual entries in the language, script,
 and region collections.
 
-`rfc5646.subtag.region` defines `RegionSubtag` and owns the lazy `REGIONS`
-collection. `iana.REGIONS` and every `IanaSubtagRegistry().regions` share
-that collection.
-
-```python
-from rfc5646.subtag import iana
-from rfc5646.subtag import region
-
-assert iana.REGIONS is region.REGIONS
-united_states: region.RegionSubtag = region.REGIONS['us']
-assert united_states.reference.code == 'US'
-```
-
-Language, script, and region records link to their reference entries through
-`.language`, `.iso_script`, and `.reference`, respectively. See the
+Language and script records link to their reference entries through
+`.language` and `.iso_script`. See the
 [language](../language/README.markdown), [script](../script/README.markdown),
 and [geography](../geography/README.markdown) guides for related lookups.
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
