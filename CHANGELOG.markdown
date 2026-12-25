@@ -20,6 +20,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Prevent `LanguageTag.region` from treating malformed values in other
+  constructor arguments as region subtags.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added

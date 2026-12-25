@@ -276,6 +276,7 @@ class LanguageTag:
             extensions,
             private_use,
         )
+        self._has_complete_tag_input = tag is not None
         self._region_code = region
         self._variant_codes = None if variants is None else tuple(variants)
         self._variant_prefix = tuple(filter(None, components[:4]))
@@ -346,6 +347,9 @@ class LanguageTag:
         """
         Return the original region independently of canonical rendering.
 
+        When constructing a tag from components, only the `region` argument
+        supplies a region, even if another component contains a region code.
+
         Returns:
             The shared registry record, or a candidate retaining the supplied
                 spelling for unknown codes and malformed `region=` arguments.
@@ -365,7 +369,7 @@ class LanguageTag:
         Cache the explicit region or extract it from the original tag.
         """
         code = self._region_code
-        if code is None:
+        if self._has_complete_tag_input:
             if self._tag.isascii() and self._tag in GRANDFATHERED:
                 return None
             match = _TAG_PATTERN.fullmatch(self._tag.lower())
@@ -373,6 +377,8 @@ class LanguageTag:
                 return None
             start, end = match.span(4)
             code = self._tag[start:end]
+        if code is None:
+            return None
         return REGIONS.get(code) or region_subtags.RegionSubtag(code, (), None)
 
     @property
