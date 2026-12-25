@@ -160,6 +160,49 @@ class RegionSubtagTests(TestCase):
         self.assertEqual(regions['DD'].reference.code, 'DDDE')
         self.assertEqual(regions['YD'].reference.code, 'YDYE')
 
+    def test_malformed_regions_have_no_geographic_matches(self) -> None:
+        """
+        Reject malformed codes before case conversion can turn ſS into SS.
+        """
+        for code in (
+            'ſS',
+            'KR',
+            '００１',
+            '０２０',
+            'USA',
+            '20',
+            'A1',
+            '',
+        ):
+            with self.subTest(code=code):
+                record = region.RegionSubtag(code, (), None)
+                self.assertFalse(record.is_well_formed)
+                self.assertIsNone(record.iso_country)
+                self.assertIsNone(record.unm49_country)
+                self.assertIsNone(record.unm49_geography)
+                with self.assertRaises(ValueError):
+                    _ = record.reference
+
+    def test_geographic_lookup_is_independent_of_registration(self) -> None:
+        """
+        Resolve Andorra's numeric code even though IANA registers only AD.
+        """
+        record = region.RegionSubtag('020', (), None)
+        self.assertTrue(record.is_well_formed)
+        self.assertFalse(record.is_valid)
+        self.assertIsNone(record.iso_country)
+        self.assertIsNone(record.unm49_geography)
+        self.assertIs(record.reference, region.REGIONS['AD'].unm49_country)
+        self.assertEqual(record.reference.code, '020')
+
+    def test_historical_reference_preserves_the_original_code(self) -> None:
+        """
+        Keep Burma's reserved code while the ISO country lookup follows Myanmar.
+        """
+        record = region.RegionSubtag('bU', (), None)
+        self.assertEqual(record.reference.code, 'BU')
+        self.assertEqual(record.iso_country.code, 'MM')
+
     def test_rejects_an_unresolved_region(self) -> None:
         """
         Identify a missing region and its source when the collection loads.
