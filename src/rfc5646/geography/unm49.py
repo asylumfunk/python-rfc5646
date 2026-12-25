@@ -69,9 +69,9 @@ class UNM49Country:
         """
         Resolve an IANA region subtag by numeric M49 country or area code.
         """
-        from rfc5646.subtag import iana
+        from rfc5646.subtag.region import REGIONS
 
-        return iana.REGIONS.get(self.code)
+        return REGIONS.get(self.code)
 
     @property
     def planet(self) -> 'Planet':
@@ -215,9 +215,9 @@ class _GeographicNode:
         """
         Resolve the IANA region subtag registered for this M49 geographic code.
         """
-        from rfc5646.subtag import iana
+        from rfc5646.subtag.region import REGIONS
 
-        return iana.REGIONS.get(self.code) if self.code else None
+        return REGIONS.get(self.code) if self.code else None
 
     @property
     def children(self) -> CountryCollection['_GeographicNode']:

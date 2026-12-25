@@ -13,8 +13,7 @@ from rfc5646.geography import iso3166_1
 from rfc5646.geography import iso3166_2
 from rfc5646.geography import iso3166_3
 from rfc5646.geography.common import CountryCollection
-from rfc5646.subtag import iana
-from rfc5646.subtag.region import RegionSubtag
+from rfc5646.subtag import region
 
 
 class ISO3166DataTests(TestCase):
@@ -181,16 +180,16 @@ class ISO3166DataTests(TestCase):
         countries = iso3166_1.ISO3166CountryCollection(
             lambda: current, alpha3_code=lambda country: country._alpha3_code
         )
-        historic_region = RegionSubtag(
+        historic_region = region.RegionSubtag(
             code='BU', descriptions=('Burma',), added=None, preferred_value='MM'
         )
-        alias = RegionSubtag(
+        alias = region.RegionSubtag(
             code='ZZ', descriptions=('Test alias',), added=None, preferred_value='BU'
         )
         with (
             patch.object(iso3166_3, 'COUNTRIES', former),
             patch.object(iso3166_1, 'COUNTRIES', countries),
-            patch.object(iana, 'REGIONS', dict(BU=historic_region, ZZ=alias)),
+            patch.object(region, 'REGIONS', dict(BU=historic_region, ZZ=alias)),
         ):
             combined = geography.MetaCountryCollection(
                 lambda: geography._combine_countries(countries, {})

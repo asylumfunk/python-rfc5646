@@ -12,7 +12,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 ### Changed
 
 - Move `RegionSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.region`.
-  Continue to look up regions through `iana.REGIONS`.
+  All default registries and `iana.REGIONS` now share `region.REGIONS`.
 
 ### Fixed
 

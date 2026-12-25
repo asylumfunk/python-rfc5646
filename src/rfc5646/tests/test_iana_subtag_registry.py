@@ -16,7 +16,7 @@ from rfc5646.language import iso639_5
 from rfc5646.script import iso15924
 from rfc5646.script.common import ScriptCollection
 from rfc5646.subtag import iana
-from rfc5646.subtag.region import RegionSubtag
+from rfc5646.subtag import region
 
 
 class IanaSubtagRegistryTests(TestCase):
@@ -41,7 +41,11 @@ class IanaSubtagRegistryTests(TestCase):
         self.enterContext(patch.object(iana, 'BUNDLED_REGISTRY_PATH', path))
         self.enterContext(patch.object(iana, '_load_bundled_registry', load))
         variants = iana.RegistryCollection(load, iana.VariantSubtag)
-        with patch.object(iana, 'VARIANTS', variants):
+        regions = iana.RegistryCollection(load, region.RegionSubtag)
+        with (
+            patch.object(region, 'REGIONS', regions),
+            patch.object(iana, 'VARIANTS', variants),
+        ):
             return iana.IanaSubtagRegistry()
 
     def test_registry_accepts_only_bundled_data(self) -> None:
@@ -228,7 +232,7 @@ class IanaSubtagRegistryTests(TestCase):
         self.assertIsInstance(registry.scripts['latn'], iana.ScriptSubtag)
         self.assertEqual(registry.scripts['latn'].subtag, 'Latn')
         self.assertIs(registry.scripts['latn'].iso_script, self.iso_scripts['Latn'])
-        self.assertIsInstance(registry.regions['an'], RegionSubtag)
+        self.assertIsInstance(registry.regions['an'], region.RegionSubtag)
         self.assertEqual(registry.regions['an'].deprecated, date(2011, 1, 7))
         self.assertEqual(
             registry.regions['an'].comments,

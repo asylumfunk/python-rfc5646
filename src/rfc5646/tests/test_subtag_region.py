@@ -2,6 +2,7 @@
 Test region subtag lookup and validation against geographic records.
 """
 
+import re
 from datetime import date
 from pathlib import Path
 from string import ascii_uppercase
@@ -34,11 +35,64 @@ class RegionSubtagTests(TestCase):
                 'from rfc5646.subtag import region\n'
                 'assert "rfc5646.subtag.iana" not in sys.modules\n'
                 'assert "rfc5646.geography" not in sys.modules\n'
+                'assert "_entries" not in vars(region.REGIONS)\n'
+                'assert region.REGIONS["us"].region.code == "US"\n'
+                'assert "rfc5646.subtag.iana" not in sys.modules\n'
                 'from rfc5646.subtag import iana\n'
                 'assert isinstance(iana.REGIONS["us"], region.RegionSubtag)\n',
             ],
             check=True,
         )
+
+    def test_default_registries_share_regions(self) -> None:
+        """
+        Expose the same lazy mapping through both modules and new registries.
+        """
+        self.assertIs(iana.REGIONS, region.REGIONS)
+        first = iana.IanaSubtagRegistry()
+        second = iana.IanaSubtagRegistry()
+        self.assertIs(first.regions, region.REGIONS)
+        self.assertIs(second.regions, first.regions)
+
+    def test_region_syntax(self) -> None:
+        """
+        Accept two lowercase ASCII letters or three ASCII digits.
+        """
+        for code in (
+            'us',
+            '001',
+            '419',
+            '000',
+        ):
+            self.assertIsNotNone(re.fullmatch(region.REGION_SYNTAX, code))
+        for code in (
+            '',
+            'a',
+            'abc',
+            'a1',
+            '12',
+            '1234',
+            'éu',
+            '１２３',
+        ):
+            self.assertIsNone(re.fullmatch(region.REGION_SYNTAX, code))
+
+    def test_preferred_region_code(self) -> None:
+        """
+        Preserve unchanged spelling and follow replacements case-insensitively.
+        """
+        self.assertEqual(region.preferred_region_code('uS'), 'uS')
+        self.assertEqual(region.preferred_region_code('419'), '419')
+        self.assertEqual(region.preferred_region_code('bu'), 'MM')
+        entries = {
+            'aa': region.RegionSubtag('AA', (), None, preferred_value='Bb'),
+            'bb': region.RegionSubtag('BB', (), None, preferred_value='CC'),
+        }
+        with patch.object(region, 'REGIONS', entries):
+            self.assertEqual(region.preferred_region_code('AA'), 'CC')
+            entries['cc'] = region.RegionSubtag('CC', (), None, preferred_value='aA')
+            with self.assertRaisesRegex(ValueError, 'Preferred-Value cycle'):
+                region.preferred_region_code('aa')
 
     def test_expands_private_region_ranges_in_order(self) -> None:
         """
@@ -116,9 +170,10 @@ class RegionSubtagTests(TestCase):
             encoding='utf-8',
         )
         self.enterContext(patch.object(region, 'BUNDLED_REGISTRY_PATH', path))
-        with patch.object(
-            iana, '_load_bundled_registry', lambda: iana.read_registry(path)
-        ):
-            registry = iana.IanaSubtagRegistry()
+        regions = iana.RegistryCollection(
+            lambda: iana.read_registry(path),
+            region.RegionSubtag,
+            validate=region._validate_region,
+        )
         with self.assertRaisesRegex(ValueError, r'regions\.txt.*000'):
-            len(registry.regions)
+            len(regions)

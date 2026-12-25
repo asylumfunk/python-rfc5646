@@ -65,9 +65,9 @@ class ISO3166Country:
         """
         Resolve the IANA region subtag registered for this alpha-2 code.
         """
-        from rfc5646.subtag import iana
+        from rfc5646.subtag.region import REGIONS
 
-        return iana.REGIONS.get(self._alpha2_code) if self._alpha2_code else None
+        return REGIONS.get(self._alpha2_code) if self._alpha2_code else None
 
     @property
     def code(self) -> str:

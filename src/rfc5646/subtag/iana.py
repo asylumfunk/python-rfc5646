@@ -34,6 +34,8 @@ from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
+from rfc5646.subtag.region import REGION_SYNTAX
+from rfc5646.subtag.region import preferred_region_code
 from rfc5646.subtag.variant import VARIANT_SYNTAX
 from rfc5646.subtag.variant import VARIANTS as VARIANTS
 from rfc5646.subtag.variant import VariantCollection as VariantCollection
@@ -164,11 +166,7 @@ class IanaSubtagRegistry:
         )
         self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
         self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
-        self.regions = RegistryCollection(
-            _load_bundled_registry,
-            region.RegionSubtag,
-            validate=region._validate_region,
-        )
+        self.regions = region.REGIONS
         self.variants = VARIANTS
         self.grandfathered = RegistryCollection(
             _load_bundled_registry, GrandfatheredTag
@@ -224,7 +222,7 @@ REDUNDANT = _registry.redundant
 
 _TAG_PATTERN = re.compile(
     r'([a-z]{2,8})(?:-([a-z]{3}))?(?:-([a-z]{4}))?'
-    r'(?:-([a-z]{2}|[0-9]{3}))?'
+    rf'(?:-({REGION_SYNTAX}))?'
     rf'((?:-{VARIANT_SYNTAX})*)'
     r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
     r'(-x(?:-[a-z0-9]{1,8})+)?',
@@ -443,7 +441,7 @@ class LanguageTag:
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
             script = _preferred_code(script, SCRIPTS) if script else ''
-            region = _preferred_code(region, REGIONS) if region else ''
+            region = preferred_region_code(region) if region else ''
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{self.extensions[key]}'

@@ -52,14 +52,16 @@ case-insensitive mappings.
 Private-use ranges are available as individual entries in the language, script,
 and region collections.
 
-Look up region records through `iana.REGIONS` and import their type from
-`rfc5646.subtag.region`.
+`rfc5646.subtag.region` defines `RegionSubtag` and owns the lazy `REGIONS`
+collection. `iana.REGIONS` and every `IanaSubtagRegistry().regions` share
+that collection.
 
 ```python
 from rfc5646.subtag import iana
-from rfc5646.subtag.region import RegionSubtag
+from rfc5646.subtag import region
 
-united_states: RegionSubtag = iana.REGIONS['us']
+assert iana.REGIONS is region.REGIONS
+united_states: region.RegionSubtag = region.REGIONS['us']
 assert united_states.region.code == 'US'
 ```
 
