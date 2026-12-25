@@ -274,12 +274,40 @@ class RegionSubtagTests(TestCase):
             iana.LanguageTag('x-us').components, iana.TagComponents(None, None)
         )
 
+    def test_region_respects_component_boundaries(self) -> None:
+        """
+        Only a complete tag or an explicit region argument can supply US.
+        """
+        self.assertIs(iana.LanguageTag('en-US').region, region.REGIONS['US'])
+        variants = [
+            'US',
+        ]
+        for field, tag in (
+            ('language', iana.LanguageTag(language='en-US')),
+            ('extlang', iana.LanguageTag(language='en', extlang='US')),
+            ('script', iana.LanguageTag(language='en', script='US')),
+            ('variants', iana.LanguageTag(language='en', variants=variants)),
+            ('grandfathered', iana.LanguageTag(grandfathered='en-US')),
+        ):
+            with self.subTest(field=field):
+                self.assertFalse(tag.is_valid)
+                self.assertIsNone(tag.region)
+
+    def test_explicit_region_survives_invalid_components(self) -> None:
+        """
+        Preserve an explicit region even when another component is malformed.
+        """
+        tag = iana.LanguageTag(language='en-US', region='cA')
+        self.assertFalse(tag.is_valid)
+        self.assertIs(tag.region, region.REGIONS['CA'])
+
     def test_absent_region(self) -> None:
         """
         Ignore region-like codes outside the core of a regular tag.
         """
         for tag in (
             iana.LanguageTag('en'),
+            iana.LanguageTag(language='en'),
             iana.LanguageTag('x-us'),
             iana.LanguageTag('en-u-ca-gregory'),
             iana.LanguageTag('en-t-de-DE'),
