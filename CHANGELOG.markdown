@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Document IANA registry snapshots, typed records and read-only collections
+  in a dedicated Registry API reference.
 - Document variant lookup, prefix validation and canonical rendering with
   examples in the API reference.
 - Expose language-tag variants as an ordered, read-only mapping with validation
