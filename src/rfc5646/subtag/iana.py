@@ -19,7 +19,7 @@ from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
 from rfc5646.script import iso15924
-from rfc5646.subtag import region
+from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
@@ -35,7 +35,6 @@ from rfc5646.subtag._registry import read_registry_snapshot as read_registry_sna
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
 from rfc5646.subtag.region import REGION_SYNTAX
-from rfc5646.subtag.region import preferred_region_code
 from rfc5646.subtag.variant import VARIANT_SYNTAX
 from rfc5646.subtag.variant import VARIANTS as VARIANTS
 from rfc5646.subtag.variant import VariantCollection as VariantCollection
@@ -166,7 +165,7 @@ class IanaSubtagRegistry:
         )
         self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
         self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
-        self.regions = region.REGIONS
+        self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
         self.grandfathered = RegistryCollection(
             _load_bundled_registry, GrandfatheredTag
@@ -234,12 +233,15 @@ _EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
 @dataclass(frozen=True, slots=True)
 class TagComponents:
     """
-    Hold the explicit components commonly used for tag filtering.
+    Hold the explicit language and script used for tag filtering.
+
+    Attributes:
+        language: Lowercase language code or `None` when absent.
+        script: Title-case script code or `None` when absent.
     """
 
     language: str | None
     script: str | None
-    region: str | None
 
 
 class LanguageTag:
@@ -274,6 +276,7 @@ class LanguageTag:
             extensions,
             private_use,
         )
+        self._region_code = region
         self._variant_codes = None if variants is None else tuple(variants)
         self._variant_prefix = tuple(filter(None, components[:4]))
         if tag is not None:
@@ -339,6 +342,40 @@ class LanguageTag:
             )
 
     @property
+    def region(self) -> region_subtags.RegionSubtag | None:
+        """
+        Return the original region independently of canonical rendering.
+
+        Returns:
+            The shared registry record, or a candidate retaining the supplied
+                spelling for unknown codes and malformed `region=` arguments.
+                Tags without a region and grandfathered tags return `None`.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('en-BU')
+            >>> tag.region.code, str(tag.region), str(tag)
+            ('BU', 'MM', 'en-MM')
+        """
+        return self._region
+
+    @cached_property
+    def _region(self) -> region_subtags.RegionSubtag | None:
+        """
+        Cache the explicit region or extract it from the original tag.
+        """
+        code = self._region_code
+        if code is None:
+            if self._tag.isascii() and self._tag in GRANDFATHERED:
+                return None
+            match = _TAG_PATTERN.fullmatch(self._tag.lower())
+            if match is None or match.group(4) is None:
+                return None
+            start, end = match.span(4)
+            code = self._tag[start:end]
+        return REGIONS.get(code) or region_subtags.RegionSubtag(code, (), None)
+
+    @property
     def variants(self) -> VariantCollection:
         """
         Return the tag's read-only variant collection indexed by lowercase code.
@@ -384,10 +421,10 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             return False
-        language, extlang, script, region, _, extensions, _ = match.groups('')
+        language, extlang, script, _, _, extensions, _ = match.groups('')
         if language not in LANGUAGES or (script and script not in SCRIPTS):
             return False
-        if region and region not in REGIONS:
+        if self.region is not None and not self.region.is_valid:
             return False
         if extlang:
             entry = EXTLANGS.get(extlang)
@@ -404,18 +441,21 @@ class LanguageTag:
     @property
     def components(self) -> TagComponents:
         """
-        Return the explicit language, script, and region of a valid tag.
+        Return the explicit language and script of a valid tag.
+
+        Use [`region`][LanguageTag.region] for the original region subtag.
+
+        Raises:
+            ValueError: The language tag is invalid.
         """
         if not self.is_valid:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
         if self._tag not in GRANDFATHERED:
             match = _TAG_PATTERN.fullmatch(self._tag.lower())
             if match is not None:
-                language, _, script, region, *_ = match.groups('')
-                return TagComponents(
-                    language, script.title() or None, region.upper() or None
-                )
-        return TagComponents(None, None, None)
+                language, _, script, *_ = match.groups('')
+                return TagComponents(language, script.title() or None)
+        return TagComponents(None, None)
 
     def __str__(self) -> str:
         """
@@ -434,14 +474,15 @@ class LanguageTag:
         if match is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
         language, extlang, script, region, _, extensions, private = match.groups('')
-        variants = self.variants if tag == self._tag else LanguageTag(tag).variants
+        resolved = self if tag == self._tag else LanguageTag(tag)
+        variants = resolved.variants
         variant_part = '-'.join(variants)
         if self.canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
             script = _preferred_code(script, SCRIPTS) if script else ''
-            region = preferred_region_code(region) if region else ''
+            region = str(resolved.region) if resolved.region is not None else ''
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{self.extensions[key]}'

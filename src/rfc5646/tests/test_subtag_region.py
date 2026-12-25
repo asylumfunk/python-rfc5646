@@ -35,8 +35,9 @@ class RegionSubtagTests(TestCase):
                 'from rfc5646.subtag import region\n'
                 'assert "rfc5646.subtag.iana" not in sys.modules\n'
                 'assert "rfc5646.geography" not in sys.modules\n'
+                'assert region.RegionSubtag("us", (), None).is_well_formed\n'
                 'assert "_entries" not in vars(region.REGIONS)\n'
-                'assert region.REGIONS["us"].region.code == "US"\n'
+                'assert region.REGIONS["us"].reference.code == "US"\n'
                 'assert "rfc5646.subtag.iana" not in sys.modules\n'
                 'from rfc5646.subtag import iana\n'
                 'assert isinstance(iana.REGIONS["us"], region.RegionSubtag)\n',
@@ -90,9 +91,10 @@ class RegionSubtagTests(TestCase):
         }
         with patch.object(region, 'REGIONS', entries):
             self.assertEqual(region.preferred_region_code('AA'), 'CC')
+            self.assertEqual(str(region.RegionSubtag('aa', (), None)), 'CC')
             entries['cc'] = region.RegionSubtag('CC', (), None, preferred_value='aA')
             with self.assertRaisesRegex(ValueError, 'Preferred-Value cycle'):
-                region.preferred_region_code('aa')
+                str(region.RegionSubtag('aa', (), None))
 
     def test_expands_private_region_ranges_in_order(self) -> None:
         """
@@ -153,10 +155,10 @@ class RegionSubtagTests(TestCase):
         private_codes.extend(f'X{letter}' for letter in ascii_uppercase)
         for code in private_codes:
             with self.subTest(code=code):
-                self.assertEqual(regions[code.lower()].region.code, code)
-        self.assertEqual(regions['EU'].region.code, 'EU')
-        self.assertEqual(regions['DD'].region.code, 'DDDE')
-        self.assertEqual(regions['YD'].region.code, 'YDYE')
+                self.assertEqual(regions[code.lower()].reference.code, code)
+        self.assertEqual(regions['EU'].reference.code, 'EU')
+        self.assertEqual(regions['DD'].reference.code, 'DDDE')
+        self.assertEqual(regions['YD'].reference.code, 'YDYE')
 
     def test_rejects_an_unresolved_region(self) -> None:
         """
@@ -177,3 +179,126 @@ class RegionSubtagTests(TestCase):
         )
         with self.assertRaisesRegex(ValueError, r'regions\.txt.*000'):
             len(regions)
+
+    def test_valid_region_rendering(self) -> None:
+        """
+        Check direct construction against the registry in any letter case.
+        """
+        examples = {
+            'uS': 'US',
+            '001': '001',
+            '419': '419',
+            'qM': 'QM',
+            'bu': 'MM',
+        }
+        for code, expected in examples.items():
+            with self.subTest(code=code):
+                record = region.RegionSubtag(code, (), None)
+                self.assertTrue(record.is_well_formed)
+                self.assertTrue(record.is_valid)
+                self.assertEqual(record.canonical_code, expected)
+                self.assertEqual(str(record), expected)
+                self.assertEqual(record.code, code)
+
+    def test_invalid_region_inputs_remain_inspectable(self) -> None:
+        """
+        Distinguish unknown registrations from malformed component values.
+        """
+        examples = {
+            'aB': True,
+            '199': True,
+            '': False,
+            'USA': False,
+            '1a': False,
+            'US-x-test': False,
+            'KR': False,
+            '００１': False,
+        }
+        for code, is_well_formed in examples.items():
+            with self.subTest(code=code):
+                tag = iana.LanguageTag(language='en', region=code)
+                record = tag.region
+                self.assertIsInstance(record, region.RegionSubtag)
+                self.assertIs(tag.region, record)
+                self.assertEqual(record.code, code)
+                self.assertEqual(record.is_well_formed, is_well_formed)
+                self.assertFalse(record.is_valid)
+                self.assertFalse(tag.is_valid)
+                with self.assertRaises(ValueError):
+                    str(record)
+                with self.assertRaises(ValueError):
+                    str(tag)
+
+    def test_original_spelling_in_unregistered_tags(self) -> None:
+        """
+        Preserve case and Unicode lookalikes when extracting candidate codes.
+        """
+        for code in (
+            'aB',
+            '199',
+            'KR',
+        ):
+            tag = iana.LanguageTag('en-' + code)
+            self.assertEqual(tag.region.code, code)
+            self.assertFalse(tag.region.is_valid)
+            self.assertFalse(tag.is_valid)
+
+    def test_tag_region_retains_original_record(self) -> None:
+        """
+        Keep a read-only registry record through both rendering modes.
+        """
+        for tag in (
+            iana.LanguageTag('en-bU'),
+            iana.LanguageTag(language='en', region='Bu'),
+        ):
+            self.assertIs(tag.region, region.REGIONS['BU'])
+            self.assertEqual(str(tag), 'en-MM')
+            self.assertEqual(str(tag.region), 'MM')
+            self.assertEqual(tag.region.reference.code, 'BU')
+            self.assertFalse(hasattr(tag.region, 'region'))
+            tag.canonicalize = False
+            self.assertEqual(str(tag), 'en-BU')
+            self.assertEqual(tag.region.code, 'BU')
+            with self.assertRaises(AttributeError):
+                tag.region = None
+
+    def test_components_exclude_region(self) -> None:
+        """
+        Expose only the explicit language and script through components.
+        """
+        tag = iana.LanguageTag('EN-latn-001')
+        self.assertIs(tag.region, region.REGIONS['001'])
+        self.assertEqual(tag.components, iana.TagComponents('en', 'Latn'))
+        self.assertFalse(hasattr(tag.components, 'region'))
+        self.assertEqual(
+            iana.LanguageTag('x-us').components, iana.TagComponents(None, None)
+        )
+
+    def test_absent_region(self) -> None:
+        """
+        Ignore region-like codes outside the core of a regular tag.
+        """
+        for tag in (
+            iana.LanguageTag('en'),
+            iana.LanguageTag('x-us'),
+            iana.LanguageTag('en-u-ca-gregory'),
+            iana.LanguageTag('en-t-de-DE'),
+            iana.LanguageTag('sgn-BE-FR'),
+            iana.LanguageTag(grandfathered='en-GB-oed'),
+        ):
+            self.assertIsNone(tag.region)
+
+    def test_whole_tag_replacements(self) -> None:
+        """
+        Use the replacement's region for rendering only.
+        """
+        tag = iana.LanguageTag('en-GB-oed')
+        self.assertEqual(str(tag), 'en-GB-oxendict')
+        self.assertIsNone(tag.region)
+        replacements = {
+            'en-us': iana.RedundantTag('en-US', (), None, preferred_value='en-BU'),
+        }
+        with patch.object(iana, 'REDUNDANT', replacements):
+            tag = iana.LanguageTag('en-US')
+            self.assertEqual(str(tag), 'en-MM')
+            self.assertIs(tag.region, region.REGIONS['US'])

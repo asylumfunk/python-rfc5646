@@ -8,9 +8,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Expose the original region through `LanguageTag.region`. Region records
+  support syntax checks, registration checks and canonical rendering.
 
 ### Changed
 
+- Replace `TagComponents.region` with `LanguageTag.region` and rename the
+  geographic lookup from `RegionSubtag.region` to `RegionSubtag.reference`.
 - Move `RegionSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.region`.
   All default registries and `iana.REGIONS` now share `region.REGIONS`.
 

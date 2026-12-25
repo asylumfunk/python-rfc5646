@@ -12,6 +12,7 @@ Attributes:
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
@@ -94,14 +95,80 @@ def _resolve_unm49_geography(
 
 class RegionSubtag(_Subtag):
     """
-    Represent a region subtag.
+    Represent an IANA region or a candidate code supplied by a caller.
+
+    Syntax can be checked without loading the registry. Registration and
+    canonicalization use the bundled records, even for direct construction.
+
+    Attributes:
+        code: Original region identifier, also available as `subtag`.
+        is_well_formed: Whether the code matches the ASCII region grammar.
+        is_valid: Whether the code is well formed and registered.
+        canonical_code: Uppercase code after preferred-value substitution.
+        reference: Geographic record for the original code.
+
+    Examples:
+        >>> from rfc5646.subtag.region import REGIONS
+        >>> record = REGIONS['bu']
+        >>> record.code, str(record)
+        ('BU', 'MM')
     """
 
     __slots__ = ()
     type = 'region'
 
     @property
-    def region(
+    def is_well_formed(self) -> bool:
+        """
+        Check region syntax without consulting the registry.
+
+        Returns:
+            True for two ASCII letters in either case or three ASCII digits.
+        """
+        return (
+            self.code.isascii()
+            and re.fullmatch(REGION_SYNTAX, self.code.lower()) is not None
+        )
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check syntax and registration independently of geographic resolution.
+
+        Returns:
+            True for registered codes, including deprecated and private-use codes.
+        """
+        return self.is_well_formed and self.code in REGIONS
+
+    @property
+    def canonical_code(self) -> str:
+        """
+        Resolve the preferred region using the bundled registry.
+
+        Returns:
+            The final code in uppercase, preserving numeric leading zeros.
+
+        Raises:
+            ValueError: The chain of preferred values contains a cycle.
+        """
+        return preferred_region_code(self.code).upper()
+
+    def __str__(self) -> str:
+        """
+        Render a valid region in canonical form.
+
+        Returns:
+            The canonical region code.
+
+        Raises:
+            ValueError: The region is invalid or preferred values form a cycle.
+        """
+        if not self.is_valid:
+            raise ValueError(f"Invalid region subtag '{self.code}'.")
+        return self.canonical_code
+
+    @property
+    def reference(
         self,
     ) -> (
         iso3166_1.ISO3166Country
@@ -115,7 +182,14 @@ class RegionSubtag(_Subtag):
         | unm49.UNM49Country
     ):
         """
-        Return the exact ISO alpha-2 or UN M49 numeric target.
+        Resolve the original code without following preferred values.
+
+        Returns:
+            The current, reserved or unique former ISO alpha-2 record, in
+                that order. Numeric codes prefer UN M49 geography over countries.
+
+        Raises:
+            ValueError: No unambiguous geographic record matches the code.
         """
         if len(self.code) == 2 and self.code.isascii() and self.code.isalpha():
             target = _resolve_iso_region(self.code.upper())
@@ -181,7 +255,7 @@ def _validate_region(entry: RegionSubtag) -> None:
         ValueError: If resolution fails, including the source path and code.
     """
     try:
-        entry.region
+        entry.reference
     except ValueError as error:
         raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 

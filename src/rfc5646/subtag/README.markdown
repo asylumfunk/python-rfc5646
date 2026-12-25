@@ -21,6 +21,25 @@ default. Set `canonicalize=False` to retain the supplied subtags with
 conventional casing. Extensions `t` and `u` are checked against their grammars and bundled
 CLDR keyword registrations.
 
+## Region subtags
+
+`LanguageTag.components` contains the language and script. The read-only
+`LanguageTag.region` returns the original region, or `None` for grandfathered
+tags and tags without a region. Registered codes share records with `REGIONS`.
+Unknown codes and malformed `region=` arguments retain their spelling for inspection.
+
+```python
+tag = LanguageTag('en-bu')
+assert tag.region.code == 'BU'
+assert tag.region.reference.code == 'BU'
+assert str(tag.region) == 'MM'
+assert str(tag) == 'en-MM'
+
+candidate = LanguageTag(language='en', region='199').region
+assert candidate.is_well_formed
+assert not candidate.is_valid
+```
+
 ## Variant subtags
 
 The variant record and collection types live in `rfc5646.subtag.variant`.
@@ -62,11 +81,11 @@ from rfc5646.subtag import region
 
 assert iana.REGIONS is region.REGIONS
 united_states: region.RegionSubtag = region.REGIONS['us']
-assert united_states.region.code == 'US'
+assert united_states.reference.code == 'US'
 ```
 
 Language, script, and region records link to their reference entries through
-`.language`, `.iso_script`, and `.region`, respectively. See the
+`.language`, `.iso_script`, and `.reference`, respectively. See the
 [language](../language/README.markdown), [script](../script/README.markdown),
 and [geography](../geography/README.markdown) guides for related lookups.
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
