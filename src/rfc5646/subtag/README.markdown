@@ -35,10 +35,16 @@ assert tag.region.reference.code == 'BU'
 assert str(tag.region) == 'MM'
 assert str(tag) == 'en-MM'
 
-candidate = LanguageTag(language='en', region='199').region
+candidate = LanguageTag(language='en', region='020').region
 assert candidate.is_well_formed
 assert not candidate.is_valid
+assert candidate.reference.code == '020'
 ```
+
+Andorra has the UN M49 code `020`. Use `AD` in a language tag such as
+`ca-AD`. The [Region API](../../../docs/api/subtag-region.markdown)
+explains how to check registration, follow preferred values and look up
+the original geographic record.
 
 ## Variant subtags
 

@@ -345,10 +345,13 @@ class LanguageTag:
     @property
     def region(self) -> region_subtags.RegionSubtag | None:
         """
-        Return the original region independently of canonical rendering.
+        Return the original [`RegionSubtag`][rfc5646.subtag.region.RegionSubtag].
 
-        When constructing a tag from components, only the `region` argument
-        supplies a region, even if another component contains a region code.
+        This read-only property caches the region from the complete tag or
+        the explicit `region` argument. A transformed source, Unicode region
+        override or private-use sequence cannot supply the tag's region.
+        Rendering the tag leaves the cached record unchanged, even when a
+        whole-tag replacement introduces or removes a region.
 
         Returns:
             The shared registry record, or a candidate retaining the supplied
@@ -360,6 +363,15 @@ class LanguageTag:
             >>> tag = LanguageTag('en-BU')
             >>> tag.region.code, str(tag.region), str(tag)
             ('BU', 'MM', 'en-MM')
+            >>> original = LanguageTag(language='en', region='bu', canonicalize=False)
+            >>> original.region is tag.region
+            True
+            >>> str(original), str(original.region)
+            ('en-BU', 'MM')
+            >>> LanguageTag('en-u-rg-uszzzz').region is None
+            True
+            >>> LanguageTag(language='en', region='USA').region.is_well_formed
+            False
         """
         return self._region
 

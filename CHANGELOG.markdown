@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Document region validation, canonical rendering and geographic lookups
+  in a dedicated Region API reference.
 - Test all 676 two-letter and 1,000 three-digit region codes against
   the bundled IANA, ISO 3166 and UN M49 records and through both
   `LanguageTag` construction forms.
