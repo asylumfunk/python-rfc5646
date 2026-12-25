@@ -3,7 +3,10 @@ Test region subtag lookup and validation against geographic records.
 """
 
 import re
+from collections import Counter
 from datetime import date
+from itertools import chain
+from itertools import product
 from pathlib import Path
 from string import ascii_uppercase
 from subprocess import run
@@ -13,6 +16,9 @@ from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
+from rfc5646.geography import iso3166_1
+from rfc5646.geography import iso3166_3
+from rfc5646.geography import unm49
 from rfc5646.subtag import iana
 from rfc5646.subtag import region
 
@@ -37,10 +43,13 @@ class RegionSubtagTests(TestCase):
                 'assert "rfc5646.geography" not in sys.modules\n'
                 'assert region.RegionSubtag("us", (), None).is_well_formed\n'
                 'assert "_entries" not in vars(region.REGIONS)\n'
-                'assert region.REGIONS["us"].reference.code == "US"\n'
+                'record = region.REGIONS["us"]\n'
+                'assert record.reference.code == "US"\n'
+                'assert region.REGIONS["US"] is record\n'
                 'assert "rfc5646.subtag.iana" not in sys.modules\n'
                 'from rfc5646.subtag import iana\n'
-                'assert isinstance(iana.REGIONS["us"], region.RegionSubtag)\n',
+                'assert isinstance(record, region.RegionSubtag)\n'
+                'assert iana.IanaSubtagRegistry().regions["uS"] is record\n',
             ],
             check=True,
         )
@@ -78,6 +87,119 @@ class RegionSubtagTests(TestCase):
         ):
             self.assertIsNone(re.fullmatch(region.REGION_SYNTAX, code))
 
+    def test_all_region_codes_against_bundled_snapshot(self) -> None:
+        """
+        Check every legal code against the expanded raw IANA records.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['region']
+        self.assertEqual(set(region.REGIONS), set(records))
+        letters = (''.join(pair) for pair in product(ascii_uppercase, repeat=2))
+        numbers = (str(number).zfill(3) for number in range(1000))
+        for code in chain(letters, numbers):
+            with self.subTest(code=code):
+                candidate = region.RegionSubtag(code.lower(), (), None)
+                self.assertTrue(candidate.is_well_formed)
+                self.assertEqual(candidate.is_valid, code in records)
+                if code not in records:
+                    with self.assertRaises(ValueError):
+                        str(candidate)
+                    continue
+
+                entry = region.REGIONS[code]
+                self.assertIs(entry, region.REGIONS[code.lower()])
+                self.assertTrue(entry.is_valid)
+                self.assertEqual(entry.code, code)
+                self.assertEqual(str(candidate), str(entry))
+                self.assertEqual(candidate.code, code.lower())
+
+    def test_bundled_preferred_values(self) -> None:
+        """
+        Follow raw replacements independently and check stable rendering.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['region']
+        for code, fields in records.items():
+            with self.subTest(code=code):
+                entry = region.REGIONS[code]
+                self.assertEqual(
+                    entry.deprecated, iana.registry_date(fields, 'Deprecated')
+                )
+                self.assertEqual(
+                    entry.preferred_value,
+                    iana.registry_value(fields, 'Preferred-Value') or None,
+                )
+                expected = code
+                seen = set()
+                while 'Preferred-Value' in records[expected]:
+                    self.assertNotIn(expected, seen)
+                    seen.add(expected)
+                    expected = records[expected]['Preferred-Value'][0].upper()
+                self.assertEqual(entry.canonical_code, expected)
+                self.assertEqual(str(entry), expected)
+                self.assertEqual(str(region.REGIONS[expected]), expected)
+
+    def test_all_alpha_codes_against_iso_records(self) -> None:
+        """
+        Match exact alpha-2 codes in ISO precedence order without aliases.
+        """
+        expected = {}
+        for collection in (
+            iso3166_1.COUNTRIES,
+            iso3166_1.USER_ASSIGNED,
+            iso3166_1.RESERVED_CODES,
+        ):
+            for record in collection.values():
+                if len(record.code) == 2:
+                    expected.setdefault(record.code, record)
+        former = iso3166_3.COUNTRIES.values()
+        counts = Counter(country._alpha_2 for country in former)
+        for country in former:
+            if counts[country._alpha_2] == 1:
+                expected.setdefault(country._alpha_2, country)
+
+        for pair in product(ascii_uppercase, repeat=2):
+            code = ''.join(pair)
+            with self.subTest(code=code):
+                self._check_reference(code, expected.get(code))
+
+    def test_all_numeric_codes_against_un_records(self) -> None:
+        """
+        Give UN M49 geographic entries precedence over countries and areas.
+        """
+        expected = {}
+        for collection in (
+            unm49.PLANETS,
+            unm49.REGIONS,
+            unm49.SUBREGIONS,
+            unm49.INTERMEDIATE_REGIONS,
+            unm49.GROUPINGS,
+            unm49.COUNTRIES,
+        ):
+            for record in collection.values():
+                expected.setdefault(record.code, record)
+
+        for number in range(1000):
+            code = str(number).zfill(3)
+            with self.subTest(code=code):
+                self._check_reference(code, expected.get(code))
+
+    def _check_reference(self, code: str, expected: object | None) -> None:
+        """
+        Check geographic identity independently of registration.
+
+        Args:
+            code: Uppercase alpha-2 or three-digit code.
+            expected: Exact geographic record or `None` for an unresolved code.
+        """
+        candidate = region.RegionSubtag(code.lower(), (), None)
+        if expected is None:
+            self.assertNotIn(code, region.REGIONS)
+            with self.assertRaises(ValueError):
+                _ = candidate.reference
+            return
+        self.assertIs(candidate.reference, expected)
+        if code in region.REGIONS:
+            self.assertIs(region.REGIONS[code].reference, expected)
+
     def test_preferred_region_code(self) -> None:
         """
         Preserve unchanged spelling and follow replacements case-insensitively.
@@ -90,11 +212,15 @@ class RegionSubtagTests(TestCase):
             'bb': region.RegionSubtag('BB', (), None, preferred_value='CC'),
         }
         with patch.object(region, 'REGIONS', entries):
+            candidate = region.RegionSubtag('aa', (), None)
             self.assertEqual(region.preferred_region_code('AA'), 'CC')
-            self.assertEqual(str(region.RegionSubtag('aa', (), None)), 'CC')
+            self.assertEqual(candidate.canonical_code, 'CC')
+            self.assertEqual(str(candidate), 'CC')
             entries['cc'] = region.RegionSubtag('CC', (), None, preferred_value='aA')
             with self.assertRaisesRegex(ValueError, 'Preferred-Value cycle'):
-                str(region.RegionSubtag('aa', (), None))
+                _ = candidate.canonical_code
+            with self.assertRaisesRegex(ValueError, 'Preferred-Value cycle'):
+                str(candidate)
 
     def test_expands_private_region_ranges_in_order(self) -> None:
         """
