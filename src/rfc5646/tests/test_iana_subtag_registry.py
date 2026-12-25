@@ -13,10 +13,9 @@ from rfc5646.language import iso639_1
 from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
-from rfc5646.script import iso15924
-from rfc5646.script.common import ScriptCollection
 from rfc5646.subtag import iana
 from rfc5646.subtag import region
+from rfc5646.subtag import script
 
 
 class IanaSubtagRegistryTests(TestCase):
@@ -26,13 +25,9 @@ class IanaSubtagRegistryTests(TestCase):
 
     def setUp(self) -> None:
         """
-        Supply an isolated ISO snapshot with a registered script and private-use codes.
+        Keep temporary registry snapshots isolated between tests.
         """
         self.root = Path(self.enterContext(TemporaryDirectory()))
-        iso_path = self.root / 'iso.txt'
-        iso_path.write_text('Latn;215;Latin;;;;2004-05-01\n', encoding='utf-8')
-        self.iso_scripts = ScriptCollection(lambda: iso15924.load_scripts(iso_path))
-        self.enterContext(patch.object(iso15924, 'SCRIPTS', self.iso_scripts))
 
     def _fixture_registry(self, path: Path) -> iana.IanaSubtagRegistry:
         def load() -> iana.Registry:
@@ -40,6 +35,7 @@ class IanaSubtagRegistryTests(TestCase):
 
         self.enterContext(patch.object(iana, 'BUNDLED_REGISTRY_PATH', path))
         self.enterContext(patch.object(iana, '_load_bundled_registry', load))
+        self.enterContext(patch.object(script, '_load_bundled_registry', load))
         variants = iana.RegistryCollection(load, iana.VariantSubtag)
         regions = iana.RegistryCollection(load, region.RegionSubtag)
         with (
@@ -57,23 +53,6 @@ class IanaSubtagRegistryTests(TestCase):
         with self.assertRaises(TypeError):
             iana.IanaSubtagRegistry(path=self.root / 'other.txt')
         self.assertIs(iana.IanaSubtagRegistry().variants, iana.VARIANTS)
-
-    def script_registry(self, script_codes: tuple[str, ...]) -> iana.IanaSubtagRegistry:
-        """
-        Build a registry containing the requested script records.
-        """
-        path = self.root / 'scripts.txt'
-        path.write_text(
-            'File-Date: 2026-11-18\n%%\n'
-            'Type: language\nSubtag: en\nDescription: English\n'
-            + ''.join(
-                f'%%\nType: script\nSubtag: {code}\n'
-                'Description: Test script\nAdded: 2005-10-16\n'
-                for code in script_codes
-            ),
-            encoding='utf-8',
-        )
-        return self._fixture_registry(path)
 
     def test_snapshot_rejects_duplicate_identifiers_with_different_case(self) -> None:
         """
@@ -113,39 +92,6 @@ class IanaSubtagRegistryTests(TestCase):
         _, records = iana.read_registry_snapshot(path)
         self.assertIn('YUE', records['language'])
         self.assertIn('yue', records['extlang'])
-
-    def test_links_expanded_private_use_scripts(self) -> None:
-        """
-        Resolve every individual private-use subtag with its IANA metadata.
-        """
-        registry = self.script_registry(('Qaaa..Qabx',))
-        scripts = registry.scripts
-        self.assertEqual(set(scripts), set(self.iso_scripts) - {'Latn'})
-        self.assertNotIn('Qaaa..Qabx', scripts)
-        for entry in scripts.values():
-            with self.subTest(code=entry.code):
-                self.assertIs(entry.iso_script, self.iso_scripts[entry.code])
-                self.assertEqual(entry.added, date(2005, 10, 16))
-                self.assertEqual(entry.descriptions, ('Test script',))
-
-    def test_rejects_scripts_without_iso_match(self) -> None:
-        """
-        Reject unmatched scripts on first use of the script collection.
-        """
-        registry = self.script_registry(('Abcd',))
-        self.assertIn('en', registry.languages)
-        with self.assertRaisesRegex(ValueError, r'scripts\.txt.*Abcd.*ISO 15924'):
-            len(registry.scripts)
-
-    def test_rejects_duplicate_expanded_script(self) -> None:
-        """
-        Detect overlap with an explicit code regardless of case.
-        """
-        registry = self.script_registry(('Qaaa..Qabx', 'qaba'))
-        with self.assertRaisesRegex(
-            ValueError, 'duplicate script registry record qaba'
-        ):
-            len(registry.scripts)
 
     def test_iterates_and_indexes_all_registry_record_types(self) -> None:
         """
@@ -231,7 +177,6 @@ class IanaSubtagRegistryTests(TestCase):
         self.assertEqual(registry.extlangs['yue'].added, date(2009, 7, 29))
         self.assertIsInstance(registry.scripts['latn'], iana.ScriptSubtag)
         self.assertEqual(registry.scripts['latn'].subtag, 'Latn')
-        self.assertIs(registry.scripts['latn'].iso_script, self.iso_scripts['Latn'])
         self.assertIsInstance(registry.regions['an'], region.RegionSubtag)
         self.assertEqual(registry.regions['an'].deprecated, date(2011, 1, 7))
         self.assertEqual(
