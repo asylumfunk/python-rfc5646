@@ -25,6 +25,8 @@ nav:
   - API reference:
       - Language tags:
           - IANA: api/subtag.markdown
+          - Registry: api/subtag-registry.markdown
+          - Variants: api/subtag-variant.markdown
           - Extensions: api/subtag-extension.markdown
       - Languages: api/language.markdown
       - Scripts: api/script.markdown
