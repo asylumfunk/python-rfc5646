@@ -9,7 +9,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 ### Added
 
 - Test all 676 two-letter and 1,000 three-digit region codes against
-  the bundled IANA, ISO 3166 and UN M49 records.
+  the bundled IANA, ISO 3166 and UN M49 records and through both
+  `LanguageTag` construction forms.
 - Expose the original region through `LanguageTag.region`. Region records
   support syntax checks, registration checks and canonical rendering.
 

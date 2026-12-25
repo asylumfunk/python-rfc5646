@@ -4,6 +4,7 @@ Test region subtag lookup and validation against geographic records.
 
 import re
 from collections import Counter
+from collections.abc import Iterator
 from datetime import date
 from itertools import chain
 from itertools import product
@@ -21,6 +22,15 @@ from rfc5646.geography import iso3166_3
 from rfc5646.geography import unm49
 from rfc5646.subtag import iana
 from rfc5646.subtag import region
+
+
+def _region_codes() -> Iterator[str]:
+    """
+    Generate every syntactically possible region in conventional case.
+    """
+    letters = (''.join(pair) for pair in product(ascii_uppercase, repeat=2))
+    numbers = (str(number).zfill(3) for number in range(1000))
+    return chain(letters, numbers)
 
 
 class RegionSubtagTests(TestCase):
@@ -93,9 +103,7 @@ class RegionSubtagTests(TestCase):
         """
         records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['region']
         self.assertEqual(set(region.REGIONS), set(records))
-        letters = (''.join(pair) for pair in product(ascii_uppercase, repeat=2))
-        numbers = (str(number).zfill(3) for number in range(1000))
-        for code in chain(letters, numbers):
+        for code in _region_codes():
             with self.subTest(code=code):
                 candidate = region.RegionSubtag(code.lower(), (), None)
                 self.assertTrue(candidate.is_well_formed)
@@ -412,6 +420,42 @@ class RegionSubtagTests(TestCase):
             self.assertFalse(tag.region.is_valid)
             self.assertFalse(tag.is_valid)
 
+    def test_region_across_tag_constructors(self) -> None:
+        """
+        Check registration, original identity and both rendering modes for every code.
+        """
+        for code in _region_codes():
+            spelling = code.capitalize()
+            entry = region.REGIONS.get(code)
+            parsed = iana.LanguageTag('EN-' + spelling)
+            structured = iana.LanguageTag(language='EN', region=spelling)
+            for form, tag in (
+                ('parsed', parsed),
+                ('structured', structured),
+            ):
+                with self.subTest(code=code, form=form):
+                    original = tag.region
+                    self.assertTrue(original.is_well_formed)
+                    self.assertEqual(tag.is_valid, entry is not None)
+                    if entry is None:
+                        self.assertEqual(original.code, spelling)
+                        self.assertFalse(original.is_valid)
+                        with self.assertRaises(ValueError):
+                            str(tag)
+                    else:
+                        self.assertIs(original, entry)
+                        canonical = 'en-' + entry.canonical_code
+                        self.assertEqual(str(tag), canonical)
+                        self.assertEqual(str(iana.LanguageTag(canonical)), canonical)
+
+                    tag.canonicalize = False
+                    if entry is None:
+                        with self.assertRaises(ValueError):
+                            str(tag)
+                    else:
+                        self.assertEqual(str(tag), 'en-' + code)
+                    self.assertIs(tag.region, original)
+
     def test_tag_region_retains_original_record(self) -> None:
         """
         Keep a read-only registry record through both rendering modes.
@@ -492,6 +536,15 @@ class RegionSubtagTests(TestCase):
         tag = iana.LanguageTag('en-GB-oed')
         self.assertEqual(str(tag), 'en-GB-oxendict')
         self.assertIsNone(tag.region)
+        self.assertIs(iana.LanguageTag(str(tag)).region, region.REGIONS['GB'])
+
+        tag = iana.LanguageTag(language='sgn', region='us')
+        self.assertEqual(str(tag), 'ase')
+        self.assertIsNone(iana.LanguageTag(str(tag)).region)
+        self.assertIs(tag.region, region.REGIONS['US'])
+        tag.canonicalize = False
+        self.assertEqual(str(tag), 'sgn-US')
+
         replacements = {
             'en-us': iana.RedundantTag('en-US', (), None, preferred_value='en-BU'),
         }
@@ -499,3 +552,74 @@ class RegionSubtagTests(TestCase):
             tag = iana.LanguageTag('en-US')
             self.assertEqual(str(tag), 'en-MM')
             self.assertIs(tag.region, region.REGIONS['US'])
+            self.assertIs(iana.LanguageTag(str(tag)).region, region.REGIONS['MM'])
+
+    def test_variant_prefix_uses_the_core_region(self) -> None:
+        """
+        Check the Canadian variant prefix independently of Unicode region overrides.
+        """
+        valid = iana.LanguageTag('en-Latn-CA-newfound-u-rg-uszzzz')
+        self.assertTrue(valid.variants.is_valid)
+        self.assertEqual(str(valid), 'en-CA-newfound-u-rg-uszzzz')
+        self.assertIs(valid.region, region.REGIONS['CA'])
+        self.assertIs(valid.extensions.u['rg'].reference, region.REGIONS['US'])
+
+        invalid = iana.LanguageTag('en-US-newfound-u-rg-cazzzz')
+        self.assertIs(invalid.region, region.REGIONS['US'])
+        self.assertTrue(invalid.extensions.u.is_valid)
+        self.assertFalse(invalid.variants.is_valid)
+        self.assertFalse(invalid.is_valid)
+        with self.assertRaises(ValueError):
+            str(invalid)
+
+    def test_region_rendering_across_extensions_and_private_use(self) -> None:
+        """
+        Canonicalize the core and transformed source independently of the override.
+        """
+        extensions = [
+            ('u', 'rg-419zzzz'),
+            ('t', 'de-DD'),
+        ]
+        private_use = [
+            'GB',
+        ]
+        for canonicalize, expected in (
+            (True, 'en-MM-t-de-de-u-rg-419zzzz-x-gb'),
+            (False, 'en-Latn-BU-u-rg-419zzzz-t-de-dd-x-gb'),
+        ):
+            parsed = iana.LanguageTag(
+                'en-Latn-BU-u-rg-419zzzz-t-de-DD-x-GB', canonicalize=canonicalize
+            )
+            structured = iana.LanguageTag(
+                language='en',
+                script='Latn',
+                region='BU',
+                extensions=extensions,
+                private_use=private_use,
+                canonicalize=canonicalize,
+            )
+            for tag in (
+                parsed,
+                structured,
+            ):
+                self.assertEqual(str(tag), expected)
+                self.assertIs(tag.region, region.REGIONS['BU'])
+                self.assertIs(tag.extensions.t.source.region, region.REGIONS['DD'])
+                self.assertIs(tag.extensions.u['rg'].reference, region.REGIONS['419'])
+            rendered = iana.LanguageTag(expected, canonicalize=canonicalize)
+            self.assertEqual(str(rendered), expected)
+
+    def test_unregistered_regions_in_extensions(self) -> None:
+        """
+        Reject invalid extension regions while retaining the valid core region.
+        """
+        for source in (
+            'en-CA-t-en-199',
+            'en-CA-u-rg-000zzzz',
+        ):
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                self.assertIs(tag.region, region.REGIONS['CA'])
+                self.assertFalse(tag.is_valid)
+                with self.assertRaises(ValueError):
+                    str(tag)
