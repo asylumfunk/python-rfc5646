@@ -13,12 +13,10 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from rfc5646.common.codes import expand_alpha_range
 from rfc5646.language import iso639_1
 from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
-from rfc5646.script import iso15924
 from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
@@ -35,6 +33,8 @@ from rfc5646.subtag._registry import read_registry_snapshot as read_registry_sna
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
 from rfc5646.subtag.region import REGION_SYNTAX
+from rfc5646.subtag.script import ScriptSubtag as ScriptSubtag
+from rfc5646.subtag.script import _load_scripts
 from rfc5646.subtag.variant import VARIANT_SYNTAX
 from rfc5646.subtag.variant import VARIANTS as VARIANTS
 from rfc5646.subtag.variant import VariantCollection as VariantCollection
@@ -117,22 +117,6 @@ class ExtlangSubtag(_Subtag):
     type = 'extlang'
 
 
-class ScriptSubtag(_Subtag):
-    """
-    Represent a script subtag.
-    """
-
-    __slots__ = ()
-    type = 'script'
-
-    @property
-    def iso_script(self) -> iso15924.ISO15924Script:
-        """
-        Return the ISO 15924 record for this subtag.
-        """
-        return iso15924.SCRIPTS[self.subtag]
-
-
 class GrandfatheredTag(_WholeTag):
     """
     Represent a grandfathered language tag.
@@ -164,7 +148,7 @@ class IanaSubtagRegistry:
             _load_bundled_registry, LanguageSubtag, validate=self._validate_language
         )
         self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
-        self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
+        self.scripts = RegistryCollection(_load_scripts, ScriptSubtag)
         self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
         self.grandfathered = RegistryCollection(
@@ -177,37 +161,6 @@ class IanaSubtagRegistry:
             entry.language
         except ValueError as error:
             raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
-
-    def _load_scripts(self) -> Registry:
-        scripts: dict[str, RegistryRecord] = {}
-        seen: set[str] = set()
-        for code, fields in _load_bundled_registry().get('script', {}).items():
-            for expanded in expand_alpha_range(code, width=4):
-                entry_code = expanded.title() if expanded != code else code
-                key = entry_code.lower()
-                if key in seen:
-                    raise ValueError(
-                        f'{BUNDLED_REGISTRY_PATH}: duplicate script registry record '
-                        f'{entry_code}.'
-                    )
-                if entry_code not in iso15924.SCRIPTS:
-                    raise ValueError(
-                        f'{BUNDLED_REGISTRY_PATH}: script subtag {entry_code} '
-                        'has no ISO 15924 record.'
-                    )
-                seen.add(key)
-                entry = fields
-                if entry_code != code:
-                    entry = dict(
-                        fields,
-                        Subtag=[
-                            entry_code,
-                        ],
-                    )
-                scripts[entry_code] = entry
-        return {
-            'script': scripts,
-        }
 
 
 _registry = IanaSubtagRegistry()
