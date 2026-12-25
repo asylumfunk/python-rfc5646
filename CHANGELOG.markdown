@@ -20,6 +20,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Prevent malformed region codes such as `ſS` from matching countries
+  through Unicode case conversion.
 - Prevent `LanguageTag.region` from treating malformed values in other
   constructor arguments as region subtags.
 

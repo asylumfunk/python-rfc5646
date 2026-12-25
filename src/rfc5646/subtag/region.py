@@ -184,19 +184,22 @@ class RegionSubtag(_Subtag):
         """
         Resolve the original code without following preferred values.
 
+        Geographic lookup requires well-formed syntax but does not require
+        IANA registration.
+
         Returns:
             The current, reserved or unique former ISO alpha-2 record, in
                 that order. Numeric codes prefer UN M49 geography over countries.
 
         Raises:
-            ValueError: No unambiguous geographic record matches the code.
+            ValueError: The code is malformed or has no unambiguous match.
         """
-        if len(self.code) == 2 and self.code.isascii() and self.code.isalpha():
-            target = _resolve_iso_region(self.code.upper())
-        elif len(self.code) == 3:
-            target = self.unm49_geography or self.unm49_country
-        else:
+        if not self.is_well_formed:
             target = None
+        elif len(self.code) == 2:
+            target = _resolve_iso_region(self.code.upper())
+        else:
+            target = self.unm49_geography or self.unm49_country
         if target is None:
             raise ValueError(f'No ISO 3166 or UN M49 region record for {self.code}.')
         return target
@@ -205,25 +208,33 @@ class RegionSubtag(_Subtag):
     def iso_country(self) -> 'iso3166_1.ISO3166Country | None':
         """
         Resolve an alpha-2 subtag through the ISO 3166-1 country collection.
+
+        Returns:
+            The matching country or its successor, or `None` for a malformed,
+                numeric or unresolved code.
         """
+        if len(self.code) != 2 or not self.is_well_formed:
+            return None
+
         from rfc5646.geography import iso3166_1
 
-        if len(self.subtag) == 2 and self.subtag.isalpha():
-            return iso3166_1.COUNTRIES.get(self.subtag)
-        return None
+        return iso3166_1.COUNTRIES.get(self.code)
 
     @property
     def unm49_country(self) -> unm49.UNM49Country | None:
         """
         Resolve an exact alpha-2 or M49 code to a UN country or area.
+
+        Returns:
+            The matching country or area, or `None` for a malformed or
+                unresolved code.
         """
+        if not self.is_well_formed:
+            return None
+
         from rfc5646.geography import unm49
 
-        if (len(self.subtag) == 2 and self.subtag.isalpha()) or (
-            len(self.subtag) == 3 and self.subtag.isascii() and self.subtag.isdecimal()
-        ):
-            return unm49.COUNTRIES.get(self.subtag)
-        return None
+        return unm49.COUNTRIES.get(self.code)
 
     @property
     def unm49_geography(
@@ -238,10 +249,14 @@ class RegionSubtag(_Subtag):
     ):
         """
         Resolve a three-digit subtag to an exact UN M49 geographic entry.
+
+        Returns:
+            The matching entry or `None` for a malformed, alphabetic or
+                unresolved code.
         """
-        if len(self.subtag) == 3 and self.subtag.isascii() and self.subtag.isdecimal():
-            return _resolve_unm49_geography(self.subtag)
-        return None
+        if len(self.code) != 3 or not self.is_well_formed:
+            return None
+        return _resolve_unm49_geography(self.code)
 
 
 def _validate_region(entry: RegionSubtag) -> None:
