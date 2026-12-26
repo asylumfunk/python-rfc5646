@@ -54,7 +54,38 @@ class ScriptSubtagTests(TestCase):
         self.enterContext(patch.object(script, 'BUNDLED_REGISTRY_PATH', path))
         self.enterContext(patch.object(script, '_load_bundled_registry', load))
         self.enterContext(patch.object(iana, '_load_bundled_registry', load))
-        return iana.IanaSubtagRegistry()
+        scripts = iana.RegistryCollection(
+            script._load_scripts, script.ScriptSubtag, validate=script._validate_script
+        )
+        with patch.object(script, 'SCRIPTS', scripts):
+            return iana.IanaSubtagRegistry()
+
+    def test_shares_script_collection(self) -> None:
+        """
+        Reuse the same collection across the module and default registries.
+        """
+        self.assertIs(iana.SCRIPTS, script.SCRIPTS)
+        self.assertIs(iana.IanaSubtagRegistry().scripts, script.SCRIPTS)
+
+    def test_reference_rejects_non_ascii_lookalikes(self) -> None:
+        """
+        Reject a dotless i before ISO lookup can normalize it to ASCII.
+        """
+        with patch.object(iso15924, 'SCRIPTS') as scripts:
+            with self.assertRaises(ValueError):
+                script.ScriptSubtag('ıtal', (), None).reference
+            scripts.get.assert_not_called()
+
+    def test_preferred_script_code(self) -> None:
+        """
+        Resolve replacements case-insensitively and keep unchanged spelling.
+        """
+        entries = {
+            'abcd': script.ScriptSubtag('Abcd', (), None, preferred_value='Latn'),
+        }
+        with patch.object(script, 'SCRIPTS', entries):
+            self.assertEqual(script.preferred_script_code('aBCd'), 'Latn')
+            self.assertEqual(script.preferred_script_code('lAtN'), 'lAtN')
 
     def test_links_registered_script(self) -> None:
         """
@@ -63,7 +94,7 @@ class ScriptSubtagTests(TestCase):
         registry = self.script_registry(('Latn',))
         entry = registry.scripts['latn']
         self.assertIsInstance(entry, script.ScriptSubtag)
-        self.assertIs(entry.iso_script, self.iso_scripts['Latn'])
+        self.assertIs(entry.reference, self.iso_scripts['Latn'])
 
     def test_links_expanded_private_use_scripts(self) -> None:
         """
@@ -75,7 +106,7 @@ class ScriptSubtagTests(TestCase):
         self.assertNotIn('Qaaa..Qabx', scripts)
         for entry in scripts.values():
             with self.subTest(code=entry.code):
-                self.assertIs(entry.iso_script, self.iso_scripts[entry.code])
+                self.assertIs(entry.reference, self.iso_scripts[entry.code])
                 self.assertEqual(entry.added, date(2005, 10, 16))
                 self.assertEqual(entry.descriptions, ('Test script',))
 

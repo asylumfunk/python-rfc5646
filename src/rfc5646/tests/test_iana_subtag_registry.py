@@ -35,11 +35,12 @@ class IanaSubtagRegistryTests(TestCase):
 
         self.enterContext(patch.object(iana, 'BUNDLED_REGISTRY_PATH', path))
         self.enterContext(patch.object(iana, '_load_bundled_registry', load))
-        self.enterContext(patch.object(script, '_load_bundled_registry', load))
+        scripts = iana.RegistryCollection(load, script.ScriptSubtag)
         variants = iana.RegistryCollection(load, iana.VariantSubtag)
         regions = iana.RegistryCollection(load, region.RegionSubtag)
         with (
             patch.object(region, 'REGIONS', regions),
+            patch.object(script, 'SCRIPTS', scripts),
             patch.object(iana, 'VARIANTS', variants),
         ):
             return iana.IanaSubtagRegistry()
@@ -175,7 +176,7 @@ class IanaSubtagRegistryTests(TestCase):
         )
         self.assertEqual(registry.extlangs['yue'].macrolanguage, 'zh')
         self.assertEqual(registry.extlangs['yue'].added, date(2009, 7, 29))
-        self.assertIsInstance(registry.scripts['latn'], iana.ScriptSubtag)
+        self.assertIsInstance(registry.scripts['latn'], script.ScriptSubtag)
         self.assertEqual(registry.scripts['latn'].subtag, 'Latn')
         self.assertIsInstance(registry.regions['an'], region.RegionSubtag)
         self.assertEqual(registry.regions['an'].deprecated, date(2011, 1, 7))

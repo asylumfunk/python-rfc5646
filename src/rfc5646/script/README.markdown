@@ -15,7 +15,7 @@ with data supplemented by:
 The combined record uses the ISO name when available and exposes CLDR
 metadata where present.
 
-IANA script subtags link to their ISO record through `.iso_script`.
+IANA script subtags link to their ISO record through `.reference`.
 
 ## ISO 15924
 

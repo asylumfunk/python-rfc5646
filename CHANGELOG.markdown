@@ -18,6 +18,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Move `ScriptSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.script`
+  and rename `ScriptSubtag.iso_script` to `ScriptSubtag.reference`.
+  All default registries and `iana.SCRIPTS` now share `script.SCRIPTS`.
 - Skip region registry loading for malformed component codes and check
   region syntax once per geographic lookup.
 - Replace `TagComponents.region` with `LanguageTag.region` and rename the
