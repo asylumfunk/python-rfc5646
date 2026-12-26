@@ -320,11 +320,37 @@ class LanguageTag:
     @property
     def script(self) -> script_subtags.ScriptSubtag | None:
         """
-        Return the original script even when canonical rendering suppresses it.
+        Return the original [`ScriptSubtag`][rfc5646.subtag.script.ScriptSubtag].
+
+        This read-only property caches the script from a complete tag or the
+        explicit `script` argument. It never infers a script from the language,
+        an extension or a private-use sequence. Rendering the tag leaves the
+        record unchanged, even if a whole-tag replacement or script suppression
+        changes the result.
 
         Returns:
-            The shared script record, a candidate preserving unknown or malformed
-                input, or `None` when no script was supplied.
+            The shared registry record for a registered code. Unknown codes
+                and malformed `script=` arguments retain their spelling in a
+                candidate without registry metadata. A complete tag without a
+                recognizable script position, including a grandfathered tag,
+                returns `None`.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('en-lATN-US')
+            >>> tag.script.code, str(tag.script), str(tag)
+            ('Latn', 'Latn', 'en-US')
+            >>> tag.canonicalize = False
+            >>> str(tag)
+            'en-Latn-US'
+            >>> LanguageTag(language='sr', script='latn').script is tag.script
+            True
+            >>> LanguageTag('de-Qaaa').script.code
+            'Qaaa'
+            >>> LanguageTag('de-x-qaaa').script is None
+            True
+            >>> LanguageTag(language='en', script='Lat1').script.is_well_formed
+            False
         """
         return self._script
 

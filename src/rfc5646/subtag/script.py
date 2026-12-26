@@ -1,5 +1,39 @@
 """
-Load IANA script subtags and link them to ISO 15924 records.
+Validate, render and look up RFC 5646 script subtags.
+
+A script identifies the writing system used for a language. For example,
+`sr-Cyrl` and `sr-Latn` distinguish Serbian written in Cyrillic and Latin
+letters. A tag can contain one script after its language and any extended
+language, before the region, variants, extensions and private use. See
+[RFC 5646 §2.2.3](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.3).
+
+Use [`LanguageTag.script`][rfc5646.subtag.iana.LanguageTag.script] to inspect
+a tag or look up a code directly in `SCRIPTS`. Both return the same
+[`ScriptSubtag`][ScriptSubtag] for a registered code. The read-only
+[`RegistryCollection`][rfc5646.subtag._registry.RegistryCollection] builds
+its index on first access and checks every record against ISO 15924.
+`iana.SCRIPTS` and all instances of
+[`IanaSubtagRegistry`][rfc5646.subtag.iana.IanaSubtagRegistry] share this index.
+
+* [`is_well_formed`][ScriptSubtag.is_well_formed] checks the four-letter
+  syntax without loading the registry.
+* [`is_valid`][ScriptSubtag.is_valid] also checks IANA registration. See
+  [RFC 5646 §2.2.9](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.9).
+* [`reference`][ScriptSubtag.reference] looks up the original ISO 15924
+  assignment independently of IANA registration.
+
+For [canonical rendering](https://www.rfc-editor.org/rfc/rfc5646#section-4.5),
+`str(record)` follows IANA preferred values and uses title case. Only the
+enclosing tag can decide whether to omit the script. Its language may
+specify a [Suppress-Script](https://www.rfc-editor.org/rfc/rfc5646#section-3.1.9)
+value, but a variant prefix can still require that script.
+
+Attributes:
+    SCRIPT_SYNTAX: Regular expression fragment for a lowercase script code.
+    _SCRIPT_PATTERN: Case-insensitive ASCII matcher for one complete code.
+    SCRIPTS: Mapping of ASCII script codes to bundled records. Lookup ignores
+        case and raises `KeyError` for unknown codes. Iteration yields registry
+        spellings in source order, expanding `Qaaa` through `Qabx` in place.
 """
 
 import re
@@ -20,7 +54,51 @@ _SCRIPT_PATTERN = re.compile(SCRIPT_SYNTAX, re.ASCII | re.IGNORECASE)
 
 class ScriptSubtag(_Subtag):
     """
-    Represent a script subtag.
+    Represent an immutable IANA script record or a candidate script code.
+
+    Look up a code in `SCRIPTS` to get its registry metadata. Direct
+    construction preserves the supplied spelling and metadata. Registration
+    and preferred-value lookup still use the bundled registry. As with other
+    [`RegistryEntry`][rfc5646.subtag._registry.RegistryEntry] records, absent
+    optional fields are `None` and missing repeated fields are empty tuples.
+
+    Attributes:
+        type: Registry record type, always `'script'`.
+        code: Registry spelling for a shared record or the supplied spelling
+            for a directly constructed record.
+        subtag: Alias for `code`.
+        descriptions: Script names or descriptions in registry order.
+        added: Registration date, if known.
+        deprecated: Deprecation date, if any. Deprecated codes remain registered.
+        preferred_value: Immediate replacement code, if specified.
+        prefixes: Recommended prefixes, empty for scripts.
+        suppress_script: Default script for a language, unused for scripts.
+        macrolanguage: Enclosing macrolanguage, unused for scripts.
+        scope: Language classification, unused for scripts.
+        comments: Additional registry notes in source order.
+        is_well_formed: Whether the code consists of four ASCII letters.
+        is_valid: Whether the code is well formed and registered.
+        canonical_code: Title-case code after preferred-value substitution.
+        reference: ISO 15924 record for the original code.
+
+    Examples:
+        >>> from rfc5646.subtag.script import SCRIPTS
+        >>> from rfc5646.subtag.script import ScriptSubtag
+        >>> record = SCRIPTS['cYRL']
+        >>> record is SCRIPTS['Cyrl']
+        True
+        >>> record.code, record.descriptions, record.reference.name
+        ('Cyrl', ('Cyrillic',), 'Cyrillic')
+
+        A candidate can have the right syntax and still lack a registration.
+
+        >>> candidate = ScriptSubtag('aBcD', (), None)
+        >>> candidate.is_well_formed, candidate.is_valid
+        (True, False)
+        >>> str(candidate)
+        Traceback (most recent call last):
+            ...
+        ValueError: Invalid script subtag 'aBcD'.
     """
 
     __slots__ = ()
@@ -36,6 +114,7 @@ class ScriptSubtag(_Subtag):
 
         Returns:
             The shared registry record or a candidate without metadata.
+                Malformed input skips the registry lookup.
         """
         if _SCRIPT_PATTERN.fullmatch(code):
             entry = SCRIPTS.get(code)
@@ -50,6 +129,13 @@ class ScriptSubtag(_Subtag):
 
         Returns:
             True for exactly four ASCII letters in any case.
+
+        Examples:
+            >>> from rfc5646.subtag.script import ScriptSubtag
+            >>> ScriptSubtag('kAnA', (), None).is_well_formed
+            True
+            >>> ScriptSubtag('Kana', (), None).is_well_formed
+            False
         """
         return _SCRIPT_PATTERN.fullmatch(self.code) is not None
 
@@ -58,8 +144,20 @@ class ScriptSubtag(_Subtag):
         """
         Check script syntax and IANA registration.
 
+        The 50 codes from `Qaaa` through `Qabx` are reserved for
+        [private use](https://www.rfc-editor.org/rfc/rfc5646#section-4.6).
+        They occupy the normal script position in a tag.
+
         Returns:
             True for well-formed registered scripts, including private-use codes.
+                This check is independent of the surrounding language tag.
+
+        Examples:
+            >>> from rfc5646.subtag.script import SCRIPTS
+            >>> SCRIPTS['Qaaa'].is_valid, SCRIPTS['Qabx'].is_valid
+            (True, True)
+            >>> 'Qaaa..Qabx' in SCRIPTS
+            False
         """
         return self.is_well_formed and self.code in SCRIPTS
 
@@ -67,6 +165,10 @@ class ScriptSubtag(_Subtag):
     def canonical_code(self) -> str:
         """
         Follow preferred values without requiring registration.
+
+        This applies [`preferred_script_code`][preferred_script_code] and
+        converts the result to title case. Use [`str(record)`][ScriptSubtag.__str__]
+        to require a valid script.
 
         Returns:
             The final replacement or original code in title case.
@@ -79,6 +181,9 @@ class ScriptSubtag(_Subtag):
     def __str__(self) -> str:
         """
         Render a valid script independently of the enclosing language tag.
+
+        A tag's `canonicalize=False` setting applies only to the tag.
+        Rendering its script separately always follows preferred values.
 
         Returns:
             The canonical script code, even if the tag suppresses it.
@@ -95,11 +200,21 @@ class ScriptSubtag(_Subtag):
         """
         Resolve the original script without following IANA preferred values.
 
+        This lookup uses the alphabetic code in the bundled ISO 15924 table.
+        For IANA registration, use [`is_valid`][ScriptSubtag.is_valid].
+
         Returns:
-            The ISO 15924 record matching the code in any ASCII letter case.
+            The [`ISO15924Script`][rfc5646.script.iso15924.ISO15924Script]
+                matching the code in any ASCII letter case.
 
         Raises:
             ValueError: The code is malformed or lacks an ISO 15924 record.
+
+        Examples:
+            >>> from rfc5646.script import iso15924
+            >>> from rfc5646.subtag.script import SCRIPTS
+            >>> SCRIPTS['latn'].reference is iso15924.SCRIPTS['Latn']
+            True
         """
         if self.is_well_formed:
             record = iso15924.SCRIPTS.get(self.code)
@@ -158,7 +273,8 @@ def _validate_script(entry: ScriptSubtag) -> None:
         entry: Individual script record from the IANA snapshot.
 
     Raises:
-        ValueError: The script cannot be resolved, including the source path.
+        ValueError: The script cannot be resolved. The message includes
+            the registry path and the script code.
     """
     try:
         entry.reference
@@ -173,6 +289,10 @@ def preferred_script_code(code: str) -> str:
     """
     Follow IANA preferred values for a script.
 
+    Each [Preferred-Value](https://www.rfc-editor.org/rfc/rfc5646#section-3.1.7)
+    identifies the next code in the chain. Lookup ignores ASCII letter case.
+    Use [`canonical_code`][ScriptSubtag.canonical_code] to apply title case.
+
     Args:
         code: Script code in any ASCII letter case.
 
@@ -182,5 +302,12 @@ def preferred_script_code(code: str) -> str:
 
     Raises:
         ValueError: The preferred values form a cycle.
+
+    Examples:
+        >>> from rfc5646.subtag.script import preferred_script_code
+        >>> preferred_script_code('lAtN')
+        'lAtN'
+        >>> preferred_script_code('aBcD')
+        'aBcD'
     """
     return _preferred_code(code, SCRIPTS)

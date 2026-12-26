@@ -8,14 +8,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
-- Verify lazy loading and shared IANA script records across both language
-  tag constructors, including each script's ISO 15924 reference.
-- Test script canonicalization across preferred values, whole-tag
-  replacements, variant prefixes and all bundled script suppression rules.
-- Test script extraction from complete tags and keyword arguments, including
-  grandfathered tags, extensions, private use and malformed components.
+- Document script validation, canonical rendering and ISO 15924 lookups
+  in the Script subtag API reference linked from the subtag and script guides.
 - Check all 456,976 four-letter script codes against the bundled IANA
-  registry and every ASCII casing of each registered script.
+  registry and every ASCII casing of each registered script. Test shared
+  ISO references, lazy loading, component boundaries and canonicalization.
 - Expose the original script through `LanguageTag.script`. Script records
   support syntax checks, registration checks and canonical rendering.
 - Document region validation, canonical rendering and geographic lookups
