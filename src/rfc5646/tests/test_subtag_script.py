@@ -250,17 +250,120 @@ class LanguageTagScriptTests(TestCase):
 
     def test_absent_script(self) -> None:
         """
-        Ignore scripts outside the tag's script position.
+        Leave the script absent even for languages with a default script.
         """
+        private_use = [
+            'Latn',
+        ]
         for tag in (
             iana.LanguageTag('en'),
-            iana.LanguageTag('x-latn'),
+            iana.LanguageTag(language='en', region='US'),
+            iana.LanguageTag('de-1901'),
             iana.LanguageTag('en-t-sr-latn'),
-            iana.LanguageTag('i-klingon'),
-            iana.LanguageTag(language='en-Latn'),
-            iana.LanguageTag(language='en', region='Latn'),
+            iana.LanguageTag('en-u-kr-cyrl'),
+            iana.LanguageTag('x-latn'),
+            iana.LanguageTag(private_use=private_use),
+            iana.LanguageTag('en-x-latn'),
+            iana.LanguageTag(language='en', private_use=private_use),
         ):
+            self.assertTrue(tag.is_valid)
             self.assertIsNone(tag.script)
+
+    def test_grandfathered_tags_have_no_script(self) -> None:
+        """
+        Treat every grandfathered registration as a whole tag in either form.
+        """
+        for code in iana.GRANDFATHERED:
+            with self.subTest(code=code):
+                for tag in (
+                    iana.LanguageTag(code.upper()),
+                    iana.LanguageTag(grandfathered=code),
+                ):
+                    self.assertTrue(tag.is_valid)
+                    self.assertIsNone(tag.script)
+
+    def test_script_respects_component_boundaries(self) -> None:
+        """
+        Reject misplaced scripts without recovering them from other fields.
+        """
+        variants = [
+            'Latn',
+        ]
+        for field, tag in (
+            ('language', iana.LanguageTag(language='en-Latn')),
+            ('extlang', iana.LanguageTag(language='en', extlang='Latn')),
+            ('region', iana.LanguageTag(language='en', region='Latn')),
+            ('variants', iana.LanguageTag(language='en', variants=variants)),
+            ('grandfathered', iana.LanguageTag(grandfathered='en-Latn')),
+            ('after region', iana.LanguageTag('en-US-Latn')),
+            ('duplicate', iana.LanguageTag('en-Latn-Latn')),
+        ):
+            with self.subTest(field=field):
+                self.assertFalse(tag.is_valid)
+                self.assertIsNone(tag.script)
+        with self.assertRaises(TypeError):
+            iana.LanguageTag('en', script='Latn')
+
+    def test_explicit_script_survives_invalid_components(self) -> None:
+        """
+        Preserve the script argument even when another field contains a script.
+        """
+        for tag in (
+            iana.LanguageTag(script='Cyrl'),
+            iana.LanguageTag(language='en-Latn', script='Cyrl'),
+            iana.LanguageTag(language='sr', script='Cyrl', region='Latn'),
+        ):
+            self.assertFalse(tag.is_valid)
+            self.assertIs(tag.script, script.SCRIPTS['Cyrl'])
+
+    def test_script_is_independent_of_extensions_and_private_use(self) -> None:
+        """
+        Keep the core script distinct from transformed and Unicode scripts.
+        """
+        extensions = (
+            ('t', 'sr-Latn'),
+            ('u', 'kr-Cyrl'),
+        )
+        private_use = [
+            'Arab',
+        ]
+        for tag in (
+            iana.LanguageTag('zh-yue-hANT-HK-t-sr-latn-u-kr-cyrl-x-arab'),
+            iana.LanguageTag(
+                language='zh',
+                extlang='yue',
+                script='hANT',
+                region='HK',
+                extensions=extensions,
+                private_use=private_use,
+            ),
+        ):
+            self.assertTrue(tag.is_valid)
+            self.assertIs(tag.script, script.SCRIPTS['Hant'])
+            self.assertIs(tag.extensions.t.source.script, script.SCRIPTS['Latn'])
+            self.assertIs(tag.extensions.u['kr'][0].reference, iso15924.SCRIPTS['Cyrl'])
+
+        for tag in (
+            iana.LanguageTag('en-t-sr-latn-u-kr-cyrl-x-arab'),
+            iana.LanguageTag(
+                language='en', extensions=extensions, private_use=private_use
+            ),
+        ):
+            self.assertTrue(tag.is_valid)
+            self.assertIsNone(tag.script)
+
+    def test_invalid_extension_does_not_replace_script(self) -> None:
+        """
+        Keep the original script when an extension contains an unknown script.
+        """
+        for source in (
+            'en-Latn-t-sr-abcd',
+            'en-Latn-u-kr-abcd',
+        ):
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                self.assertFalse(tag.is_valid)
+                self.assertIs(tag.script, script.SCRIPTS['Latn'])
 
     def test_invalid_script_remains_inspectable(self) -> None:
         """
@@ -268,11 +371,16 @@ class LanguageTagScriptTests(TestCase):
         """
         for tag, code, well_formed in (
             (iana.LanguageTag('en-aBcD'), 'aBcD', True),
+            (iana.LanguageTag(language='en', script='aBcD'), 'aBcD', True),
+            (iana.LanguageTag('en-Kana'), 'Kana', False),
+            (iana.LanguageTag(language='en', script='Latn-US'), 'Latn-US', False),
+            (iana.LanguageTag(language='en', script='US'), 'US', False),
+            (iana.LanguageTag(language='de', script='1901'), '1901', False),
             (iana.LanguageTag(language='en', script='La1n'), 'La1n', False),
             (iana.LanguageTag(language='en', script=''), '', False),
             (iana.LanguageTag(language='en', script='Kana'), 'Kana', False),
         ):
-            with self.subTest(code=code):
+            with self.subTest(code=code, tag=tag):
                 record = tag.script
                 self.assertIs(record, tag.script)
                 self.assertEqual(record.code, code)

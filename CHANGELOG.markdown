@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Test script extraction from complete tags and keyword arguments, including
+  grandfathered tags, extensions, private use and malformed components.
 - Check all 456,976 four-letter script codes against the bundled IANA
   registry and every ASCII casing of each registered script.
 - Expose the original script through `LanguageTag.script`. Script records
