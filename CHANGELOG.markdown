@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Check all 456,976 four-letter script codes against the bundled IANA
+  registry and every ASCII casing of each registered script.
 - Expose the original script through `LanguageTag.script`. Script records
   support syntax checks, registration checks and canonical rendering.
 - Document region validation, canonical rendering and geographic lookups

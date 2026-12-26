@@ -1,9 +1,11 @@
 """
-Test IANA script records against an isolated ISO 15924 snapshot.
+Test script syntax, registry records and language tag behavior.
 """
 
 from datetime import date
+from itertools import product
 from pathlib import Path
+from string import ascii_lowercase
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -144,6 +146,79 @@ class ScriptSubtagTests(TestCase):
             ValueError, 'duplicate script registry record qaba'
         ):
             len(registry.scripts)
+
+
+class ScriptRegistrationTests(TestCase):
+    """
+    Check script syntax separately from IANA registration.
+    """
+
+    def test_all_four_letter_codes_against_snapshot(self) -> None:
+        """
+        Check all ASCII letter combinations against independently expanded records.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH, include_ranges=True)
+        expected = set(records['script'])
+        expected.remove('Qaaa..Qabx')
+        expected.update('Qaa' + letter for letter in ascii_lowercase)
+        expected.update('Qab' + letter for letter in ascii_lowercase if letter <= 'x')
+        self.assertEqual(set(script.SCRIPTS), expected)
+
+        for letters in product(ascii_lowercase, repeat=4):
+            code = ''.join(letters)
+            candidate = script.ScriptSubtag(code, (), None)
+            self.assertTrue(candidate.is_well_formed, code)
+            self.assertEqual(candidate.is_valid, code.title() in expected, code)
+
+    def test_registered_codes_ignore_ascii_case(self) -> None:
+        """
+        Accept every casing of registered scripts, including private-use endpoints.
+        """
+        for code in script.SCRIPTS:
+            for letters in product(*zip(code.lower(), code.upper())):
+                spelling = ''.join(letters)
+                candidate = script.ScriptSubtag(spelling, (), None)
+                self.assertTrue(candidate.is_valid, spelling)
+                self.assertEqual(candidate.code, spelling)
+
+    def test_malformed_codes_skip_registry_lookup(self) -> None:
+        """
+        Reject malformed inputs before any lookup or normalization.
+        """
+        with patch.object(script, 'SCRIPTS') as scripts:
+            for code in (
+                '',
+                'Lat',
+                'Latnn',
+                'Lat1',
+                'Lat-',
+                'Lat ',
+                'Latn\n',
+                'Latn-US',
+                'Qaaa..Qabx',
+                'Kana',
+                'ıtal',
+                'İtal',
+                'ſyrc',
+                'Ｌａｔｎ',
+            ):
+                with self.subTest(code=code):
+                    candidate = script.ScriptSubtag._from_code(code)
+                    self.assertEqual(candidate.code, code)
+                    self.assertFalse(candidate.is_well_formed)
+                    self.assertFalse(candidate.is_valid)
+                    self.assertNotIn(code, iana.SCRIPTS)
+            self.assertEqual(scripts.mock_calls, [])
+
+    def test_iso_assignment_does_not_imply_registration(self) -> None:
+        """
+        Require IANA registration even when the original ISO record exists.
+        """
+        candidate = script.ScriptSubtag('lAtN', (), None)
+        with patch.object(script, 'SCRIPTS', {}):
+            self.assertTrue(candidate.is_well_formed)
+            self.assertIs(candidate.reference, iso15924.SCRIPTS['Latn'])
+            self.assertFalse(candidate.is_valid)
 
 
 class LanguageTagScriptTests(TestCase):
