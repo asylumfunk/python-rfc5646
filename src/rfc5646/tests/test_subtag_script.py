@@ -7,7 +7,10 @@ from datetime import date
 from itertools import product
 from pathlib import Path
 from string import ascii_lowercase
+from subprocess import run
+from sys import executable
 from tempfile import TemporaryDirectory
+from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -65,13 +68,6 @@ class ScriptSubtagTests(TestCase):
         )
         with patch.object(script, 'SCRIPTS', scripts):
             return iana.IanaSubtagRegistry()
-
-    def test_shares_script_collection(self) -> None:
-        """
-        Reuse the same collection across the module and default registries.
-        """
-        self.assertIs(iana.SCRIPTS, script.SCRIPTS)
-        self.assertIs(iana.IanaSubtagRegistry().scripts, script.SCRIPTS)
 
     def test_reference_rejects_non_ascii_lookalikes(self) -> None:
         """
@@ -147,6 +143,95 @@ class ScriptSubtagTests(TestCase):
             ValueError, 'duplicate script registry record qaba'
         ):
             len(registry.scripts)
+
+
+class ScriptIntegrationTests(TestCase):
+    """
+    Check lazy loading and record identity across the bundled script registries.
+    """
+
+    def test_script_lookup_before_iana_import(self) -> None:
+        """
+        Load a script independently and reuse it after importing the tag parser.
+        """
+        program = dedent(
+            """
+            import sys
+            from rfc5646.subtag import script
+            from rfc5646.script import iso15924
+
+            assert script.ScriptSubtag('latn', (), None).is_well_formed
+            assert '_entries' not in vars(script.SCRIPTS)
+            assert '_scripts' not in vars(iso15924.SCRIPTS)
+            entry = script.SCRIPTS['latn']
+            assert entry.reference is iso15924.SCRIPTS['Latn']
+            assert 'rfc5646.subtag.iana' not in sys.modules
+
+            from rfc5646.subtag import iana
+            assert iana.LanguageTag('en-Latn').script is entry
+            """
+        )
+        run(
+            [
+                executable,
+                '-B',
+                '-c',
+                program,
+            ],
+            check=True,
+        )
+
+    def test_absent_and_malformed_scripts_skip_loading(self) -> None:
+        """
+        Defer both script indexes until a well-formed script needs a lookup.
+        """
+        program = dedent(
+            """
+            from rfc5646.subtag import iana
+            from rfc5646.script import iso15924
+
+            registry = iana.IanaSubtagRegistry()
+            assert iana.LanguageTag('en-US').script is None
+            malformed = iana.LanguageTag(language='en', script='La1n')
+            assert not malformed.script.is_valid
+            assert '_entries' not in vars(registry.scripts)
+            assert '_scripts' not in vars(iso15924.SCRIPTS)
+
+            tag = iana.LanguageTag('sr-Cyrl')
+            assert tag.script is registry.scripts['cyrl']
+            assert tag.script.reference is iso15924.SCRIPTS['Cyrl']
+            """
+        )
+        run(
+            [
+                executable,
+                '-B',
+                '-c',
+                program,
+            ],
+            check=True,
+        )
+
+    def test_bundled_script_records_and_references(self) -> None:
+        """
+        Share each IANA record and its exact ISO reference in both tag forms.
+        """
+        registry = iana.IanaSubtagRegistry()
+        self.assertIs(iana.SCRIPTS, script.SCRIPTS)
+        self.assertIs(registry.scripts, script.SCRIPTS)
+        for code, entry in script.SCRIPTS.items():
+            with self.subTest(code=code):
+                self.assertIsInstance(entry, script.ScriptSubtag)
+                self.assertEqual(entry.code, code)
+                self.assertIs(registry.scripts[code.upper()], entry)
+                self.assertIs(entry.reference, iso15924.SCRIPTS[code])
+                self.assertEqual(entry.reference.code, code)
+                for tag in (
+                    iana.LanguageTag('und-' + code.lower()),
+                    iana.LanguageTag(language='und', script=code.upper()),
+                ):
+                    self.assertTrue(tag.is_valid)
+                    self.assertIs(tag.script, entry)
 
 
 class ScriptRegistrationTests(TestCase):
