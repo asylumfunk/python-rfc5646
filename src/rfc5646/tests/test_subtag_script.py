@@ -2,6 +2,7 @@
 Test script syntax, registry records and language tag behavior.
 """
 
+from dataclasses import replace
 from datetime import date
 from itertools import product
 from pathlib import Path
@@ -393,34 +394,193 @@ class LanguageTagScriptTests(TestCase):
                 with self.assertRaises(ValueError):
                     str(tag)
 
-    def test_preferred_script_does_not_replace_original(self) -> None:
+
+class ScriptCanonicalizationTests(TestCase):
+    """
+    Check script replacements and language-dependent suppression.
+    """
+
+    def _script_registry(
+        self, replacements: dict[str, str]
+    ) -> iana.RegistryCollection[script.ScriptSubtag]:
         """
-        Follow preferred values independently of the tag's rendering mode.
+        Build a case-insensitive registry with synthetic preferred values.
+
+        Args:
+            replacements: Original codes mapped to their immediate replacements.
+
+        Returns:
+            Script records for the supplied chain, including its final target.
         """
-        records = {
-            'script': {
-                'Abcd': {
-                    'Description': [
-                        'Former script',
-                    ],
-                    'Preferred-Value': [
-                        'Cyrl',
-                    ],
-                },
-                'Cyrl': {
-                    'Description': [
-                        'Cyrillic',
-                    ],
-                },
-            },
+        records: iana.Registry = {
+            'script': {},
         }
-        entries = iana.RegistryCollection(lambda: records, script.ScriptSubtag)
-        original = entries['Abcd']
+        targets = {value.title() for value in replacements.values()}
+        for code in sorted(replacements.keys() | targets):
+            fields: iana.RegistryRecord = {
+                'Description': [
+                    code,
+                ],
+            }
+            if code in replacements:
+                fields['Preferred-Value'] = [
+                    replacements[code],
+                ]
+            records['script'][code] = fields
+        return iana.RegistryCollection(lambda: records, script.ScriptSubtag)
+
+    def test_preferred_script_chain_preserves_original(self) -> None:
+        """
+        Follow successive replacements before testing the language default.
+        """
+        replacements = {
+            'Cyrl': 'Grek',
+            'Grek': 'lAtN',
+        }
+        entries = self._script_registry(replacements)
         with patch.object(script, 'SCRIPTS', entries):
-            tag = iana.LanguageTag('sr-abcd', canonicalize=False)
-            self.assertIs(tag.script, original)
-            self.assertEqual(str(tag), 'sr-Abcd')
-            self.assertEqual(str(tag.script), 'Cyrl')
-            tag.canonicalize = True
+            original = entries['Cyrl']
+            self.assertEqual(original.preferred_value, 'Grek')
+            self.assertEqual(original.canonical_code, 'Latn')
+            self.assertEqual(str(original), 'Latn')
+            self.assertIs(original.reference, iso15924.SCRIPTS['Cyrl'])
+            for language, expected in (
+                ('sr', 'sr-Latn'),
+                ('en', 'en'),
+            ):
+                with self.subTest(language=language):
+                    tag = iana.LanguageTag(language=language, script='cYrL')
+                    self.assertEqual(str(tag), expected)
+                    self.assertIs(tag.script, original)
+                    tag.canonicalize = False
+                    self.assertEqual(str(tag), f'{language}-Cyrl')
+                    self.assertEqual(str(tag.script), 'Latn')
+
+    def test_preferred_script_cycle(self) -> None:
+        """
+        Reject cycles during canonicalization while retaining conventional case.
+        """
+        replacements = {
+            'Cyrl': 'Grek',
+            'Grek': 'cYrL',
+        }
+        with patch.object(script, 'SCRIPTS', self._script_registry(replacements)):
+            tag = iana.LanguageTag('sr-CYRL')
+            self.assertTrue(tag.is_valid)
+            with self.assertRaisesRegex(ValueError, 'Preferred-Value cycle'):
+                _ = tag.script.canonical_code
+            with self.assertRaisesRegex(ValueError, 'Preferred-Value cycle'):
+                str(tag.script)
+            with self.assertRaisesRegex(ValueError, 'Preferred-Value cycle'):
+                str(tag)
+            tag.canonicalize = False
             self.assertEqual(str(tag), 'sr-Cyrl')
-            self.assertIs(tag.script, original)
+
+    def test_bundled_suppress_scripts(self) -> None:
+        """
+        Omit every registered default script only in canonical tag rendering.
+        """
+        for language in iana.LANGUAGES.values():
+            code = language.suppress_script
+            if code is None:
+                continue
+            with self.subTest(language=language.code, script=code):
+                source = f'{language.code}-{code}'
+                tag = iana.LanguageTag(source.upper())
+                self.assertEqual(str(tag), str(iana.LanguageTag(language.code)))
+                self.assertIs(tag.script, script.SCRIPTS[code])
+                tag.canonicalize = False
+                self.assertEqual(str(tag), source)
+
+    def test_suppression_uses_resolved_language_and_preserves_suffixes(self) -> None:
+        """
+        Suppress only the core default script, including after language replacement.
+        """
+        for source, expected in (
+            ('ji-Hebr', 'yi'),
+            ('en-Cyrl', 'en-Cyrl'),
+            ('de-Latn-1901', 'de-1901'),
+            (
+                'en-Latn-US-t-sr-latn-u-kr-latn-x-latn',
+                'en-US-t-sr-latn-u-kr-latn-x-latn',
+            ),
+        ):
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                self.assertEqual(str(tag), expected)
+                self.assertEqual(str(iana.LanguageTag(expected)), expected)
+                tag.canonicalize = False
+                self.assertEqual(str(tag), source)
+
+    def test_whole_tag_replacements(self) -> None:
+        """
+        Use the replacement's script for rendering without altering the input.
+        """
+        for source, target in (
+            ('zh-cmn-Hans', 'cmn-Hans'),
+            ('zh-cmn-Hant', 'cmn-Hant'),
+        ):
+            self.assertEqual(str(iana.LanguageTag(source)), target)
+
+        for source, target, original in (
+            ('sr-RS', 'sr-Cyrl-RS', None),
+            ('sr-Latn', 'sr', script.SCRIPTS['Latn']),
+            ('sr-Cyrl', 'sr-Latn', script.SCRIPTS['Cyrl']),
+        ):
+            replacements = {
+                source.lower(): iana.RedundantTag(
+                    source, (), None, preferred_value=target
+                ),
+            }
+            with (
+                self.subTest(source=source),
+                patch.object(iana, 'REDUNDANT', replacements),
+            ):
+                tag = iana.LanguageTag(source)
+                self.assertEqual(str(tag), target)
+                self.assertIs(tag.script, original)
+                tag.canonicalize = False
+                self.assertEqual(str(tag), source)
+
+    def test_suppression_preserves_required_variant_prefix(self) -> None:
+        """
+        Keep Latn when removing it would invalidate the ja-Latn-hepburn prefix.
+        """
+        languages = {
+            'ja': replace(iana.LANGUAGES['ja'], suppress_script='Latn'),
+        }
+        with patch.object(iana, 'LANGUAGES', languages):
+            self.assertEqual(str(iana.LanguageTag('ja-Latn')), 'ja')
+            tag = iana.LanguageTag('ja-Latn-hepburn-x-latn')
+            self.assertTrue(tag.variants.is_valid)
+            self.assertEqual(str(tag), 'ja-Latn-hepburn-x-latn')
+
+    def test_preferred_script_must_preserve_variant_prefix(self) -> None:
+        """
+        Reject a canonical result that would break a valid original prefix.
+        """
+        replacements = {
+            'Latn': 'Cyrl',
+        }
+        with patch.object(script, 'SCRIPTS', self._script_registry(replacements)):
+            tag = iana.LanguageTag('ja-Latn-hepburn')
+            self.assertTrue(tag.is_valid)
+            self.assertEqual(str(tag.script), 'Cyrl')
+            with self.assertRaisesRegex(ValueError, 'ja-Cyrl-hepburn'):
+                str(tag)
+            tag.canonicalize = False
+            self.assertEqual(str(tag), 'ja-Latn-hepburn')
+
+    def test_extension_scripts_cannot_satisfy_variant_prefix(self) -> None:
+        """
+        Require the Latin script in the core tag for Hepburn romanization.
+        """
+        for source in (
+            'ja-Jpan-hepburn-t-ja-latn',
+            'ja-hepburn-u-kr-latn',
+        ):
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                self.assertFalse(tag.variants.is_valid)
+                with self.assertRaises(ValueError):
+                    str(tag)

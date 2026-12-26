@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Test script canonicalization across preferred values, whole-tag
+  replacements, variant prefixes and all bundled script suppression rules.
 - Test script extraction from complete tags and keyword arguments, including
   grandfathered tags, extensions, private use and malformed components.
 - Check all 456,976 four-letter script codes against the bundled IANA
