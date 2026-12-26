@@ -7,6 +7,7 @@ from rfc5646.subtag.iana import LanguageTag
 
 tag = LanguageTag('en-Latn')
 assert tag.is_valid
+assert str(tag.script) == 'Latn'
 assert str(tag) == 'en'
 
 tag = LanguageTag(language='sr', script='Latn', region='RS')

@@ -26,6 +26,70 @@ class ScriptSubtag(_Subtag):
     __slots__ = ()
     type = 'script'
 
+    @classmethod
+    def _from_code(cls, code: str) -> 'ScriptSubtag':
+        """
+        Resolve an explicit script without following preferred values.
+
+        Args:
+            code: Script in its original spelling, including invalid input.
+
+        Returns:
+            The shared registry record or a candidate without metadata.
+        """
+        if _SCRIPT_PATTERN.fullmatch(code):
+            entry = SCRIPTS.get(code)
+            if entry is not None:
+                return entry
+        return cls(code, (), None)
+
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Check script syntax without consulting the registry.
+
+        Returns:
+            True for exactly four ASCII letters in any case.
+        """
+        return _SCRIPT_PATTERN.fullmatch(self.code) is not None
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check script syntax and IANA registration.
+
+        Returns:
+            True for well-formed registered scripts, including private-use codes.
+        """
+        return self.is_well_formed and self.code in SCRIPTS
+
+    @property
+    def canonical_code(self) -> str:
+        """
+        Follow preferred values without requiring registration.
+
+        Returns:
+            The final replacement or original code in title case.
+
+        Raises:
+            ValueError: The preferred values form a cycle.
+        """
+        return preferred_script_code(self.code).title()
+
+    def __str__(self) -> str:
+        """
+        Render a valid script independently of the enclosing language tag.
+
+        Returns:
+            The canonical script code, even if the tag suppresses it.
+
+        Raises:
+            ValueError: The script is invalid or preferred values form a cycle.
+        """
+        if not self.is_valid:
+            raise ValueError(f'Invalid script subtag {self.code!r}.')
+        return self.canonical_code
+
     @property
     def reference(self) -> iso15924.ISO15924Script:
         """
@@ -37,7 +101,7 @@ class ScriptSubtag(_Subtag):
         Raises:
             ValueError: The code is malformed or lacks an ISO 15924 record.
         """
-        if _SCRIPT_PATTERN.fullmatch(self.code):
+        if self.is_well_formed:
             record = iso15924.SCRIPTS.get(self.code)
             if record is not None:
                 return record
