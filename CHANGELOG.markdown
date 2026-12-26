@@ -8,6 +8,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Document script validation, canonical rendering and ISO 15924 lookups
+  in the Script subtag API reference linked from the subtag and script guides.
+- Check all 456,976 four-letter script codes against the bundled IANA
+  registry and every ASCII casing of each registered script. Test shared
+  ISO references, lazy loading, component boundaries and canonicalization.
+- Expose the original script through `LanguageTag.script`. Script records
+  support syntax checks, registration checks and canonical rendering.
 - Document region validation, canonical rendering and geographic lookups
   in a dedicated Region API reference linked from the subtag and geography guides.
 - Test all 676 two-letter and 1,000 three-digit region codes against
@@ -18,6 +25,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Reuse script syntax in Unicode locale extensions and avoid validating
+  the same tag twice after omitting a default script.
+- Remove `TagComponents.script`. Use `tag.script.code` when a script is present.
+- Move `ScriptSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.script`
+  and rename `ScriptSubtag.iso_script` to `ScriptSubtag.reference`.
+  All default registries and `iana.SCRIPTS` now share `script.SCRIPTS`.
 - Skip region registry loading for malformed component codes and check
   region syntax once per geographic lookup.
 - Replace `TagComponents.region` with `LanguageTag.region` and rename the
@@ -27,6 +40,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Reject non-ASCII script ranges before case conversion can turn
+  Unicode lookalikes into registered script codes.
 - Prevent malformed region codes such as `ſS` from matching countries
   through Unicode case conversion.
 - Prevent `LanguageTag.region` from treating malformed values in other
