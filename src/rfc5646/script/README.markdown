@@ -15,7 +15,9 @@ with data supplemented by:
 The combined record uses the ISO name when available and exposes CLDR
 metadata where present.
 
-IANA script subtags link to their ISO record through `.reference`.
+Look up IANA subtags in [`rfc5646.subtag.script.SCRIPTS`](https://asylumfunk.github.io/python-rfc5646/api/subtag-script/).
+Use [`ScriptSubtag.reference`](https://asylumfunk.github.io/python-rfc5646/api/subtag-script/#rfc5646.subtag.script.ScriptSubtag.reference)
+to retrieve the original ISO 15924 record.
 
 ## ISO 15924
 
