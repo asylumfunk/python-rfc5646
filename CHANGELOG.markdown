@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify lazy loading and shared IANA script records across both language
+  tag constructors, including each script's ISO 15924 reference.
 - Test script canonicalization across preferred values, whole-tag
   replacements, variant prefixes and all bundled script suppression rules.
 - Test script extraction from complete tags and keyword arguments, including
