@@ -22,6 +22,7 @@ from rfc5646.subtag.extension.common import read_value
 from rfc5646.subtag.extension.common import select_registered_value
 from rfc5646.subtag.region import REGION_SYNTAX
 from rfc5646.subtag.region import REGIONS
+from rfc5646.subtag.script import SCRIPT_SYNTAX
 
 SNAPSHOT_DIRECTORY = Path(__file__).resolve().parents[2] / 'data/cldr/common/bcp47'
 SNAPSHOT_NAMES = (
@@ -117,7 +118,7 @@ def _special_value(key: str, value: str) -> bool:
         if value in ('zyyy', 'zinh'):
             return False
     if key in ('kr', 'dx'):
-        return bool(re.fullmatch(r'[a-z]{4}', value) and value.title() in SCRIPTS)
+        return bool(re.fullmatch(SCRIPT_SYNTAX, value) and value in SCRIPTS)
     if key == 'vt':
         return bool(
             re.fullmatch(r'[0-9a-f]{4,6}', value) and int(value, 16) <= 0x10FFFF
@@ -144,7 +145,7 @@ def _select_value(key: ExtensionKey, value: str) -> ExtensionValue | None:
                 if match:
                     reference = SUBDIVISIONS.get('-'.join(match.groups()).upper())
         elif key.code in ('kr', 'dx'):
-            reference = SCRIPTS.get(value.title())
+            reference = SCRIPTS.get(value)
         return replace(key._allowed[marker], code=value, reference=reference)
     if key.value_type == ExtensionValueType.ANY:
         return ExtensionValue(value)

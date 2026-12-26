@@ -28,6 +28,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Reuse script syntax in Unicode locale extensions and avoid validating
+  the same tag twice after omitting a default script.
 - Remove `TagComponents.script`. Use `tag.script.code` when a script is present.
 - Move `ScriptSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.script`
   and rename `ScriptSubtag.iso_script` to `ScriptSubtag.reference`.
