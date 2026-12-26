@@ -33,6 +33,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Reject non-ASCII script ranges before case conversion can turn
+  Unicode lookalikes into registered script codes.
 - Prevent malformed region codes such as `ſS` from matching countries
   through Unicode case conversion.
 - Prevent `LanguageTag.region` from treating malformed values in other
