@@ -21,11 +21,14 @@ class ScriptSubtagTests(TestCase):
 
     def setUp(self) -> None:
         """
-        Supply an isolated ISO snapshot with a registered script and private-use codes.
+        Supply an isolated ISO snapshot with registered and private-use codes.
         """
         self.root = Path(self.enterContext(TemporaryDirectory()))
         iso_path = self.root / 'iso.txt'
-        iso_path.write_text('Latn;215;Latin;;;;2004-05-01\n', encoding='utf-8')
+        iso_path.write_text(
+            'Latn;215;Latin;;;;2004-05-01\nKana;411;Katakana;;;;2004-05-01\n',
+            encoding='utf-8',
+        )
         self.iso_scripts = ScriptCollection(lambda: iso15924.load_scripts(iso_path))
         self.enterContext(patch.object(iso15924, 'SCRIPTS', self.iso_scripts))
 
@@ -102,7 +105,11 @@ class ScriptSubtagTests(TestCase):
         """
         registry = self.script_registry(('Qaaa..Qabx',))
         scripts = registry.scripts
-        self.assertEqual(set(scripts), set(self.iso_scripts) - {'Latn'})
+        public_codes = {
+            'Kana',
+            'Latn',
+        }
+        self.assertEqual(set(scripts), set(self.iso_scripts) - public_codes)
         self.assertNotIn('Qaaa..Qabx', scripts)
         for entry in scripts.values():
             with self.subTest(code=entry.code):
@@ -117,6 +124,15 @@ class ScriptSubtagTests(TestCase):
         registry = self.script_registry(('Abcd',))
         self.assertIn('en', registry.languages)
         with self.assertRaisesRegex(ValueError, r'scripts\.txt.*Abcd.*ISO 15924'):
+            len(registry.scripts)
+
+    def test_rejects_non_ascii_script_range(self) -> None:
+        """
+        Reject Kelvin signs before case conversion turns them into ASCII k.
+        """
+        codes = ('Kana..Kana',)
+        registry = self.script_registry(codes)
+        with self.assertRaisesRegex(ValueError, r'scripts\.txt.*Kana'):
             len(registry.scripts)
 
     def test_rejects_duplicate_expanded_script(self) -> None:
