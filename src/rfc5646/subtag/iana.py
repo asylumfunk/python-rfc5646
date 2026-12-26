@@ -507,23 +507,26 @@ class LanguageTag:
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
             )
         suffix = extensions + private
-        core = [
+        prefix = (
             language.lower(),
             extlang,
-            script_part,
+        )
+        trailing = (
             region_part,
             variant_part,
-        ]
-        if self.canonicalize:
+        )
+        if self.canonicalize and script_part:
             entry = LANGUAGES.get(language)
-            if (
-                script_part
-                and entry is not None
-                and script_part == entry.suppress_script
-            ):
-                without_script = '-'.join(filter(None, (core[0], core[1], *core[3:])))
-                if LanguageTag(without_script + suffix).is_valid:
-                    core[2] = ''
+            if entry is not None and script_part == entry.suppress_script:
+                # A variant prefix can require the language's default script.
+                without_script = '-'.join(filter(None, prefix + trailing)) + suffix
+                if LanguageTag(without_script).is_valid:
+                    return without_script
+        core = (
+            *prefix,
+            script_part,
+            *trailing,
+        )
         result = '-'.join(filter(None, core)) + suffix
         if self.canonicalize and not LanguageTag(result).is_valid:
             raise ValueError(f'Invalid canonical language tag: {result!r}.')

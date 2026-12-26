@@ -150,11 +150,28 @@ class ScriptIntegrationTests(TestCase):
     Check lazy loading and record identity across the bundled script registries.
     """
 
+    def _run_in_fresh_interpreter(self, program: str) -> None:
+        """
+        Isolate lazy-loading checks from registries cached by earlier tests.
+
+        Args:
+            program: Indented Python source containing the import checks.
+        """
+        run(
+            [
+                executable,
+                '-B',
+                '-c',
+                dedent(program),
+            ],
+            check=True,
+        )
+
     def test_script_lookup_before_iana_import(self) -> None:
         """
         Load a script independently and reuse it after importing the tag parser.
         """
-        program = dedent(
+        self._run_in_fresh_interpreter(
             """
             import sys
             from rfc5646.subtag import script
@@ -171,21 +188,12 @@ class ScriptIntegrationTests(TestCase):
             assert iana.LanguageTag('en-Latn').script is entry
             """
         )
-        run(
-            [
-                executable,
-                '-B',
-                '-c',
-                program,
-            ],
-            check=True,
-        )
 
     def test_absent_and_malformed_scripts_skip_loading(self) -> None:
         """
         Defer both script indexes until a well-formed script needs a lookup.
         """
-        program = dedent(
+        self._run_in_fresh_interpreter(
             """
             from rfc5646.subtag import iana
             from rfc5646.script import iso15924
@@ -202,15 +210,17 @@ class ScriptIntegrationTests(TestCase):
             assert tag.script.reference is iso15924.SCRIPTS['Cyrl']
             """
         )
-        run(
-            [
-                executable,
-                '-B',
-                '-c',
-                program,
-            ],
-            check=True,
-        )
+
+    def test_locale_script_values_use_iso_records(self) -> None:
+        """
+        Resolve Unicode script values independently of core IANA registration.
+        """
+        with patch.object(script, 'SCRIPTS', {}):
+            tag = iana.LanguageTag('en-u-dx-thai-kr-latn')
+            self.assertTrue(tag.is_valid)
+            self.assertIsNone(tag.script)
+            self.assertIs(tag.extensions.u['dx'][0].reference, iso15924.SCRIPTS['Thai'])
+            self.assertIs(tag.extensions.u['kr'][0].reference, iso15924.SCRIPTS['Latn'])
 
     def test_bundled_script_records_and_references(self) -> None:
         """
