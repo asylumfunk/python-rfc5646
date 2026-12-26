@@ -18,6 +18,7 @@ from rfc5646.geography import iso3166_1
 from rfc5646.geography import unm49
 from rfc5646.geography.common import CountryCollection
 from rfc5646.subtag import iana
+from rfc5646.subtag import region
 
 
 class CountryDataTests(TestCase):
@@ -497,9 +498,9 @@ class CountryDataTests(TestCase):
             lambda: {
                 'region': {code: {'Description': [code]} for code in region_codes},
             },
-            iana.RegionSubtag,
+            region.RegionSubtag,
         )
-        self.enterContext(patch.object(iana, 'REGIONS', registry))
+        self.enterContext(patch.object(region, 'REGIONS', registry))
 
         taiwan = iso_records['TW']
         self.assertIs(taiwan.iana_region, registry['tw'])
@@ -511,12 +512,12 @@ class CountryDataTests(TestCase):
         self.assertIsNone(registry['QM..QZ'].unm49_geography)
         andorra = unm49.COUNTRIES['AD']
         self.assertIs(andorra.iana_region, registry['020'])
-        with patch.object(iana, 'REGIONS', dict(AD=registry['AD'])):
+        with patch.object(region, 'REGIONS', dict(AD=registry['AD'])):
             self.assertIsNone(andorra.iana_region)
         self.assertIs(registry['ad'].unm49_country, andorra)
-        self.assertIs(registry['ad'].region, iso_records['AD'])
-        self.assertIs(registry['020'].region, andorra)
-        self.assertIs(registry['AN'].region, iso3166_1.RESERVED_CODES['AN'])
+        self.assertIs(registry['ad'].reference, iso_records['AD'])
+        self.assertIs(registry['020'].reference, andorra)
+        self.assertIs(registry['AN'].reference, iso3166_1.RESERVED_CODES['AN'])
         self.assertIs(registry['020'].unm49_country, andorra)
         area = unm49.COUNTRIES['999']
         self.assertIs(area.iana_region, registry['999'])
@@ -540,8 +541,8 @@ class CountryDataTests(TestCase):
 
         self.assertIsNone(unm49.PLANETS[''].iana_region)
         self.assertIs(registry['003'].unm49_geography, unm49.GROUPINGS['003'])
-        self.assertIs(registry['003'].region, unm49.GROUPINGS['003'])
-        self.assertIs(registry['021'].region, unm49.SUBREGIONS['021'])
+        self.assertIs(registry['003'].reference, unm49.GROUPINGS['003'])
+        self.assertIs(registry['021'].reference, unm49.SUBREGIONS['021'])
         self.assertIs(unm49.GROUPINGS['003'].iana_region, registry['003'])
         self.assertIsNone(registry['020'].unm49_geography)
 
