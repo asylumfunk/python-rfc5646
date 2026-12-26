@@ -6,6 +6,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
 ### Added
 
 - Document region validation, canonical rendering and geographic lookups
@@ -109,7 +111,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   ISO 3166-3, and UN M49.
 - Bundled script reference data from ISO 15924 and Unicode CLDR.
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...v0.3.0
