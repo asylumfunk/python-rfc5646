@@ -20,6 +20,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Reject non-ASCII script ranges before case conversion can turn
+  Unicode lookalikes into registered script codes.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added

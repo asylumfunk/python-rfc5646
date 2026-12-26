@@ -116,11 +116,17 @@ def _load_scripts() -> Registry:
         A registry containing individual script codes and their metadata.
 
     Raises:
-        ValueError: A range is reversed or codes overlap.
+        ValueError: An identifier contains non-ASCII characters, a range is
+            reversed or codes overlap.
     """
     scripts: dict[str, RegistryRecord] = {}
     seen: set[str] = set()
     for code, fields in _load_bundled_registry().get('script', {}).items():
+        # Range expansion lowercases its input, which can hide Unicode lookalikes.
+        if not code.isascii():
+            raise ValueError(
+                f'{BUNDLED_REGISTRY_PATH}: non-ASCII script identifier {code!r}.'
+            )
         for expanded in expand_alpha_range(code, width=4):
             entry_code = expanded.title() if expanded != code else code
             key = entry_code.lower()
