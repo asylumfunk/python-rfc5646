@@ -18,6 +18,7 @@ from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
 from rfc5646.subtag import region as region_subtags
+from rfc5646.subtag import script as script_subtags
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
@@ -33,8 +34,7 @@ from rfc5646.subtag._registry import read_registry_snapshot as read_registry_sna
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
 from rfc5646.subtag.region import REGION_SYNTAX
-from rfc5646.subtag.script import ScriptSubtag as ScriptSubtag
-from rfc5646.subtag.script import _load_scripts
+from rfc5646.subtag.script import SCRIPT_SYNTAX
 from rfc5646.subtag.variant import VARIANT_SYNTAX
 from rfc5646.subtag.variant import VARIANTS as VARIANTS
 from rfc5646.subtag.variant import VariantCollection as VariantCollection
@@ -148,7 +148,7 @@ class IanaSubtagRegistry:
             _load_bundled_registry, LanguageSubtag, validate=self._validate_language
         )
         self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
-        self.scripts = RegistryCollection(_load_scripts, ScriptSubtag)
+        self.scripts = script_subtags.SCRIPTS
         self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
         self.grandfathered = RegistryCollection(
@@ -173,7 +173,8 @@ REDUNDANT = _registry.redundant
 
 
 _TAG_PATTERN = re.compile(
-    r'([a-z]{2,8})(?:-([a-z]{3}))?(?:-([a-z]{4}))?'
+    r'([a-z]{2,8})(?:-([a-z]{3}))?'
+    rf'(?:-({SCRIPT_SYNTAX}))?'
     rf'(?:-({REGION_SYNTAX}))?'
     rf'((?:-{VARIANT_SYNTAX})*)'
     r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
@@ -457,7 +458,7 @@ class LanguageTag:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
-            script = _preferred_code(script, SCRIPTS) if script else ''
+            script = script_subtags.preferred_script_code(script) if script else ''
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{self.extensions[key]}'

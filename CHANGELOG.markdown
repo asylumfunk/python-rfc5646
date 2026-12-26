@@ -11,6 +11,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Move `ScriptSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.script`
+  and rename `ScriptSubtag.iso_script` to `ScriptSubtag.reference`.
+  All default registries and `iana.SCRIPTS` now share `script.SCRIPTS`.
 
 ### Fixed
 

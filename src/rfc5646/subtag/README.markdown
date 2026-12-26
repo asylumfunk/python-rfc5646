@@ -60,7 +60,7 @@ Private-use ranges are available as individual entries in the language, script,
 and region collections.
 
 Language and script records link to their reference entries through
-`.language` and `.iso_script`. See the
+`.language` and `.reference`. See the
 [language](../language/README.markdown), [script](../script/README.markdown),
 and [geography](../geography/README.markdown) guides for related lookups.
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
