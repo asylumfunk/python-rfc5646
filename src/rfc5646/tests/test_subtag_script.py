@@ -128,3 +128,100 @@ class ScriptSubtagTests(TestCase):
             ValueError, 'duplicate script registry record qaba'
         ):
             len(registry.scripts)
+
+
+class LanguageTagScriptTests(TestCase):
+    """
+    Check script inspection, validation and rendering on language tags.
+    """
+
+    def test_explicit_script_survives_suppression(self) -> None:
+        """
+        Expose the same read-only script in both construction and rendering modes.
+        """
+        for tag in (
+            iana.LanguageTag('EN-laTN-US'),
+            iana.LanguageTag(language='en', script='LATN', region='US'),
+        ):
+            self.assertIs(tag.script, script.SCRIPTS['Latn'])
+            self.assertTrue(tag.script.is_well_formed)
+            self.assertTrue(tag.script.is_valid)
+            self.assertEqual(tag.script.canonical_code, 'Latn')
+            self.assertEqual(str(tag.script), 'Latn')
+            self.assertEqual(str(tag), 'en-US')
+            self.assertEqual(tag.components.language, 'en')
+            self.assertFalse(hasattr(tag.components, 'script'))
+            tag.canonicalize = False
+            self.assertEqual(str(tag), 'en-Latn-US')
+            self.assertIs(tag.script, script.SCRIPTS['Latn'])
+            with self.assertRaises(AttributeError):
+                tag.script = None
+
+    def test_absent_script(self) -> None:
+        """
+        Ignore scripts outside the tag's script position.
+        """
+        for tag in (
+            iana.LanguageTag('en'),
+            iana.LanguageTag('x-latn'),
+            iana.LanguageTag('en-t-sr-latn'),
+            iana.LanguageTag('i-klingon'),
+            iana.LanguageTag(language='en-Latn'),
+            iana.LanguageTag(language='en', region='Latn'),
+        ):
+            self.assertIsNone(tag.script)
+
+    def test_invalid_script_remains_inspectable(self) -> None:
+        """
+        Distinguish unknown registrations from malformed script arguments.
+        """
+        for tag, code, well_formed in (
+            (iana.LanguageTag('en-aBcD'), 'aBcD', True),
+            (iana.LanguageTag(language='en', script='La1n'), 'La1n', False),
+            (iana.LanguageTag(language='en', script=''), '', False),
+            (iana.LanguageTag(language='en', script='Kana'), 'Kana', False),
+        ):
+            with self.subTest(code=code):
+                record = tag.script
+                self.assertIs(record, tag.script)
+                self.assertEqual(record.code, code)
+                self.assertEqual(record.descriptions, ())
+                self.assertEqual(record.is_well_formed, well_formed)
+                self.assertFalse(record.is_valid)
+                self.assertFalse(tag.is_valid)
+                with self.assertRaises(ValueError):
+                    str(record)
+                with self.assertRaises(ValueError):
+                    str(tag)
+
+    def test_preferred_script_does_not_replace_original(self) -> None:
+        """
+        Follow preferred values independently of the tag's rendering mode.
+        """
+        records = {
+            'script': {
+                'Abcd': {
+                    'Description': [
+                        'Former script',
+                    ],
+                    'Preferred-Value': [
+                        'Cyrl',
+                    ],
+                },
+                'Cyrl': {
+                    'Description': [
+                        'Cyrillic',
+                    ],
+                },
+            },
+        }
+        entries = iana.RegistryCollection(lambda: records, script.ScriptSubtag)
+        original = entries['Abcd']
+        with patch.object(script, 'SCRIPTS', entries):
+            tag = iana.LanguageTag('sr-abcd', canonicalize=False)
+            self.assertIs(tag.script, original)
+            self.assertEqual(str(tag), 'sr-Abcd')
+            self.assertEqual(str(tag.script), 'Cyrl')
+            tag.canonicalize = True
+            self.assertEqual(str(tag), 'sr-Cyrl')
+            self.assertIs(tag.script, original)

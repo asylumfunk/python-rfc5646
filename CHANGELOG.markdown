@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Expose the original script through `LanguageTag.script`. Script records
+  support syntax checks, registration checks and canonical rendering.
 - Document region validation, canonical rendering and geographic lookups
   in a dedicated Region API reference linked from the subtag and geography guides.
 - Test all 676 two-letter and 1,000 three-digit region codes against
@@ -18,6 +20,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Remove `TagComponents.script`. Use `tag.script.code` when a script is present.
 - Move `ScriptSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.script`
   and rename `ScriptSubtag.iso_script` to `ScriptSubtag.reference`.
   All default registries and `iana.SCRIPTS` now share `script.SCRIPTS`.
