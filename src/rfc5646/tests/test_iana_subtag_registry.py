@@ -53,6 +53,37 @@ class IanaSubtagRegistryTests(TestCase):
             iana.IanaSubtagRegistry(path=self.root / 'other.txt')
         self.assertIs(iana.IanaSubtagRegistry().variants, iana.VARIANTS)
 
+    def test_snapshot_rejects_malformed_language_range_endpoints(self) -> None:
+        """
+        Reject invalid bounds before expansion or filtering of raw ranges.
+        """
+        path = self.root / 'languages.txt'
+        for bounds in (
+            'qaK..qal',
+            'qaa..qaK',
+            'qa..qtz',
+            'qaa..qtzz',
+            'qa0..qtz',
+            'qaa..',
+            '..qtz',
+            'qaa-qéz',
+            'qtz..qaa',
+        ):
+            path.write_text(
+                'File-Date: 2026-11-18\n%%\n'
+                'Type: language\nSubtag: en\nDescription: English\n%%\n'
+                f'Type: language\nSubtag: {bounds}\nDescription: Private use\n',
+                encoding='utf-8',
+            )
+            for include_ranges in (
+                False,
+                True,
+            ):
+                with self.subTest(bounds=bounds, include_ranges=include_ranges):
+                    with self.assertRaises(ValueError) as error:
+                        iana.read_registry(path, include_ranges=include_ranges)
+                    self.assertIn(bounds, str(error.exception))
+
     def test_snapshot_rejects_duplicate_identifiers_with_different_case(self) -> None:
         """
         Check whole tags, subtags, and overlapping ranges before indexing.
