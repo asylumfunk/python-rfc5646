@@ -374,14 +374,23 @@ class LanguageTag:
             self._tag[start:end] if start >= 0 else '' for start, end in match.regs[1:]
         )
 
+    @cached_property
+    def _is_grandfathered(self) -> bool:
+        """
+        Check for a whole registration without loading IANA for private use.
+        """
+        return (
+            not self._is_private_use_only
+            and self._tag.isascii()
+            and self._tag in GRANDFATHERED
+        )
+
     @property
     def _core_parts(self) -> _TagParts | None:
         """
         Exclude whole grandfathered tags from core component extraction.
         """
-        if self._is_private_use_only or (
-            self._tag.isascii() and self._tag in GRANDFATHERED
-        ):
+        if self._is_private_use_only or self._is_grandfathered:
             return None
         return self._parts
 
@@ -489,6 +498,9 @@ class LanguageTag:
     def variants(self) -> VariantCollection:
         """
         Return the tag's read-only variant collection indexed by lowercase code.
+
+        Grandfathered tags have no separate variants, even when assembled
+        from individual components.
         """
         return self._variants
 
@@ -498,6 +510,8 @@ class LanguageTag:
         Cache variants using the supplied prefix or the original core fields.
         """
         if not self._has_complete_tag_input:
+            if self._variant_codes and self._is_grandfathered:
+                return VariantCollection((), ())
             return VariantCollection(self._variant_codes or (), self._variant_prefix)
         parts = self._core_parts
         if parts is None:
@@ -585,7 +599,7 @@ class LanguageTag:
             return False
         if self._is_private_use_only:
             return bool(self.private_use) and self.private_use.is_valid
-        if tag in GRANDFATHERED:
+        if self._is_grandfathered:
             return True
         parts = self._parts
         if parts is None or (parts.private_use and not self.private_use.is_valid):

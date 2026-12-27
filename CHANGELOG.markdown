@@ -28,6 +28,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Keep the variant collection empty for grandfathered tags such as
+  `art-lojban` when constructed from individual components.
 - Apply the tag's requested rendering mode to cached extensions and
   transformed sources even after `LanguageTag.canonicalize` changes.
 
