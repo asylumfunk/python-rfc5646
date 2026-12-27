@@ -3,6 +3,10 @@ Test private-use sequences in complete and component-built language tags.
 """
 
 from dataclasses import FrozenInstanceError
+from operator import delitem
+from operator import setitem
+from string import ascii_letters
+from string import digits
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -17,22 +21,24 @@ class PrivateUseSubtagTests(TestCase):
     Check private-use syntax and rendering independently of language tags.
     """
 
-    def test_accepts_ascii_codes_at_length_limits(self) -> None:
+    def test_checks_every_ascii_character_at_each_permitted_position(self) -> None:
         """
-        Preserve original spelling while rendering lowercase codes.
+        Vary one character at a time across all eight permitted lengths.
         """
-        codes = (
-            'X',
-            '0',
-            'AbCd1234',
-        )
-        for code in codes:
-            with self.subTest(code=code):
-                subtag = PrivateUseSubtag(code)
-                self.assertTrue(subtag.is_well_formed)
-                self.assertTrue(subtag.is_valid)
-                self.assertEqual(str(subtag), code.lower())
-                self.assertEqual(subtag.code, code)
+        alphabet = ascii_letters + digits
+        for length in range(1, 9):
+            template = 'AbCd1234'[:length]
+            for position in range(length):
+                for character in map(chr, range(128)):
+                    code = template[:position] + character + template[position + 1 :]
+                    with self.subTest(code=code, position=position):
+                        subtag = PrivateUseSubtag(code)
+                        expected = character in alphabet
+                        self.assertEqual(subtag.is_well_formed, expected)
+                        self.assertEqual(subtag.is_valid, expected)
+                        if expected:
+                            self.assertEqual(str(subtag), code.lower())
+                        self.assertEqual(subtag.code, code)
 
     def test_rejects_malformed_codes_in_isolation_and_in_sequences(self) -> None:
         """
@@ -41,9 +47,16 @@ class PrivateUseSubtagTests(TestCase):
         invalid_codes = (
             '',
             '123456789',
+            'A' * 64,
             'a-b',
             'a b',
+            'a\n',
             'K',
+            'İ',
+            'ı',
+            'ſ',
+            'café',
+            'a٠b',
             '１',
         )
         for code in invalid_codes:
@@ -62,6 +75,7 @@ class PrivateUseSubtagTests(TestCase):
                     str(subtag)
                 with self.assertRaises(ValueError):
                     str(collection)
+                self.assertEqual(collection[1].code, code)
 
 
 class PrivateUseCollectionTests(TestCase):
@@ -86,13 +100,56 @@ class PrivateUseCollectionTests(TestCase):
         self.assertEqual(tuple(collection), expected)
         self.assertEqual(collection[-1], expected[-1])
         self.assertEqual(collection[1:3], expected[1:3])
+        self.assertEqual(collection[::-1], expected[::-1])
+        self.assertEqual(collection[::2], expected[::2])
+        self.assertEqual(collection[2:2], ())
+        self.assertEqual(collection.count(expected[0]), 2)
+        self.assertEqual(collection.index(expected[0]), 0)
+        with self.assertRaises(IndexError):
+            collection[len(collection)]
+        with self.assertRaises(IndexError):
+            collection[-len(collection) - 1]
         self.assertTrue(collection.is_well_formed)
         self.assertTrue(collection.is_valid)
         self.assertEqual(str(collection), 'x-ab-x-ab-ab')
+
+    def test_rejects_mutation_of_entries_and_sequence(self) -> None:
+        """
+        Prevent replacement, deletion and modification of individual codes.
+        """
+        codes = (
+            'Ab',
+            'Cd',
+        )
+        collection = PrivateUseCollection(codes)
+        with self.assertRaises(TypeError):
+            setitem(collection, 0, PrivateUseSubtag('new'))
+        with self.assertRaises(TypeError):
+            delitem(collection, 0)
         with self.assertRaises(FrozenInstanceError):
             setattr(collection[0], 'code', 'new')
         with self.assertRaises(FrozenInstanceError):
             setattr(collection, '_entries', ())
+        self.assertEqual(tuple(entry.code for entry in collection), codes)
+
+    def test_rejects_a_malformed_code_at_any_position(self) -> None:
+        """
+        Retain all entries for inspection even when one prevents rendering.
+        """
+        for position in range(3):
+            codes = [
+                'x',
+                'Ab',
+                '12345678',
+            ]
+            codes[position] = 'bad-code'
+            with self.subTest(position=position):
+                collection = PrivateUseCollection(codes)
+                self.assertFalse(collection.is_well_formed)
+                self.assertFalse(collection.is_valid)
+                with self.assertRaises(ValueError):
+                    str(collection)
+                self.assertEqual([entry.code for entry in collection], codes)
 
     def test_empty_collection_omits_singleton(self) -> None:
         """

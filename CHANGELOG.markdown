@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Test every ASCII character at each private-use code position for lengths
+  one through eight. Check Unicode lookalikes and read-only sequence behavior.
 - Expose original private-use codes through `LanguageTag.private_use` in
   input order, including duplicates. Private-use-only tags can be inspected,
   validated and rendered without loading the IANA registry.
