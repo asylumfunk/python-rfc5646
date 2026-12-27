@@ -1,7 +1,10 @@
 """
-Test primary language references against the bundled ISO 639 tables.
+Test primary language syntax, IANA registration and ISO 639 references.
 """
 
+from itertools import product
+from string import ascii_letters
+from string import ascii_lowercase
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -12,6 +15,84 @@ from rfc5646.language import iso639_5
 from rfc5646.language.common import LanguageCollection
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
+
+
+class LanguageSyntaxTests(TestCase):
+    """
+    Compare candidate syntax and validity with the expanded IANA snapshot.
+    """
+
+    def test_all_two_and_three_letter_codes_against_bundled_snapshot(self) -> None:
+        """
+        Check every short identifier, including unregistered combinations.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['language']
+        self.assertEqual(set(language.LANGUAGES), set(records))
+        for width in range(2, 4):
+            for letters in product(ascii_lowercase, repeat=width):
+                code = ''.join(letters)
+                with self.subTest(code=code):
+                    candidate = language.LanguageSubtag(code.upper())
+                    self.assertTrue(candidate.is_well_formed)
+                    self.assertEqual(candidate.is_valid, code in records)
+                    if code not in records:
+                        with self.assertRaises(ValueError):
+                            str(candidate)
+                        continue
+
+                    entry = language.LANGUAGES[code]
+                    self.assertEqual(entry.code, code)
+                    self.assertTrue(entry.is_valid)
+                    self.assertEqual(str(candidate), str(entry))
+
+    def test_longer_identifiers_are_well_formed_through_eight_letters(self) -> None:
+        """
+        Distinguish syntactically permitted lengths from registration.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['language']
+        for width in range(4, 9):
+            code = 'AbCdEfGh'[:width]
+            with self.subTest(code=code):
+                candidate = language.LanguageSubtag(code)
+                self.assertTrue(candidate.is_well_formed)
+                self.assertEqual(candidate.is_valid, code.lower() in records)
+
+    def test_invalid_lengths_and_unicode_lookalikes(self) -> None:
+        """
+        Reject non-ASCII letters before case conversion can disguise them.
+        """
+        for code in (
+            '',
+            'a',
+            'abcdefghi',
+            'Ko',
+            'İt',
+            'ıd',
+            'eſ',
+            'еn',  # Cyrillic small letter ie.
+            'ｅｎ',
+            'éu',
+        ):
+            with self.subTest(code=code):
+                candidate = language.LanguageSubtag(code)
+                self.assertFalse(candidate.is_well_formed)
+                self.assertFalse(candidate.is_valid)
+                with self.assertRaises(ValueError):
+                    str(candidate)
+
+    def test_only_ascii_letters_are_allowed_in_each_position(self) -> None:
+        """
+        Check each position at every permitted length against the ASCII alphabet.
+        """
+        for width in range(2, 9):
+            for position in range(width):
+                for character in map(chr, range(128)):
+                    code = 'a' * position + character + 'z' * (width - position - 1)
+                    with self.subTest(code=code):
+                        candidate = language.LanguageSubtag(code)
+                        self.assertEqual(
+                            candidate.is_well_formed, character in ascii_letters
+                        )
 
 
 class LanguageSubtagTests(TestCase):
@@ -114,12 +195,9 @@ class LanguageSubtagTests(TestCase):
         ):
             with self.subTest(code=code):
                 invalid = language.LanguageSubtag(code)
-                self.assertFalse(invalid.is_well_formed)
-                self.assertFalse(invalid.is_valid)
                 self.assertEqual(invalid.canonical_code, code.lower())
                 with self.assertRaises(ValueError):
                     invalid.reference
-        self.assertTrue(language.LanguageSubtag('AbCdEfGh').is_well_formed)
 
     def test_scope_uses_original_registration(self) -> None:
         """

@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Check all 18,252 two- and three-letter primary language codes against the
+  bundled IANA snapshot. Test every ASCII character at each permitted position
+  and reject Unicode lookalikes.
 - Inspect primary language candidates with `LanguageSubtag(code)`. Check syntax,
   IANA registration and scope, follow macrolanguage links, match default
   scripts and render canonical language codes.
