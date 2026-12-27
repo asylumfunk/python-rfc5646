@@ -63,12 +63,33 @@ assert candidate.is_well_formed and not candidate.is_valid
 assert candidate.reference.code == 'eng'
 ```
 
+## Extended language subtags
+
+When a tag includes an extended language subtag, `LanguageTag.is_valid`
+checks its registration and requires the primary language to match its
+registered prefix. For example,
+`zh-cmn` passes this check and `en-cmn` fails it. Canonical rendering
+replaces `zh-cmn` with `cmn`, while `tag.language` still identifies `zh`.
+
+**Future work.** [RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.8)
+recommends prefix matching. The validity criteria in
+[§2.2.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.2.9)
+do not list it as a requirement. When designing the extended language
+API, reconsider whether a mismatch should invalidate the tag or appear
+as a separate diagnostic.
+
 ## Script subtags
 
 Use [`LanguageTag.script`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.script)
 to inspect the original script even when rendering omits it. See the
 [Script subtag API](https://asylumfunk.github.io/python-rfc5646/api/subtag-script/)
 for validation, canonical rendering and ISO 15924 lookups.
+
+**Future work.** Canonical rendering currently retains a language's
+`Suppress-Script` value if omitting it would break a variant prefix
+match. Reconsider whether that recommendation alone warrants keeping
+the script in light of
+[RFC 5646 §3.1.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.9).
 
 ## Region subtags
 
@@ -97,6 +118,14 @@ assert list(tag.variants) == ['rozaj', 'biske']
 assert tag.variants['ROZAJ'].code == 'rozaj'
 assert str(tag.variants) == 'rozaj-biske'
 ```
+
+**Future work.** Consider separating the prefix recommendations in
+[RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.8)
+from the validity checks in
+[§2.2.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.2.9).
+A read-only `VariantCollection.matches_prefixes` predicate could report
+whether each variant with registered prefixes matches at least one of
+them in the preceding subtags.
 
 ## Private use
 
