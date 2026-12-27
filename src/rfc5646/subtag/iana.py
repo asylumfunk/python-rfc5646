@@ -236,6 +236,7 @@ class LanguageTag:
         self._region_code = region
         self._variant_codes = None if variants is None else tuple(variants)
         self._variant_prefix = tuple(filter(None, components[:4]))
+        self._private_use_codes = tuple(private_use or ())
         if tag is not None:
             if grandfathered is not None or any(
                 part is not None for part in components
@@ -255,7 +256,7 @@ class LanguageTag:
             extension_suffix = ''.join(
                 f'-{key}-{value}' for key, value in extensions or ()
             )
-            private_suffix = build_private_use_suffix(private_use or ())
+            private_suffix = build_private_use_suffix(self._private_use_codes)
             fields = tuple(value or '' for value in components[:4])
             self._tag = (
                 '-'.join(filter(None, fields))
@@ -273,9 +274,6 @@ class LanguageTag:
                     len(key) == 1
                     and re.fullmatch(r'[a-z0-9]{2,8}(?:-[a-z0-9]{2,8})*', value.lower())
                     for key, value in extensions or ()
-                )
-                and (
-                    not private_use or PrivateUseCollection(private_use).is_well_formed
                 )
                 and (
                     (
@@ -313,6 +311,8 @@ class LanguageTag:
         """
         if not self._has_complete_tag_input:
             return explicit
+        if self._is_private_use_only:
+            return None
         if self._tag.isascii() and self._tag in GRANDFATHERED:
             return None
         match = _TAG_PATTERN.fullmatch(self._tag.lower())
@@ -421,7 +421,9 @@ class LanguageTag:
 
     @cached_property
     def _variants(self) -> VariantCollection:
-        if self._tag.isascii() and self._tag in GRANDFATHERED:
+        if self._is_private_use_only or (
+            self._tag.isascii() and self._tag in GRANDFATHERED
+        ):
             return VariantCollection((), ())
         match = _TAG_PATTERN.fullmatch(self._tag.lower())
         prefix = self._variant_prefix
@@ -445,6 +447,40 @@ class LanguageTag:
             canonicalize=self.canonicalize,
         )
 
+    @cached_property
+    def _is_private_use_only(self) -> bool:
+        """
+        Recognize the initial singleton even when its payload is malformed.
+        """
+        return self._tag.partition('-')[0].lower() == 'x'
+
+    @property
+    def private_use(self) -> PrivateUseCollection:
+        """
+        Return the original private-use codes in order without the singleton.
+
+        The cached collection preserves spelling and duplicates. It is empty
+        when private use is absent. Explicit codes retain their boundaries
+        even when the resulting tag is invalid.
+        """
+        return self._private_use
+
+    @cached_property
+    def _private_use(self) -> PrivateUseCollection:
+        """
+        Extract private use without interpreting codes from other arguments.
+        """
+        if not self._has_complete_tag_input:
+            return PrivateUseCollection(self._private_use_codes)
+        sequence = self._tag
+        if not self._is_private_use_only:
+            match = _TAG_PATTERN.fullmatch(self._tag.lower())
+            if match is None or match.group(7) is None:
+                return PrivateUseCollection(())
+            # Skip the leading hyphen but retain the original casing.
+            sequence = self._tag[match.start(7) + 1 :]
+        return PrivateUseCollection(sequence.split('-')[1:])
+
     @property
     def is_valid(self) -> bool:
         """
@@ -453,12 +489,16 @@ class LanguageTag:
         tag = self._tag
         if not self._valid_shape or not tag.isascii():
             return False
-        if tag in GRANDFATHERED or PRIVATE_USE_TAG.fullmatch(tag.lower()):
+        if self._is_private_use_only:
+            return bool(self.private_use) and self.private_use.is_valid
+        if tag in GRANDFATHERED:
             return True
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             return False
-        language, extlang, _, _, _, extensions, _ = match.groups('')
+        language, extlang, _, _, _, extensions, private = match.groups('')
+        if private and not self.private_use.is_valid:
+            return False
         if language not in LANGUAGES:
             return False
         script = self.script
@@ -492,7 +532,7 @@ class LanguageTag:
         """
         if not self.is_valid:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
-        if self._tag not in GRANDFATHERED:
+        if not self._is_private_use_only and self._tag not in GRANDFATHERED:
             match = _TAG_PATTERN.fullmatch(self._tag.lower())
             if match is not None:
                 return TagComponents(match.group(1))
@@ -504,13 +544,15 @@ class LanguageTag:
         """
         if not self.is_valid:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
+        if self._is_private_use_only:
+            return str(self.private_use)
         tag = self._tag
         if self.canonicalize:
             tag = _preferred_code(tag, ChainMap(GRANDFATHERED, REDUNDANT))
         if (whole := GRANDFATHERED.get(tag)) is not None:
             return whole.code
-        if PRIVATE_USE_TAG.fullmatch(tag.lower()):
-            return tag.lower()
+        if tag != self._tag and PRIVATE_USE_TAG.fullmatch(tag.lower()):
+            return str(LanguageTag(tag).private_use)
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
@@ -537,7 +579,9 @@ class LanguageTag:
                 else f'-{key}{payload}'
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
             )
-        suffix = extensions + private
+        suffix = extensions
+        if private:
+            suffix += f'-{resolved.private_use}'
         prefix = (
             language.lower(),
             extlang,

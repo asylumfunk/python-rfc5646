@@ -4,8 +4,10 @@ Test private-use sequences in complete and component-built language tags.
 
 from dataclasses import FrozenInstanceError
 from unittest import TestCase
+from unittest.mock import patch
 
 from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.iana import RegistryCollection
 from rfc5646.subtag.private_use import PrivateUseCollection
 from rfc5646.subtag.private_use import PrivateUseSubtag
 
@@ -110,6 +112,83 @@ class PrivateUseTests(TestCase):
     Exercise private-use construction, validation and rendering.
     """
 
+    def test_exposes_original_codes_after_the_first_singleton(self) -> None:
+        """
+        Keep region and extension lookalikes in the cached private-use sequence.
+        """
+        tag = LanguageTag('en-Latn-X-US-u-ca-gregory-x-US')
+        codes = (
+            'US',
+            'u',
+            'ca',
+            'gregory',
+            'x',
+            'US',
+        )
+        original = tag.private_use
+        self.assertIsInstance(original, PrivateUseCollection)
+        self.assertIsNone(tag.region)
+        self.assertFalse(tag.extensions)
+        self.assertEqual(str(tag), 'en-x-us-u-ca-gregory-x-us')
+        tag.canonicalize = False
+        self.assertEqual(str(tag), 'en-Latn-x-us-u-ca-gregory-x-us')
+        self.assertIs(tag.private_use, original)
+        self.assertEqual(tuple(entry.code for entry in original), codes)
+        with self.assertRaises(AttributeError):
+            setattr(tag, 'private_use', PrivateUseCollection(()))
+
+    def test_absent_private_use_returns_an_empty_collection(self) -> None:
+        """
+        Keep registered private-use ranges and extensions separate.
+        """
+        tags = (
+            LanguageTag('qaa-Qaba-QM'),
+            LanguageTag('en-u-ca-gregory'),
+            LanguageTag('i-klingon'),
+            LanguageTag(language='en'),
+        )
+        for tag in tags:
+            self.assertEqual(tag.private_use, PrivateUseCollection(()))
+
+    def test_snapshots_explicit_codes_before_first_access(self) -> None:
+        """
+        Keep supplied codes independent of later changes to the input list.
+        """
+        codes = [
+            'Ab',
+            'Ab',
+        ]
+        tag = LanguageTag(language='en', region='BU', private_use=codes)
+        codes.clear()
+        self.assertEqual(tag.private_use[0].code, 'Ab')
+        self.assertEqual(str(tag), 'en-MM-x-ab-ab')
+
+    def test_private_use_only_skips_registry_lookups(self) -> None:
+        """
+        Inspect, validate and render either constructor form without IANA.
+        """
+        codes = (
+            'x',
+            'Example',
+        )
+        with patch.object(
+            RegistryCollection, '__getitem__', side_effect=AssertionError
+        ):
+            tags = (
+                LanguageTag('X-x-Example'),
+                LanguageTag(private_use=codes),
+            )
+            for tag in tags:
+                self.assertTrue(tag.is_valid)
+                self.assertEqual(tuple(entry.code for entry in tag.private_use), codes)
+                self.assertIsNone(tag.components.language)
+                self.assertIsNone(tag.script)
+                self.assertIsNone(tag.region)
+                self.assertFalse(tag.variants)
+                self.assertEqual(str(tag), 'x-x-example')
+            self.assertFalse(LanguageTag('x').is_valid)
+            self.assertFalse(LanguageTag('x-123456789').is_valid)
+
     def test_renders_private_use_only_in_lowercase(self) -> None:
         """
         Lowercase a private-use-only tag in both rendering modes.
@@ -151,4 +230,17 @@ class PrivateUseTests(TestCase):
         codes = [
             'one-two',
         ]
-        self.assertFalse(LanguageTag(language='en', private_use=codes).is_valid)
+        tags = (
+            LanguageTag(language='en', private_use=codes),
+            LanguageTag(private_use=codes),
+        )
+        for tag in tags:
+            self.assertEqual(len(tag.private_use), 1)
+            self.assertEqual(tag.private_use[0].code, 'one-two')
+            self.assertFalse(tag.private_use.is_valid)
+            self.assertFalse(tag.is_valid)
+            with self.assertRaises(ValueError):
+                str(tag)
+        embedded = LanguageTag(language='en-x-one')
+        self.assertFalse(embedded.is_valid)
+        self.assertFalse(embedded.private_use)

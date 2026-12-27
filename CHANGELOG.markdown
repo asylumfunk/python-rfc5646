@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Expose original private-use codes through `LanguageTag.private_use` in
+  input order, including duplicates. Private-use-only tags can be inspected,
+  validated and rendered without loading the IANA registry.
 - Add immutable `PrivateUseSubtag` and `PrivateUseCollection` types for
   checking and rendering private-use codes without registry lookups.
 
