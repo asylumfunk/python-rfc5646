@@ -13,13 +13,12 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from rfc5646.common.codes import expand_alpha_range
 from rfc5646.language import iso639_1
 from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
-from rfc5646.script import iso15924
 from rfc5646.subtag import region as region_subtags
+from rfc5646.subtag import script as script_subtags
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
@@ -35,6 +34,7 @@ from rfc5646.subtag._registry import read_registry_snapshot as read_registry_sna
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
 from rfc5646.subtag.region import REGION_SYNTAX
+from rfc5646.subtag.script import SCRIPT_SYNTAX
 from rfc5646.subtag.variant import VARIANT_SYNTAX
 from rfc5646.subtag.variant import VARIANTS as VARIANTS
 from rfc5646.subtag.variant import VariantCollection as VariantCollection
@@ -117,22 +117,6 @@ class ExtlangSubtag(_Subtag):
     type = 'extlang'
 
 
-class ScriptSubtag(_Subtag):
-    """
-    Represent a script subtag.
-    """
-
-    __slots__ = ()
-    type = 'script'
-
-    @property
-    def iso_script(self) -> iso15924.ISO15924Script:
-        """
-        Return the ISO 15924 record for this subtag.
-        """
-        return iso15924.SCRIPTS[self.subtag]
-
-
 class GrandfatheredTag(_WholeTag):
     """
     Represent a grandfathered language tag.
@@ -164,7 +148,7 @@ class IanaSubtagRegistry:
             _load_bundled_registry, LanguageSubtag, validate=self._validate_language
         )
         self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
-        self.scripts = RegistryCollection(self._load_scripts, ScriptSubtag)
+        self.scripts = script_subtags.SCRIPTS
         self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
         self.grandfathered = RegistryCollection(
@@ -178,37 +162,6 @@ class IanaSubtagRegistry:
         except ValueError as error:
             raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 
-    def _load_scripts(self) -> Registry:
-        scripts: dict[str, RegistryRecord] = {}
-        seen: set[str] = set()
-        for code, fields in _load_bundled_registry().get('script', {}).items():
-            for expanded in expand_alpha_range(code, width=4):
-                entry_code = expanded.title() if expanded != code else code
-                key = entry_code.lower()
-                if key in seen:
-                    raise ValueError(
-                        f'{BUNDLED_REGISTRY_PATH}: duplicate script registry record '
-                        f'{entry_code}.'
-                    )
-                if entry_code not in iso15924.SCRIPTS:
-                    raise ValueError(
-                        f'{BUNDLED_REGISTRY_PATH}: script subtag {entry_code} '
-                        'has no ISO 15924 record.'
-                    )
-                seen.add(key)
-                entry = fields
-                if entry_code != code:
-                    entry = dict(
-                        fields,
-                        Subtag=[
-                            entry_code,
-                        ],
-                    )
-                scripts[entry_code] = entry
-        return {
-            'script': scripts,
-        }
-
 
 _registry = IanaSubtagRegistry()
 LANGUAGES = _registry.languages
@@ -220,7 +173,8 @@ REDUNDANT = _registry.redundant
 
 
 _TAG_PATTERN = re.compile(
-    r'([a-z]{2,8})(?:-([a-z]{3}))?(?:-([a-z]{4}))?'
+    r'([a-z]{2,8})(?:-([a-z]{3}))?'
+    rf'(?:-({SCRIPT_SYNTAX}))?'
     rf'(?:-({REGION_SYNTAX}))?'
     rf'((?:-{VARIANT_SYNTAX})*)'
     r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
@@ -233,15 +187,13 @@ _EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
 @dataclass(frozen=True, slots=True)
 class TagComponents:
     """
-    Hold the explicit language and script used for tag filtering.
+    Hold the explicit language used for tag filtering.
 
     Attributes:
         language: Lowercase language code or `None` when absent.
-        script: Title-case script code or `None` when absent.
     """
 
     language: str | None
-    script: str | None
 
 
 class LanguageTag:
@@ -277,6 +229,7 @@ class LanguageTag:
             private_use,
         )
         self._has_complete_tag_input = tag is not None
+        self._script_code = script
         self._region_code = region
         self._variant_codes = None if variants is None else tuple(variants)
         self._variant_prefix = tuple(filter(None, components[:4]))
@@ -342,6 +295,75 @@ class LanguageTag:
                 )
             )
 
+    def _component_code(self, group: int, explicit: str | None) -> str | None:
+        """
+        Extract a script or region without reinterpreting keyword arguments.
+
+        Args:
+            group: Capture group for the component in the complete tag pattern.
+            explicit: Original component argument, or `None` when absent.
+
+        Returns:
+            The supplied spelling or `None` when the component is absent.
+        """
+        if not self._has_complete_tag_input:
+            return explicit
+        if self._tag.isascii() and self._tag in GRANDFATHERED:
+            return None
+        match = _TAG_PATTERN.fullmatch(self._tag.lower())
+        if match is None or match.group(group) is None:
+            return None
+        # Preserve non-ASCII lookalikes that lowercasing can turn into ASCII.
+        start, end = match.span(group)
+        return self._tag[start:end]
+
+    @property
+    def script(self) -> script_subtags.ScriptSubtag | None:
+        """
+        Return the original [`ScriptSubtag`][rfc5646.subtag.script.ScriptSubtag].
+
+        This read-only property caches the script from a complete tag or the
+        explicit `script` argument. It never infers a script from the language,
+        an extension or a private-use sequence. Rendering the tag leaves the
+        record unchanged, even if a whole-tag replacement or script suppression
+        changes the result.
+
+        Returns:
+            The shared registry record for a registered code. Unknown codes
+                and malformed `script=` arguments retain their spelling in a
+                candidate without registry metadata. A complete tag without a
+                recognizable script position, including a grandfathered tag,
+                returns `None`.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('en-lATN-US')
+            >>> tag.script.code, str(tag.script), str(tag)
+            ('Latn', 'Latn', 'en-US')
+            >>> tag.canonicalize = False
+            >>> str(tag)
+            'en-Latn-US'
+            >>> LanguageTag(language='sr', script='latn').script is tag.script
+            True
+            >>> LanguageTag('de-Qaaa').script.code
+            'Qaaa'
+            >>> LanguageTag('de-x-qaaa').script is None
+            True
+            >>> LanguageTag(language='en', script='Lat1').script.is_well_formed
+            False
+        """
+        return self._script
+
+    @cached_property
+    def _script(self) -> script_subtags.ScriptSubtag | None:
+        """
+        Cache the explicit script or extract it from the original tag.
+        """
+        code = self._component_code(3, self._script_code)
+        if code is None:
+            return None
+        return script_subtags.ScriptSubtag._from_code(code)
+
     @property
     def region(self) -> region_subtags.RegionSubtag | None:
         """
@@ -380,15 +402,7 @@ class LanguageTag:
         """
         Cache the explicit region or extract it from the original tag.
         """
-        code = self._region_code
-        if self._has_complete_tag_input:
-            if self._tag.isascii() and self._tag in GRANDFATHERED:
-                return None
-            match = _TAG_PATTERN.fullmatch(self._tag.lower())
-            if match is None or match.group(4) is None:
-                return None
-            start, end = match.span(4)
-            code = self._tag[start:end]
+        code = self._component_code(4, self._region_code)
         if code is None:
             return None
         return region_subtags.RegionSubtag._from_code(code)
@@ -439,8 +453,11 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             return False
-        language, extlang, script, _, _, extensions, _ = match.groups('')
-        if language not in LANGUAGES or (script and script not in SCRIPTS):
+        language, extlang, _, _, _, extensions, _ = match.groups('')
+        if language not in LANGUAGES:
+            return False
+        script = self.script
+        if script is not None and not script.is_valid:
             return False
         region = self.region
         if region is not None and not region.is_valid:
@@ -460,9 +477,10 @@ class LanguageTag:
     @property
     def components(self) -> TagComponents:
         """
-        Return the explicit language and script of a valid tag.
+        Return the explicit language of a valid tag.
 
-        Use [`region`][LanguageTag.region] for the original region subtag.
+        Use [`script`][LanguageTag.script] and [`region`][LanguageTag.region]
+        for the original script and region subtags.
 
         Raises:
             ValueError: The language tag is invalid.
@@ -472,9 +490,8 @@ class LanguageTag:
         if self._tag not in GRANDFATHERED:
             match = _TAG_PATTERN.fullmatch(self._tag.lower())
             if match is not None:
-                language, _, script, *_ = match.groups('')
-                return TagComponents(language, script.title() or None)
-        return TagComponents(None, None)
+                return TagComponents(match.group(1))
+        return TagComponents(None)
 
     def __str__(self) -> str:
         """
@@ -492,8 +509,12 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        language, extlang, script, _, _, extensions, private = match.groups('')
+        language, extlang, _, _, _, extensions, private = match.groups('')
         resolved = self if tag == self._tag else LanguageTag(tag)
+        script = resolved.script
+        script_part = ''
+        if script is not None:
+            script_part = str(script) if self.canonicalize else script.code.title()
         region = resolved.region
         region_part = ''
         if region is not None:
@@ -504,7 +525,6 @@ class LanguageTag:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
-            script = _preferred_code(script, SCRIPTS) if script else ''
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{self.extensions[key]}'
@@ -513,19 +533,26 @@ class LanguageTag:
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
             )
         suffix = extensions + private
-        core = [
+        prefix = (
             language.lower(),
             extlang,
-            script.title(),
+        )
+        trailing = (
             region_part,
             variant_part,
-        ]
-        if self.canonicalize:
+        )
+        if self.canonicalize and script_part:
             entry = LANGUAGES.get(language)
-            if script and entry is not None and script.title() == entry.suppress_script:
-                without_script = '-'.join(filter(None, (core[0], core[1], *core[3:])))
-                if LanguageTag(without_script + suffix).is_valid:
-                    core[2] = ''
+            if entry is not None and script_part == entry.suppress_script:
+                # A variant prefix can require the language's default script.
+                without_script = '-'.join(filter(None, prefix + trailing)) + suffix
+                if LanguageTag(without_script).is_valid:
+                    return without_script
+        core = (
+            *prefix,
+            script_part,
+            *trailing,
+        )
         result = '-'.join(filter(None, core)) + suffix
         if self.canonicalize and not LanguageTag(result).is_valid:
             raise ValueError(f'Invalid canonical language tag: {result!r}.')

@@ -496,15 +496,13 @@ class RegionSubtagTests(TestCase):
 
     def test_components_exclude_region(self) -> None:
         """
-        Expose only the explicit language and script through components.
+        Expose only the explicit language through components.
         """
         tag = iana.LanguageTag('EN-latn-001')
         self.assertIs(tag.region, region.REGIONS['001'])
-        self.assertEqual(tag.components, iana.TagComponents('en', 'Latn'))
+        self.assertEqual(tag.components, iana.TagComponents('en'))
         self.assertFalse(hasattr(tag.components, 'region'))
-        self.assertEqual(
-            iana.LanguageTag('x-us').components, iana.TagComponents(None, None)
-        )
+        self.assertEqual(iana.LanguageTag('x-us').components, iana.TagComponents(None))
 
     def test_region_respects_component_boundaries(self) -> None:
         """

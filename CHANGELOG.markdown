@@ -6,6 +6,32 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+### Added
+
+- Document script validation, canonical rendering and ISO 15924 lookups
+  in the Script subtag API reference linked from the subtag and script guides.
+- Check all 456,976 four-letter script codes against the bundled IANA
+  registry and every ASCII casing of each registered script. Test shared
+  ISO references, lazy loading, component boundaries and canonicalization.
+- Expose the original script through `LanguageTag.script`. Script records
+  support syntax checks, registration checks and canonical rendering.
+
+### Changed
+
+- Reuse script syntax in Unicode locale extensions and avoid validating
+  the same tag twice after omitting a default script.
+- Remove `TagComponents.script`. Use `tag.script.code` when a script is present.
+- Move `ScriptSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.script`
+  and rename `ScriptSubtag.iso_script` to `ScriptSubtag.reference`.
+  All default registries and `iana.SCRIPTS` now share `script.SCRIPTS`.
+
+### Fixed
+
+- Reject non-ASCII script ranges before case conversion can turn
+  Unicode lookalikes into registered script codes.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added
@@ -111,7 +137,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   ISO 3166-3, and UN M49.
 - Bundled script reference data from ISO 15924 and Unicode CLDR.
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...v0.3.1
