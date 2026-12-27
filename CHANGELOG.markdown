@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify every IANA language scope and macrolanguage link, including the
+  four special-purpose codes and all 520 private-use language identifiers.
 - Verify the original ISO 639 reference for every registered primary language,
   including lookup precedence, retirements and the supplemental `asw` record.
   Test that alternate codes never substitute for exact matches.

@@ -208,6 +208,83 @@ class LanguageReferenceTests(TestCase):
             self.assertIs(record.reference, retirement)
 
 
+class LanguageScopeTests(TestCase):
+    """
+    Compare scope and macrolanguage membership with the original IANA fields.
+    """
+
+    def test_every_registration_has_exactly_one_iana_scope(self) -> None:
+        """
+        Treat an absent Scope field as individual, including on deprecated codes.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['language']
+        for code, fields in records.items():
+            with self.subTest(code=code):
+                entry = language.LANGUAGES[code]
+                scope = iana.registry_value(fields, 'Scope') or 'individual'
+                predicates = {
+                    'individual': entry.is_individual,
+                    'macrolanguage': entry.is_macrolanguage,
+                    'collection': entry.is_collection,
+                    'special': entry.is_special,
+                    'private-use': entry.is_private_use,
+                }
+                self.assertTrue(predicates[scope])
+                self.assertEqual(sum(predicates.values()), 1)
+
+    def test_every_macrolanguage_link_resolves_to_the_shared_record(self) -> None:
+        """
+        Follow only explicit IANA relationships, including on deprecated codes.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['language']
+        for code, fields in records.items():
+            with self.subTest(code=code):
+                entry = language.LANGUAGES[code]
+                parent = iana.registry_value(fields, 'Macrolanguage')
+                self.assertEqual(entry.macrolanguage, parent or None)
+                if not parent:
+                    self.assertIsNone(entry.macrolanguage_subtag)
+                    continue
+                self.assertIs(entry.macrolanguage_subtag, language.LANGUAGES[parent])
+                self.assertTrue(entry.macrolanguage_subtag.is_macrolanguage)
+
+    def test_special_purpose_identifiers(self) -> None:
+        """
+        Restrict special scope to the four designated identifiers.
+        """
+        expected = {
+            'mis',
+            'mul',
+            'und',
+            'zxx',
+        }
+        special = {
+            code for code, entry in language.LANGUAGES.items() if entry.is_special
+        }
+        self.assertEqual(special, expected)
+
+    def test_private_use_range_contains_exactly_qaa_through_qtz(self) -> None:
+        """
+        Generate the expected identifiers independently of range expansion.
+        """
+        expected = {
+            f'q{middle}{last}'
+            for middle, last in product(ascii_lowercase, repeat=2)
+            if middle <= 't'
+        }
+        private_codes = {
+            code for code, entry in language.LANGUAGES.items() if entry.is_private_use
+        }
+        self.assertEqual(len(private_codes), 520)
+        self.assertEqual(private_codes, expected)
+        for code in sorted(private_codes):
+            with self.subTest(code=code):
+                entry = language.LANGUAGES[code.upper()]
+                self.assertEqual(entry.code, code)
+                self.assertTrue(entry.is_valid)
+                self.assertIs(entry.reference, iso639_2.LANGUAGES[code])
+
+
 class LanguageSubtagTests(TestCase):
     """
     Verify shared IANA records and independent ISO lookups.
@@ -224,7 +301,7 @@ class LanguageSubtagTests(TestCase):
 
     def test_bundled_primary_language_links(self) -> None:
         """
-        Verify exact links across the ISO tables and the private-use range.
+        Verify exact links across the ISO tables.
         """
         languages = iana.IanaSubtagRegistry().languages
         self.assertIs(languages['EN'].reference, iso639_1.LANGUAGES['en'])
@@ -233,11 +310,6 @@ class LanguageSubtagTests(TestCase):
         self.assertIs(languages['aav'].reference, iso639_5.LANGUAGES['aav'])
         self.assertIs(languages['iw'].reference, iso639_1.RETIREMENTS['iw'])
         self.assertEqual(languages['iw'].preferred_value, 'he')
-        private_codes = {code for code in languages if 'qaa' <= code <= 'qtz'}
-        self.assertEqual(len(private_codes), 520)
-        for code in private_codes:
-            with self.subTest(code=code):
-                self.assertIs(languages[code].reference, iso639_2.LANGUAGES[code])
 
     def test_tags_and_registries_share_original_language_records(self) -> None:
         """
