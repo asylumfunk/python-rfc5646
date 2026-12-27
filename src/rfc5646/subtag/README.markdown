@@ -7,6 +7,7 @@ from rfc5646.subtag.iana import LanguageTag
 
 tag = LanguageTag('en-Latn')
 assert tag.is_valid
+assert str(tag.script) == 'Latn'
 assert str(tag) == 'en'
 
 tag = LanguageTag(language='sr', script='Latn', region='RS')
@@ -20,6 +21,13 @@ Rendering raises `ValueError` for invalid tags and canonicalizes valid tags by
 default. Set `canonicalize=False` to retain the supplied subtags with
 conventional casing. Extensions `t` and `u` are checked against their grammars and bundled
 CLDR keyword registrations.
+
+## Script subtags
+
+Use [`LanguageTag.script`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.script)
+to inspect the original script even when rendering omits it. See the
+[Script subtag API](https://asylumfunk.github.io/python-rfc5646/api/subtag-script/)
+for validation, canonical rendering and ISO 15924 lookups.
 
 ## Region subtags
 
@@ -59,8 +67,7 @@ case-insensitive mappings.
 Private-use ranges are available as individual entries in the language, script,
 and region collections.
 
-Language and script records link to their reference entries through
-`.language` and `.iso_script`. See the
+Language records link to their ISO entries through `.language`. See the
 [language](../language/README.markdown), [script](../script/README.markdown),
 and [geography](../geography/README.markdown) guides for related lookups.
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
