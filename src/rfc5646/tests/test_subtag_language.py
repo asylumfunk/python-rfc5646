@@ -423,37 +423,150 @@ class LanguageSubtagTests(TestCase):
         self.assertFalse(language.LANGUAGES['zh'].suppresses_script('Hans'))
         self.assertFalse(language.LanguageSubtag('eng').suppresses_script('Latn'))
 
-    def test_preferred_values_chain_and_reject_cycles(self) -> None:
+
+class LanguageCanonicalizationTests(TestCase):
+    """
+    Verify preferred values and script omission against the original records.
+    """
+
+    def test_bundled_preferred_values_preserve_original_registrations(self) -> None:
         """
-        Resolve each replacement in order and reject case-insensitive cycles.
+        Follow raw IANA replacements independently, including absent replacements.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['language']
+        for code, fields in records.items():
+            with self.subTest(code=code):
+                entry = language.LANGUAGES[code]
+                self.assertEqual(
+                    entry.deprecated, iana.registry_date(fields, 'Deprecated')
+                )
+                self.assertEqual(
+                    entry.preferred_value,
+                    iana.registry_value(fields, 'Preferred-Value') or None,
+                )
+                expected = code
+                seen = set()
+                while 'Preferred-Value' in records[expected]:
+                    self.assertNotIn(expected, seen)
+                    seen.add(expected)
+                    expected = records[expected]['Preferred-Value'][0].lower()
+
+                self.assertEqual(entry.canonical_code, expected)
+                self.assertEqual(str(entry), expected)
+                self.assertEqual(str(language.LANGUAGES[expected]), expected)
+                if entry.deprecated is None:
+                    continue
+
+                tag = iana.LanguageTag(code.upper(), canonicalize=False)
+                self.assertTrue(tag.is_valid)
+                self.assertEqual(str(tag), code)
+                self.assertEqual(str(tag.language), expected)
+                tag.canonicalize = True
+                self.assertEqual(str(tag), expected)
+                self.assertIs(tag.language, entry)
+                self.assertEqual(tag.language.code, code)
+                self.assertEqual(tag.language.reference.code, code)
+
+    def test_only_final_preferred_language_controls_script_omission(self) -> None:
+        """
+        Follow mixed-case replacements before comparing the default script.
         """
         records = {
-            'aa': language.LanguageSubtag('aa', preferred_value='BB'),
-            'bb': language.LanguageSubtag('bb', preferred_value='Cc'),
-            'cc': language.LanguageSubtag('cc'),
+            'aa': language.LanguageSubtag(
+                'aa', preferred_value='BB', suppress_script='Cyrl'
+            ),
+            'bb': language.LanguageSubtag(
+                'bb', preferred_value='Cc', suppress_script='Grek'
+            ),
+            'cc': language.LanguageSubtag('cc', suppress_script='Latn'),
         }
         with patch.object(language, 'LANGUAGES', records):
             original = records['aa']
-            tag = iana.LanguageTag('aa')
+            self.assertEqual(original.canonical_code, 'cc')
             self.assertEqual(str(original), 'cc')
-            self.assertEqual(str(tag), 'cc')
-            records['cc'] = language.LanguageSubtag('cc', preferred_value='AA')
-            with self.assertRaisesRegex(ValueError, 'cycle'):
-                str(original)
-            with self.assertRaisesRegex(ValueError, 'cycle'):
-                str(tag)
-            tag.canonicalize = False
-            self.assertEqual(str(tag), 'aa')
+            self.assertTrue(original.suppresses_script('Cyrl'))
+            self.assertFalse(original.suppresses_script('Latn'))
+            cases = {
+                'aa-Cyrl': 'cc-Cyrl',
+                'aa-Grek': 'cc-Grek',
+                'aa-Latn': 'cc',
+            }
+            for source, target in cases.items():
+                with self.subTest(source=source):
+                    tag = iana.LanguageTag(source)
+                    self.assertEqual(str(tag), target)
+                    self.assertIs(tag.language, original)
+                    tag.canonicalize = False
+                    self.assertEqual(str(tag), source)
+                    self.assertEqual(str(tag.language), 'cc')
 
-    def test_deprecated_registration_without_replacement_remains_valid(self) -> None:
+    def test_cycles_affect_only_canonical_rendering(self) -> None:
         """
-        Retain an original code when IANA gives no preferred value.
+        Reject self-references and cycles reached after a noncyclic prefix.
         """
-        record = language.LANGUAGES['agp']
-        self.assertIsNotNone(record.deprecated)
-        self.assertIsNone(record.preferred_value)
-        self.assertTrue(record.is_valid)
-        self.assertEqual(str(record), 'agp')
+        for replacement in (
+            'AA',
+            'BB',
+            'Cc',
+        ):
+            records = {
+                'aa': language.LanguageSubtag('aa', preferred_value='BB'),
+                'bb': language.LanguageSubtag('bb', preferred_value='Cc'),
+                'cc': language.LanguageSubtag('cc', preferred_value=replacement),
+            }
+            with (
+                self.subTest(replacement=replacement),
+                patch.object(language, 'LANGUAGES', records),
+            ):
+                tag = iana.LanguageTag('aa', canonicalize=False)
+                self.assertTrue(tag.is_valid)
+                self.assertEqual(str(tag), 'aa')
+                with self.assertRaisesRegex(ValueError, 'cycle'):
+                    _ = tag.language.canonical_code
+                with self.assertRaisesRegex(ValueError, 'cycle'):
+                    str(tag.language)
+                tag.canonicalize = True
+                with self.assertRaisesRegex(ValueError, 'cycle'):
+                    str(tag)
+                self.assertIs(tag.language, records['aa'])
+
+    def test_script_matching_uses_original_registry_fields(self) -> None:
+        """
+        Match the original default script independently of preferred values.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['language']
+        for code, fields in records.items():
+            with self.subTest(code=code):
+                entry = language.LANGUAGES[code]
+                script = iana.registry_value(fields, 'Suppress-Script')
+                self.assertEqual(entry.suppress_script, script or None)
+                if script:
+                    self.assertTrue(entry.suppresses_script(script.swapcase()))
+                other = 'Cyrl' if script == 'Latn' else 'Latn'
+                self.assertFalse(entry.suppresses_script(other))
+
+    def test_script_omission_respects_alternative_and_required_prefixes(self) -> None:
+        """
+        Allow a shorter Serbian prefix but preserve Latn for Japanese Hepburn.
+        """
+        records = {
+            'sr': replace(language.LANGUAGES['sr'], suppress_script='Latn'),
+            'ja': replace(language.LANGUAGES['ja'], suppress_script='Latn'),
+        }
+        cases = {
+            'sr-Latn-ekavsk': 'sr-ekavsk',
+            'ja-Latn-hepburn-heploc': 'ja-Latn-hepburn-alalc97',
+        }
+        with patch.object(language, 'LANGUAGES', records):
+            for source, target in cases.items():
+                with self.subTest(source=source):
+                    tag = iana.LanguageTag(source)
+                    self.assertTrue(tag.language.suppresses_script('Latn'))
+                    self.assertEqual(str(tag), target)
+                    self.assertEqual(str(iana.LanguageTag(target)), target)
+                    self.assertEqual(tag.script.code, 'Latn')
+                    tag.canonicalize = False
+                    self.assertEqual(str(tag), source)
 
 
 class LanguageTagLanguageTests(TestCase):

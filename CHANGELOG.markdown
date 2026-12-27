@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify primary language canonicalization against IANA preferred values and
+  default scripts. Cover deprecated identifiers, replacement cycles and
+  variant prefixes that require a script.
 - Verify primary language extraction for every registered language,
   grandfathered tag and redundant tag. Cover malformed input and explicit
   component boundaries.
