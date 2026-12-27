@@ -10,6 +10,7 @@ from string import digits
 from unittest import TestCase
 from unittest.mock import patch
 
+from rfc5646.subtag.iana import GRANDFATHERED
 from rfc5646.subtag.iana import LanguageTag
 from rfc5646.subtag.iana import RegistryCollection
 from rfc5646.subtag.private_use import PrivateUseCollection
@@ -169,6 +170,155 @@ class PrivateUseTests(TestCase):
     Exercise private-use construction, validation and rendering.
     """
 
+    def test_both_constructors_preserve_every_code_after_the_singleton(self) -> None:
+        """
+        Treat repeated singletons and apparent core or extension codes as data.
+        """
+        payloads = (
+            '0',
+            '12345678',
+            'US',
+            'x-Example',
+            'X-x-X',
+            'u-ca-gregory',
+            'Latn-US-1901-t-de-DE-u-kn-u-kn',
+        )
+        for payload in payloads:
+            codes = tuple(payload.split('-'))
+            for language in (
+                None,
+                'en',
+            ):
+                prefix = '' if language is None else 'en-'
+                tags = (
+                    LanguageTag(f'{prefix}X-{payload}'),
+                    LanguageTag(language=language, private_use=codes),
+                )
+                for tag in tags:
+                    with self.subTest(language=language, payload=payload):
+                        self.assertTrue(tag.is_valid)
+                        self.assertEqual(tag.components.language, language)
+                        self.assertFalse(hasattr(tag.components, 'private_use'))
+                        self.assertIsNone(tag.script)
+                        self.assertIsNone(tag.region)
+                        self.assertFalse(tag.variants)
+                        self.assertFalse(tag.extensions)
+                        self.assertEqual(
+                            tuple(item.code for item in tag.private_use), codes
+                        )
+
+    def test_registered_ranges_stay_separate_from_private_use(self) -> None:
+        """
+        Distinguish registered ranges from identical codes after the singleton.
+        """
+        codes = (
+            'QAA',
+            'qaBa',
+            'qm',
+        )
+        tags = (
+            LanguageTag('qaa-Qaba-QM-x-QAA-qaBa-qm'),
+            LanguageTag(language='qaa', script='Qaba', region='QM', private_use=codes),
+        )
+        for tag in tags:
+            self.assertTrue(tag.is_valid)
+            self.assertEqual(tag.components.language, 'qaa')
+            self.assertEqual(tag.script.code, 'Qaba')
+            self.assertEqual(tag.region.code, 'QM')
+            self.assertEqual(tuple(item.code for item in tag.private_use), codes)
+
+    def test_grandfathered_tags_have_no_private_use(self) -> None:
+        """
+        Keep whole registrations intact in both constructor forms.
+        """
+        for code in GRANDFATHERED:
+            with self.subTest(code=code):
+                self.assertFalse(LanguageTag(code.upper()).private_use)
+                self.assertFalse(LanguageTag(grandfathered=code).private_use)
+
+    def test_rejects_malformed_sequences_with_and_without_language(self) -> None:
+        """
+        Require a nonempty sequence of complete ASCII codes after the singleton.
+        """
+        sequences = (
+            'x',
+            'X-',
+            'x--one',
+            'x-one-',
+            'X-one--two',
+            'x-123456789',
+            'x-a-123456789-b',
+            'x-one_two',
+            'x-one two',
+            'x-K',
+            'x-a-１',
+        )
+        for prefix in (
+            '',
+            'en-',
+            'en-u-ca-gregory-',
+        ):
+            for sequence in sequences:
+                source = prefix + sequence
+                with self.subTest(source=source):
+                    self.assertFalse(LanguageTag(source).is_valid)
+
+    def test_empty_argument_omits_private_use(self) -> None:
+        """
+        An empty sequence supplies neither a singleton nor a standalone tag.
+        """
+        tag = LanguageTag(language='en', private_use=())
+        self.assertTrue(tag.is_valid)
+        self.assertFalse(tag.private_use)
+        self.assertFalse(LanguageTag(private_use=()).is_valid)
+        with self.assertRaises(TypeError):
+            LanguageTag('en-x-one', private_use=())
+
+    def test_other_arguments_cannot_supply_private_use(self) -> None:
+        """
+        Reject misplaced singletons even when joining fields produces a valid tag.
+        """
+        variants = (
+            'x',
+            'one',
+        )
+        singleton = (('x', 'one'),)
+        embedded = (('u', 'ca-gregory-x-one'),)
+        tags = (
+            LanguageTag(language='x-one'),
+            LanguageTag(language='en-x-one'),
+            LanguageTag(language='en', extlang='x-one'),
+            LanguageTag(language='en', script='Latn-x-one'),
+            LanguageTag(language='en', region='US-x-one'),
+            LanguageTag(language='en', variants=variants),
+            LanguageTag(language='en', extensions=singleton),
+            LanguageTag(language='en', extensions=embedded),
+            LanguageTag(grandfathered='en-x-one'),
+        )
+        for index, tag in enumerate(tags):
+            with self.subTest(index=index):
+                self.assertFalse(tag.is_valid)
+                self.assertFalse(tag.private_use)
+
+    def test_explicit_codes_survive_invalid_neighboring_components(self) -> None:
+        """
+        Inspect only the supplied private-use codes when another field is invalid.
+        """
+        codes = (
+            'Two',
+            'x',
+        )
+        tags = (
+            LanguageTag(language='en-x-one', private_use=codes),
+            LanguageTag(language='en', region='US-x-one', private_use=codes),
+            LanguageTag(script='Latn', private_use=codes),
+            LanguageTag(grandfathered='i-klingon', private_use=codes),
+        )
+        for tag in tags:
+            self.assertFalse(tag.is_valid)
+            self.assertTrue(tag.private_use.is_valid)
+            self.assertEqual(tuple(item.code for item in tag.private_use), codes)
+
     def test_exposes_original_codes_after_the_first_singleton(self) -> None:
         """
         Keep region and extension lookalikes in the cached private-use sequence.
@@ -280,24 +430,32 @@ class PrivateUseTests(TestCase):
             with self.assertRaises(ValueError):
                 str(tag)
 
-    def test_rejects_multiple_codes_in_one_argument(self) -> None:
+    def test_preserves_malformed_explicit_codes(self) -> None:
         """
         Preserve the boundary of each explicit private-use argument.
         """
-        codes = [
+        malformed = (
+            '',
             'one-two',
-        ]
-        tags = (
-            LanguageTag(language='en', private_use=codes),
-            LanguageTag(private_use=codes),
+            '123456789',
+            'K',
         )
-        for tag in tags:
-            self.assertEqual(len(tag.private_use), 1)
-            self.assertEqual(tag.private_use[0].code, 'one-two')
-            self.assertFalse(tag.private_use.is_valid)
-            self.assertFalse(tag.is_valid)
-            with self.assertRaises(ValueError):
-                str(tag)
-        embedded = LanguageTag(language='en-x-one')
-        self.assertFalse(embedded.is_valid)
-        self.assertFalse(embedded.private_use)
+        for code in malformed:
+            codes = (
+                'Before',
+                code,
+                'After',
+            )
+            for language in (
+                None,
+                'en',
+            ):
+                with self.subTest(language=language, code=code):
+                    tag = LanguageTag(language=language, private_use=codes)
+                    self.assertEqual(
+                        tuple(item.code for item in tag.private_use), codes
+                    )
+                    self.assertFalse(tag.private_use.is_valid)
+                    self.assertFalse(tag.is_valid)
+                    with self.assertRaises(ValueError):
+                        str(tag)
