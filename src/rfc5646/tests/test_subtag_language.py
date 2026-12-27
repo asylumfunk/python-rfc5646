@@ -2,6 +2,7 @@
 Test primary language syntax, IANA registration and ISO 639 references.
 """
 
+from dataclasses import replace
 from itertools import product
 from string import ascii_letters
 from string import ascii_lowercase
@@ -95,6 +96,118 @@ class LanguageSyntaxTests(TestCase):
                         )
 
 
+class LanguageReferenceTests(TestCase):
+    """
+    Check exact ISO references independently of alternate-code lookups.
+    """
+
+    def test_all_registered_languages_resolve_the_original_identifier(self) -> None:
+        """
+        Index primary ISO codes in precedence order without resolving aliases.
+        """
+        expected: dict[str, language.LanguageReference] = {}
+        for source in (
+            iso639_1.LANGUAGES,
+            iso639_2.LANGUAGES,
+            iso639_3.LANGUAGES,
+            iso639_5.LANGUAGES,
+            iso639_1.RETIREMENTS,
+            iso639_2.RETIREMENTS,
+            iso639_3.RETIREMENTS,
+        ):
+            for record in source.values():
+                expected.setdefault(record.code, record)
+
+        registered = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['language']
+        self.assertEqual(
+            registered.keys() - expected.keys(),
+            {
+                'asw',
+            },
+        )
+        for code in registered:
+            with self.subTest(code=code):
+                reference = language.LANGUAGES[code].reference
+                self.assertEqual(reference.code, code)
+                if code in expected:
+                    self.assertIs(reference, expected[code])
+                candidate = language.LanguageSubtag(code.upper())
+                self.assertIs(candidate.reference, reference)
+
+    def test_iso639_2_retirements_precede_iso639_3_retirements(self) -> None:
+        """
+        Resolve withdrawn three-letter codes even when IANA omits them.
+        """
+        for code, retirement in iso639_2.RETIREMENTS.items():
+            with self.subTest(code=code):
+                candidate = language.LanguageSubtag(code.upper())
+                self.assertIs(candidate.reference, retirement)
+
+    def test_bibliographic_aliases_are_not_exact_references(self) -> None:
+        """
+        Reject bibliographic codes even when both ISO tables resolve them.
+        """
+        for code in (
+            'ger',
+            'fre',
+        ):
+            with self.subTest(code=code):
+                self.assertNotEqual(iso639_2.LANGUAGES[code].code, code)
+                self.assertNotEqual(iso639_3.LANGUAGES[code].code, code)
+                with self.assertRaisesRegex(ValueError, code):
+                    language.LanguageSubtag(code).reference
+
+    def test_current_two_letter_assignment_precedes_retirement(self) -> None:
+        """
+        Prefer an exact assignment if a retired two-letter code is reused.
+        """
+        assignment = iso639_1.ISO6391Language('iw', 'Test language')
+        assignments = {
+            'iw': assignment,
+        }
+        with patch.object(iso639_1, 'LANGUAGES', assignments):
+            self.assertIs(language.LANGUAGES['iw'].reference, assignment)
+
+    def test_three_letter_precedence_after_an_alias(self) -> None:
+        """
+        Skip aliases and prefer languages, then groups, then retirements.
+        """
+        aliases = {
+            'mol': iso639_2.LANGUAGES['ron'],
+        }
+        assignment = replace(iso639_3.LANGUAGES['ron'], _alpha3='mol')
+        assignments = {
+            'mol': assignment,
+        }
+        group = replace(iso639_5.LANGUAGES['aav'], _alpha3='mol')
+        groups = {
+            'mol': group,
+        }
+        candidate = language.LanguageSubtag('MoL')
+        with (
+            patch.object(iso639_2, 'LANGUAGES', aliases),
+            patch.object(iso639_5, 'LANGUAGES', groups),
+        ):
+            with patch.object(iso639_3, 'LANGUAGES', assignments):
+                self.assertIs(candidate.reference, assignment)
+            self.assertIs(candidate.reference, group)
+
+    def test_supplemental_assignment_is_a_last_resort(self) -> None:
+        """
+        Use the supplemental record only while the ISO tables omit asw.
+        """
+        record = language.LANGUAGES['asw']
+        self.assertIsInstance(record.reference, language.ISO639SupplementalLanguage)
+        self.assertEqual(record.reference.name, 'Australian Indigenous Sign Languages')
+        self.assertEqual(record.reference.scope, 'collective')
+        retirement = replace(iso639_3.RETIREMENTS['mol'], _alpha3='asw')
+        retirements = {
+            'asw': retirement,
+        }
+        with patch.object(iso639_3, 'RETIREMENTS', retirements):
+            self.assertIs(record.reference, retirement)
+
+
 class LanguageSubtagTests(TestCase):
     """
     Verify shared IANA records and independent ISO lookups.
@@ -111,7 +224,7 @@ class LanguageSubtagTests(TestCase):
 
     def test_bundled_primary_language_links(self) -> None:
         """
-        Verify exact links across the ISO tables and the supplemental assignment.
+        Verify exact links across the ISO tables and the private-use range.
         """
         languages = iana.IanaSubtagRegistry().languages
         self.assertIs(languages['EN'].reference, iso639_1.LANGUAGES['en'])
@@ -120,9 +233,6 @@ class LanguageSubtagTests(TestCase):
         self.assertIs(languages['aav'].reference, iso639_5.LANGUAGES['aav'])
         self.assertIs(languages['iw'].reference, iso639_1.RETIREMENTS['iw'])
         self.assertEqual(languages['iw'].preferred_value, 'he')
-        self.assertEqual(
-            languages['asw'].reference.name, 'Australian Indigenous Sign Languages'
-        )
         private_codes = {code for code in languages if 'qaa' <= code <= 'qtz'}
         self.assertEqual(len(private_codes), 520)
         for code in private_codes:
@@ -151,6 +261,7 @@ class LanguageSubtagTests(TestCase):
         """
         codes = (
             'ger',
+            'zz',
             'qzz',
             'zzzz',
         )
