@@ -21,7 +21,7 @@ from rfc5646.geography.common import REFERENCE_DIRECTORY
 from rfc5646.geography.common import CountryCollection
 
 if TYPE_CHECKING:
-    from rfc5646.subtag.iana import RegionSubtag
+    from rfc5646.subtag.region import RegionSubtag
 
 DEFAULT_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1.csv'
 RESERVED_PATH = REFERENCE_DIRECTORY / 'country_iso-3166-1_reserved.csv'
@@ -65,9 +65,9 @@ class ISO3166Country:
         """
         Resolve the IANA region subtag registered for this alpha-2 code.
         """
-        from rfc5646.subtag import iana
+        from rfc5646.subtag.region import REGIONS
 
-        return iana.REGIONS.get(self._alpha2_code) if self._alpha2_code else None
+        return REGIONS.get(self._alpha2_code) if self._alpha2_code else None
 
     @property
     def code(self) -> str:

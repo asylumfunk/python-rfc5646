@@ -6,6 +6,34 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
+### Added
+
+- Document region validation, canonical rendering and geographic lookups
+  in a dedicated Region API reference linked from the subtag and geography guides.
+- Test all 676 two-letter and 1,000 three-digit region codes against
+  the bundled IANA, ISO 3166 and UN M49 records and through both
+  `LanguageTag` construction forms.
+- Expose the original region through `LanguageTag.region`. Region records
+  support syntax checks, registration checks and canonical rendering.
+
+### Changed
+
+- Skip region registry loading for malformed component codes and check
+  region syntax once per geographic lookup.
+- Replace `TagComponents.region` with `LanguageTag.region` and rename the
+  geographic lookup from `RegionSubtag.region` to `RegionSubtag.reference`.
+- Move `RegionSubtag` from `rfc5646.subtag.iana` to `rfc5646.subtag.region`.
+  All default registries and `iana.REGIONS` now share `region.REGIONS`.
+
+### Fixed
+
+- Prevent malformed region codes such as `ſS` from matching countries
+  through Unicode case conversion.
+- Prevent `LanguageTag.region` from treating malformed values in other
+  constructor arguments as region subtags.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
@@ -83,7 +111,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   ISO 3166-3, and UN M49.
 - Bundled script reference data from ISO 15924 and Unicode CLDR.
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.2.0...v0.3.0
