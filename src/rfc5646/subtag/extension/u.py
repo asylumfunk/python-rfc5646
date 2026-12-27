@@ -227,15 +227,24 @@ class LocaleExtension(BaseExtension):
     ) -> tuple[ExtensionValue, ...] | None:
         return _select_values(key, value or 'true')
 
-    def __str__(self) -> str:
+    def render(self, *, canonicalize: bool) -> str:
         """
-        Render the extension in canonical or original order.
+        Render the extension independently of its default preference.
+
+        Args:
+            canonicalize: Sort attributes and fields and omit implicit true values.
+
+        Returns:
+            The lowercase extension, or an empty string if absent.
+
+        Raises:
+            ValueError: The extension is invalid.
         """
         if not self.is_valid:
             raise ValueError(f'Invalid locale extension: {self._extension!r}.')
         if self._extension is None:
             return ''
-        if not self.canonicalize:
+        if not canonicalize:
             return self._extension.lower()
         parts = [self.SINGLETON, *sorted(self.attributes)]
         parts.extend(self._canonical_fields(omit_true=True))

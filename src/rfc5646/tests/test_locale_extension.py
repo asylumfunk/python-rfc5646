@@ -154,6 +154,22 @@ class LocaleExtensionTests(TestCase):
                 self.assertEqual(str(LanguageTag(source)), expected)
                 self.assertEqual(str(tag), expected)
 
+    def test_explicit_rendering_preserves_locale_preference(self) -> None:
+        """
+        Override the standalone preference for one call and reject invalid input.
+        """
+        extension = u.LocaleExtension('u-kn-true', canonicalize=False)
+        self.assertEqual(extension.render(canonicalize=True), 'u-kn')
+        self.assertEqual(str(extension), 'u-kn-true')
+        extension.canonicalize = True
+        self.assertEqual(extension.render(canonicalize=False), 'u-kn-true')
+        self.assertEqual(str(extension), 'u-kn')
+        invalid = u.LocaleExtension('u-ca-unknown')
+        with self.assertRaises(ValueError):
+            invalid.render(canonicalize=True)
+        with self.assertRaises(ValueError):
+            invalid.render(canonicalize=False)
+
     def test_lazy_loading_and_immutable_collections(self) -> None:
         u.allowed_keys.cache_clear()
         with patch.object(u, 'read_snapshot', wraps=u.read_snapshot) as read:

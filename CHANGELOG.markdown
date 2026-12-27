@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Render language tags and extensions with `render(canonicalize=...)`
+  without changing their independent defaults for `str()`.
 - Verify private-use rendering alongside preferred values, script suppression
   and extension sorting in canonical and conventional language tags.
 - Check private-use parsing in both language tag constructors, including
@@ -26,6 +28,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `rfc5646.subtag.private_use`.
 
 ### Fixed
+
+- Apply the tag's requested rendering mode to cached extensions and
+  transformed sources even after `LanguageTag.canonicalize` changes.
 
 ## [0.6.0] - 2026-12-27
 

@@ -171,6 +171,27 @@ class BaseExtension(Mapping[str, SelectedValue]):
         self._extension = extension
         self.canonicalize = canonicalize
 
+    def __str__(self) -> str:
+        """
+        Render the extension using its own default preference.
+        """
+        return self.render(canonicalize=self.canonicalize)
+
+    @abstractmethod
+    def render(self, *, canonicalize: bool) -> str:
+        """
+        Render the extension without changing its default preference.
+
+        Args:
+            canonicalize: Apply canonical ordering and replacements.
+
+        Returns:
+            The extension including its singleton, or an empty string if absent.
+
+        Raises:
+            ValueError: The extension is invalid.
+        """
+
     @property
     @abstractmethod
     def _parsed(self) -> tuple[object, dict[str, str]] | None:

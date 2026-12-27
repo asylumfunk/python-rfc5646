@@ -166,9 +166,7 @@ class TransformedExtension(BaseExtension):
         boundaries.append(len(parts))
         source = None
         if boundaries[0] > 1:
-            source = TransformedLanguageTag(
-                '-'.join(parts[1 : boundaries[0]]), canonicalize=self.canonicalize
-            )
+            source = TransformedLanguageTag('-'.join(parts[1 : boundaries[0]]))
             if not source.is_well_formed:
                 return None
         fields = self._parse_fields(parts[boundaries[0] :], _KEY, allow_empty=False)
@@ -198,20 +196,29 @@ class TransformedExtension(BaseExtension):
         """
         return super().is_valid and (self.source is None or self.source.is_valid)
 
-    def __str__(self) -> str:
+    def render(self, *, canonicalize: bool) -> str:
         """
-        Render the extension, sorting fields when canonicalizing.
+        Render the extension independently of its default preference.
+
+        Args:
+            canonicalize: Canonicalize the source language and sort fields.
+
+        Returns:
+            The lowercase extension, or an empty string if absent.
+
+        Raises:
+            ValueError: The extension is invalid.
         """
         if not self.is_valid:
             raise ValueError(f'Invalid transformed extension: {self._extension!r}.')
         if self._extension is None:
             return ''
-        if not self.canonicalize:
+        if not canonicalize:
             return self._extension.lower()
         parts = [
             self.SINGLETON,
         ]
         if self.source is not None:
-            parts.append(str(self.source).lower())
+            parts.append(self.source.render(canonicalize=canonicalize).lower())
         parts.extend(self._canonical_fields())
         return '-'.join(parts)

@@ -19,8 +19,26 @@ ordered `(singleton, payload)` pairs, such as `('u', 'ca-gregory')`.
 `is_valid` checks syntax, registration, and extlang and variant prefixes.
 Rendering raises `ValueError` for invalid tags and canonicalizes valid tags by
 default. Set `canonicalize=False` to retain the supplied subtags with
-conventional casing. Extensions `t` and `u` are checked against their grammars and bundled
-CLDR keyword registrations.
+conventional casing. Extensions `t` and `u` are checked against their grammars
+and bundled CLDR keyword registrations.
+
+Each tag, extension and transformed source has its own `canonicalize`
+preference for `str()`. Nested objects default to canonical rendering.
+Use `render(canonicalize=...)` to choose a mode for one call. The mode
+applies to the entire result without changing any object's preference or
+replacing cached objects.
+
+```python
+tag = LanguageTag('en-t-de-Latn-DE', canonicalize=False)
+source = tag.extensions.t.source
+assert str(tag) == 'en-t-de-latn-de'
+assert str(source) == 'de-DE'
+
+source.canonicalize = False
+assert tag.render(canonicalize=True) == 'en-t-de-de'
+assert str(source) == 'de-Latn-DE'
+assert str(tag) == 'en-t-de-latn-de'
+```
 
 ## Script subtags
 

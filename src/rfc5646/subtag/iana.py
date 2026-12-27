@@ -444,7 +444,6 @@ class LanguageTag:
         match = _TAG_PATTERN.fullmatch(self._tag.lower())
         return ExtensionCollection(
             _EXTENSION_BLOCK.findall(match.group(6)) if match else [],
-            canonicalize=self.canonicalize,
         )
 
     @cached_property
@@ -540,14 +539,39 @@ class LanguageTag:
 
     def __str__(self) -> str:
         """
-        Render a valid tag in conventional case, optionally canonicalizing it.
+        Render the tag using its default canonicalization preference.
+        """
+        return self.render(canonicalize=self.canonicalize)
+
+    def render(self, *, canonicalize: bool) -> str:
+        """
+        Render the tag without changing any object's default preference.
+
+        Args:
+            canonicalize: Apply preferred values, script suppression and
+                extension canonicalization. Otherwise retain the supplied
+                subtags in conventional case.
+
+        Returns:
+            The complete tag with private-use codes in lowercase.
+
+        Raises:
+            ValueError: The original or canonical tag is invalid.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('en-t-de-Latn-DE', canonicalize=False)
+            >>> tag.render(canonicalize=True)
+            'en-t-de-de'
+            >>> str(tag), str(tag.extensions.t.source)
+            ('en-t-de-latn-de', 'de-DE')
         """
         if not self.is_valid:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
         if self._is_private_use_only:
             return str(self.private_use)
         tag = self._tag
-        if self.canonicalize:
+        if canonicalize:
             tag = _preferred_code(tag, ChainMap(GRANDFATHERED, REDUNDANT))
         if (whole := GRANDFATHERED.get(tag)) is not None:
             return whole.code
@@ -561,21 +585,21 @@ class LanguageTag:
         script = resolved.script
         script_part = ''
         if script is not None:
-            script_part = str(script) if self.canonicalize else script.code.title()
+            script_part = str(script) if canonicalize else script.code.title()
         region = resolved.region
         region_part = ''
         if region is not None:
-            region_part = str(region) if self.canonicalize else region.code.upper()
+            region_part = str(region) if canonicalize else region.code.upper()
         variants = resolved.variants
         variant_part = '-'.join(variants)
-        if self.canonicalize:
+        if canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
                 language, extlang = preferred, ''
             language = _preferred_code(language, LANGUAGES)
             variant_part = str(variants)
             extensions = ''.join(
-                f'-{self.extensions[key]}'
-                if key in self.extensions
+                f'-{resolved.extensions[key].render(canonicalize=canonicalize)}'
+                if key in resolved.extensions
                 else f'-{key}{payload}'
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
             )
@@ -590,7 +614,7 @@ class LanguageTag:
             region_part,
             variant_part,
         )
-        if self.canonicalize and script_part:
+        if canonicalize and script_part:
             entry = LANGUAGES.get(language)
             if entry is not None and script_part == entry.suppress_script:
                 # A variant prefix can require the language's default script.
@@ -603,7 +627,7 @@ class LanguageTag:
             *trailing,
         )
         result = '-'.join(filter(None, core)) + suffix
-        if self.canonicalize and not LanguageTag(result).is_valid:
+        if canonicalize and not LanguageTag(result).is_valid:
             raise ValueError(f'Invalid canonical language tag: {result!r}.')
         return result
 
@@ -615,7 +639,9 @@ class ExtensionCollection(Mapping[str, 'TransformedExtension | LocaleExtension']
 
     __slots__ = ('_present', '_objects')
 
-    def __init__(self, blocks: list[tuple[str, str]], *, canonicalize: bool) -> None:
+    def __init__(
+        self, blocks: list[tuple[str, str]], *, canonicalize: bool = True
+    ) -> None:
         """
         Construct registered extension objects without loading their registries.
         """

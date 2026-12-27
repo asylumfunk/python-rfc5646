@@ -73,6 +73,77 @@ class TransformedExtensionTests(TestCase):
         self.assertEqual(str(LanguageTag(str(tag))), str(tag))
         self.assertEqual(str(tag.extensions.t.source), 'de-DE')
 
+    def test_tag_rendering_preserves_independent_preferences_and_caches(self) -> None:
+        """
+        Render both ways without inheriting or resetting child preferences.
+        """
+        conventional = 'en-u-kn-true-t-de-latn-de-x-kn-true'
+        canonical = 'en-t-de-de-u-kn-x-kn-true'
+        tag = LanguageTag(conventional, canonicalize=False)
+        extensions = tag.extensions
+        transformed = extensions.t
+        locale = extensions.u
+        source = transformed.source
+        private_use = tag.private_use
+
+        self.assertEqual(str(tag), conventional)
+        self.assertEqual(str(transformed), 't-de-de')
+        self.assertEqual(str(locale), 'u-kn')
+        self.assertEqual(str(source), 'de-DE')
+        self.assertEqual(tag.render(canonicalize=True), canonical)
+        self.assertFalse(tag.canonicalize)
+
+        source.canonicalize = False
+        self.assertEqual(str(transformed), 't-de-de')
+        self.assertEqual(str(source), 'de-Latn-DE')
+        transformed.canonicalize = False
+        locale.canonicalize = False
+        for enabled, expected in (
+            (True, canonical),
+            (False, conventional),
+            (True, canonical),
+        ):
+            with self.subTest(enabled=enabled):
+                tag.canonicalize = enabled
+                self.assertEqual(str(tag), expected)
+                self.assertIs(tag.extensions, extensions)
+                self.assertIs(tag.extensions.t, transformed)
+                self.assertIs(tag.extensions.u, locale)
+                self.assertIs(transformed.source, source)
+                self.assertIs(tag.private_use, private_use)
+                self.assertEqual(str(transformed), 't-de-latn-de')
+                self.assertEqual(str(locale), 'u-kn-true')
+                self.assertEqual(str(source), 'de-Latn-DE')
+        self.assertEqual(tag.render(canonicalize=False), conventional)
+        self.assertTrue(tag.canonicalize)
+
+    def test_standalone_extension_does_not_set_source_preference(self) -> None:
+        """
+        Keep the source default independent even when first parsed in literal order.
+        """
+        extension = t.TransformedExtension('t-de-latn-de', canonicalize=False)
+        source = extension.source
+        self.assertEqual(str(source), 'de-DE')
+        self.assertEqual(extension.render(canonicalize=True), 't-de-de')
+        self.assertEqual(str(extension), 't-de-latn-de')
+        self.assertEqual(source.render(canonicalize=False), 'de-Latn-DE')
+        self.assertTrue(source.canonicalize)
+
+    def test_invalid_rendering_rejects_both_modes(self) -> None:
+        """
+        Reject invalid tags, extensions and transformed sources in either mode.
+        """
+        for item in (
+            LanguageTag('en-x'),
+            t.TransformedExtension('t-!'),
+            TransformedLanguageTag('en-x-private'),
+        ):
+            with self.subTest(kind=type(item).__name__):
+                with self.assertRaises(ValueError):
+                    item.render(canonicalize=True)
+                with self.assertRaises(ValueError):
+                    item.render(canonicalize=False)
+
     def test_component_input_preserves_order_without_canonicalization(self) -> None:
         tag = LanguageTag(
             language='en',
