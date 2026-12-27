@@ -9,10 +9,6 @@ from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
-from rfc5646.language import iso639_1
-from rfc5646.language import iso639_2
-from rfc5646.language import iso639_3
-from rfc5646.language import iso639_5
 from rfc5646.subtag import iana
 from rfc5646.subtag import region
 from rfc5646.subtag import script
@@ -33,7 +29,6 @@ class IanaSubtagRegistryTests(TestCase):
         def load() -> iana.Registry:
             return iana.read_registry(path, include_ranges=True)
 
-        self.enterContext(patch.object(iana, 'BUNDLED_REGISTRY_PATH', path))
         self.enterContext(patch.object(iana, '_load_bundled_registry', load))
         scripts = iana.RegistryCollection(load, script.ScriptSubtag)
         variants = iana.RegistryCollection(load, iana.VariantSubtag)
@@ -201,41 +196,6 @@ class IanaSubtagRegistryTests(TestCase):
         self.assertEqual(registry.grandfathered['i-klingon'].preferred_value, 'tlh')
         self.assertIsInstance(registry.redundant['zh-hant'], iana.RedundantTag)
         self.assertEqual(registry.redundant['zh-hant'].tag, 'zh-Hant')
-
-    def test_bundled_primary_language_links(self) -> None:
-        """
-        Verify exact links across the ISO tables and the supplemental assignment.
-        """
-        languages = iana.IanaSubtagRegistry().languages
-        self.assertIs(languages['EN'].language, iso639_1.LANGUAGES['en'])
-        self.assertIs(languages['haw'].language, iso639_2.LANGUAGES['haw'])
-        self.assertIs(languages['yue'].language, iso639_3.LANGUAGES['yue'])
-        self.assertIs(languages['aav'].language, iso639_5.LANGUAGES['aav'])
-        self.assertIs(languages['iw'].language, iso639_1.RETIREMENTS['iw'])
-        self.assertEqual(languages['iw'].preferred_value, 'he')
-        self.assertEqual(
-            languages['asw'].language.name, 'Australian Indigenous Sign Languages'
-        )
-        private_codes = {code for code in languages if 'qaa' <= code <= 'qtz'}
-        self.assertEqual(len(private_codes), 520)
-        for code in private_codes:
-            with self.subTest(code=code):
-                self.assertIs(languages[code].language, iso639_2.LANGUAGES[code])
-
-    def test_rejects_invalid_primary_language_links(self) -> None:
-        """
-        Report aliases and unresolved codes with the snapshot path.
-        """
-        path = self.root / 'languages.txt'
-        for code in ('ger', 'qzz', 'zzzz'):
-            with self.subTest(code=code):
-                path.write_text(
-                    'File-Date: 2026-11-18\n%%\nType: language\n'
-                    f'Subtag: {code}\nDescription: Invalid test subtag\n',
-                    encoding='utf-8',
-                )
-                with self.assertRaisesRegex(ValueError, rf'languages\.txt.*{code}'):
-                    len(self._fixture_registry(path).languages)
 
     def test_rejects_an_invalid_snapshot_header(self) -> None:
         """

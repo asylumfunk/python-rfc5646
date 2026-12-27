@@ -11,6 +11,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Move primary language records and ISO 639 reference validation to
+  `rfc5646.subtag.language`. Both record classes remain available from
+  `rfc5646.subtag.iana`.
 
 ### Fixed
 

@@ -14,13 +14,9 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 from typing import NamedTuple
 
-from rfc5646.language import iso639_1
-from rfc5646.language import iso639_2
-from rfc5646.language import iso639_3
-from rfc5646.language import iso639_5
 from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag import script as script_subtags
-from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
+from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH as BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
 from rfc5646.subtag._registry import RegistryCollection as RegistryCollection
@@ -34,6 +30,11 @@ from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
+from rfc5646.subtag.language import (
+    ISO639SupplementalLanguage as ISO639SupplementalLanguage,
+)
+from rfc5646.subtag.language import LanguageSubtag as LanguageSubtag
+from rfc5646.subtag.language import _validate_language
 from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
 from rfc5646.subtag.private_use import PrivateUseCollection
 from rfc5646.subtag.private_use import build_private_use_suffix
@@ -47,69 +48,6 @@ from rfc5646.subtag.variant import VariantSubtag as VariantSubtag
 if TYPE_CHECKING:
     from rfc5646.subtag.extension.t import TransformedExtension
     from rfc5646.subtag.extension.u import LocaleExtension
-
-
-@dataclass(frozen=True, slots=True)
-class ISO639SupplementalLanguage:
-    """
-    Store a published ISO 639 assignment absent from the local tables.
-    """
-
-    code: str
-    name: str
-    scope: str
-
-
-# https://mailarchive.ietf.org/arch/msg/ietf-languages/5omw-R9Mf1vricd2N0DDDXR4K5A/
-_ASW = ISO639SupplementalLanguage(
-    code='asw', name='Australian Indigenous Sign Languages', scope='collective'
-)
-
-
-class LanguageSubtag(_Subtag):
-    """
-    Represent a primary language subtag.
-    """
-
-    __slots__ = ()
-    type = 'language'
-
-    @property
-    def language(
-        self,
-    ) -> (
-        iso639_1.ISO6391Language
-        | iso639_2.ISO6392Language
-        | iso639_3.ISO6393Language
-        | iso639_5.ISO6395LanguageGroup
-        | iso639_1.ISO6391Retirement
-        | iso639_2.ISO6392Retirement
-        | iso639_3.ISO6393Retirement
-        | ISO639SupplementalLanguage
-    ):
-        """
-        Return the ISO 639 record for the original primary subtag.
-        """
-        code = self.code.lower()
-        if len(code) == 2:
-            sources = (iso639_1.LANGUAGES, iso639_1.RETIREMENTS)
-        elif len(code) == 3:
-            sources = (
-                iso639_2.LANGUAGES,
-                iso639_3.LANGUAGES,
-                iso639_5.LANGUAGES,
-                iso639_2.RETIREMENTS,
-                iso639_3.RETIREMENTS,
-            )
-        else:
-            sources = ()
-        for source in sources:
-            record = source.get(code)
-            if record is not None and record.code == code:
-                return record
-        if code == _ASW.code:
-            return _ASW
-        raise ValueError(f'No ISO 639 language record for {self.code}.')
 
 
 class ExtlangSubtag(_Subtag):
@@ -149,7 +87,7 @@ class IanaSubtagRegistry:
         Set up lazy collections for the bundled registry.
         """
         self.languages = RegistryCollection(
-            _load_bundled_registry, LanguageSubtag, validate=self._validate_language
+            _load_bundled_registry, LanguageSubtag, validate=_validate_language
         )
         self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
         self.scripts = script_subtags.SCRIPTS
@@ -159,12 +97,6 @@ class IanaSubtagRegistry:
             _load_bundled_registry, GrandfatheredTag
         )
         self.redundant = RegistryCollection(_load_bundled_registry, RedundantTag)
-
-    def _validate_language(self, entry: LanguageSubtag) -> None:
-        try:
-            entry.language
-        except ValueError as error:
-            raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 
 
 _registry = IanaSubtagRegistry()
