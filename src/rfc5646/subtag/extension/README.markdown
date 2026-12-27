@@ -1,5 +1,30 @@
 # Language tag extensions
 
+The `x` singleton ends the extension sequence. In `en-u-ca-gregory`,
+`u-ca-gregory` is a Unicode locale extension. In `en-x-u-ca-gregory`,
+all three codes belong to [private use](../README.markdown#private-use)
+and `tag.extensions` is empty.
+
+## Rendering extensions
+
+An extension and its transformed source each default to canonical rendering,
+even if the containing tag uses conventional casing. Set the extension's
+`canonicalize` attribute to `False` to retain its original order and values
+when calling `str()` on the extension.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('en-u-kn-true-x-kn-true', canonicalize=False)
+locale = tag.extensions.u
+assert str(tag) == 'en-u-kn-true-x-kn-true'
+assert str(locale) == 'u-kn'
+locale.canonicalize = False
+tag.canonicalize = True
+assert str(tag) == 'en-u-kn-x-kn-true'
+assert str(locale) == 'u-kn-true'
+```
+
 ## U: Locale
 
 The Unicode locale extension (`u`) is defined by

@@ -19,8 +19,25 @@ ordered `(singleton, payload)` pairs, such as `('u', 'ca-gregory')`.
 `is_valid` checks syntax, registration, and extlang and variant prefixes.
 Rendering raises `ValueError` for invalid tags and canonicalizes valid tags by
 default. Set `canonicalize=False` to retain the supplied subtags with
-conventional casing. Extensions `t` and `u` are checked against their grammars and bundled
-CLDR keyword registrations.
+conventional casing. Extensions `t` and `u` are checked against their grammars
+and bundled CLDR keyword registrations.
+
+Each tag, extension and transformed source has its own `canonicalize`
+preference for `str()`. Nested objects default to canonical rendering.
+Changing `tag.canonicalize` affects the entire tag when you call `str(tag)`.
+It leaves cached objects and their own preferences intact.
+
+```python
+tag = LanguageTag('en-t-de-Latn-DE', canonicalize=False)
+source = tag.extensions.t.source
+assert str(tag) == 'en-t-de-latn-de'
+assert str(source) == 'de-DE'
+
+source.canonicalize = False
+tag.canonicalize = True
+assert str(tag) == 'en-t-de-de'
+assert str(source) == 'de-Latn-DE'
+```
 
 ## Script subtags
 
@@ -46,7 +63,9 @@ Variant registration and preferred values always use the bundled IANA registry.
 `VariantSubtag` records. It preserves input order and supports case-insensitive
 lookup. Use `variants.is_well_formed` to check syntax and uniqueness, and
 `variants.is_valid` to also check IANA registration and prefixes.
-`str(variants)` renders the canonical variant sequence.
+`str(variants)` renders the canonical variant sequence. Grandfathered tags
+such as `art-lojban` have an empty variant collection even when constructed
+with `language='art'` and `variants=('lojban',)`.
 
 ```python
 tag = LanguageTag('sl-ROZAJ-biske')
@@ -54,6 +73,49 @@ assert list(tag.variants) == ['rozaj', 'biske']
 assert tag.variants['ROZAJ'].code == 'rozaj'
 assert str(tag.variants) == 'rozaj-biske'
 ```
+
+## Private use
+
+Use private-use codes when the parties exchanging a tag have agreed on
+their meaning. Each code contains one to eight ASCII letters or digits.
+The first `x` introduces private use and must be followed by at least one
+code. Everything after it belongs to the sequence, including another `x`.
+
+[`LanguageTag.private_use`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.private_use)
+returns a read-only sequence. Inspect each entry's `code` for the original
+spelling. Both rendering modes lowercase the sequence and retain its order
+and duplicates.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('en-US-x-US-x-US')
+assert tag.region.code == 'US'
+assert [entry.code for entry in tag.private_use] == ['US', 'x', 'US']
+assert str(tag.private_use) == 'x-us-x-us'
+assert str(tag) == 'en-US-x-us-x-us'
+```
+
+When constructing a tag from components, supply one code per item and
+omit the introducing singleton. A private-use-only tag needs no language
+or registry lookup. An empty collection is valid on its own, but a bare
+singleton makes a tag invalid.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+local = LanguageTag(private_use=('Lab7', 'Draft'))
+assert local.is_valid and local.components.language is None
+assert str(local) == 'x-lab7-draft'
+assert not LanguageTag('en').private_use
+assert not LanguageTag('en-x').is_valid
+assert not LanguageTag(private_use=('Lab7-Draft',)).is_valid
+```
+
+In `qaa-Qaba-QM`, the language, script and region occupy registered
+private-use ranges. Only codes after the singleton appear in
+`tag.private_use`. See the [Private use API](https://asylumfunk.github.io/python-rfc5646/api/subtag-private-use/)
+and [RFC 5646 §4.6](https://www.rfc-editor.org/rfc/rfc5646#section-4.6).
 
 ## Registry lookups
 
