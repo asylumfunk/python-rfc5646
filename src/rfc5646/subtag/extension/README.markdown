@@ -1,5 +1,10 @@
 # Language tag extensions
 
+The `x` singleton ends the extension sequence. In `en-u-ca-gregory`,
+`u-ca-gregory` is a Unicode locale extension. In `en-x-u-ca-gregory`,
+all three codes belong to [private use](../README.markdown#private-use)
+and `tag.extensions` is empty.
+
 ## U: Locale
 
 The Unicode locale extension (`u`) is defined by

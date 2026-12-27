@@ -8,21 +8,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
-- Verify that private-use validation and rendering leave IANA and CLDR
-  registries unloaded and that inspecting a mixed tag’s suffix needs no lookup.
+- Expose original private-use codes through `LanguageTag.private_use` in
+  input order, including duplicates. Inspect, validate and render private-use-only
+  tags without loading the IANA or CLDR registries.
+- Add a Private use API reference and guide examples for `PrivateUseSubtag`,
+  `PrivateUseCollection` and both language tag constructors.
 - Render language tags and extensions with `render(canonicalize=...)`
   without changing their independent defaults for `str()`.
-- Verify private-use rendering alongside preferred values, script suppression
-  and extension sorting in canonical and conventional language tags.
-- Check private-use parsing in both language tag constructors, including
-  repeated singletons, malformed sequences and explicit component boundaries.
 - Test every ASCII character at each private-use code position for lengths
-  one through eight. Check Unicode lookalikes and read-only sequence behavior.
-- Expose original private-use codes through `LanguageTag.private_use` in
-  input order, including duplicates. Private-use-only tags can be inspected,
-  validated and rendered without loading the IANA registry.
-- Add immutable `PrivateUseSubtag` and `PrivateUseCollection` types for
-  checking and rendering private-use codes without registry lookups.
+  one through eight. Check component boundaries, canonical rendering and
+  lazy registry loading.
 
 ### Changed
 

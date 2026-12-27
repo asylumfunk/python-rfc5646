@@ -218,7 +218,39 @@ class TagComponents:
 
 class LanguageTag:
     """
-    Validate and render a language tag using the local IANA registry.
+    Inspect, validate and render an RFC 5646 language tag.
+
+    Supply a complete string or individual components in their original
+    spelling. Inspect [`is_valid`][LanguageTag.is_valid] before rendering
+    untrusted input. Rendering leaves the original components available.
+
+    A private-use sequence can follow the core tag and its extensions or
+    constitute the entire tag. Validation and rendering of private-use-only
+    tags require no registry data. See
+    [RFC 5646 §2.2.7](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.7).
+
+    Attributes:
+        canonicalize: Default rendering preference for `str()`. Use
+            [`render`][LanguageTag.render] to override it for one call.
+        components: Explicit language of a valid tag, if present.
+        script: Original script or `None` when absent.
+        region: Original region or `None` when absent.
+        variants: Read-only mapping of variant codes to records.
+        extensions: Extensions indexed by singleton before private use.
+        private_use: Ordered private-use subtags after the first `x`, or an
+            empty collection when absent.
+        is_valid: Whether the input passes syntax and registration checks.
+
+    Examples:
+        >>> from rfc5646.subtag.iana import LanguageTag
+        >>> tag = LanguageTag('en-Latn-US-x-Lab7')
+        >>> tag.is_valid, str(tag), tag.private_use[0].code
+        (True, 'en-US-x-lab7', 'Lab7')
+        >>> local = LanguageTag(private_use=('Lab7', 'Draft'))
+        >>> local.components.language is None
+        True
+        >>> str(local)
+        'x-lab7-draft'
     """
 
     def __init__(
@@ -237,6 +269,25 @@ class LanguageTag:
     ) -> None:
         """
         Accept a complete tag or its individual components.
+
+        Args:
+            tag: Complete tag in any letter case, including the introducing
+                `x` if private use is present.
+            language: Primary language code, omitted for private-use-only tags.
+            extlang: Extended language code following the primary language.
+            script: Explicit script code in any letter case.
+            region: Explicit region code in any letter case.
+            variants: Individual variant codes in tag order.
+            extensions: Ordered singleton and payload pairs. Each payload
+                contains the hyphen-separated codes after its singleton.
+            private_use: Individual codes in order, without the introducing
+                singleton. An explicit `x` here is a code. An empty sequence
+                or `None` omits private use.
+            grandfathered: Complete grandfathered registration supplied alone.
+            canonicalize: Whether `str()` applies canonicalization by default.
+
+        Raises:
+            TypeError: A complete `tag` is combined with any component argument.
         """
         self.canonicalize = canonicalize
         components = (
@@ -476,9 +527,32 @@ class LanguageTag:
         """
         Return the original private-use codes in order without the singleton.
 
-        The cached collection preserves spelling and duplicates. It is empty
-        when private use is absent. Explicit codes retain their boundaries
-        even when the resulting tag is invalid.
+        The first `x` ends interpretation of other components. An apparent
+        region, variant or extension after it is private use. Accessing the
+        sequence does not validate the preceding components or load registries.
+        Use [`is_valid`][LanguageTag.is_valid] to check the entire tag.
+
+        Returns:
+            A cached, read-only
+                [`PrivateUseCollection`][rfc5646.subtag.private_use.PrivateUseCollection]
+                preserving spelling, order and duplicates. It is empty when
+                private use is absent. Explicit codes retain their boundaries
+                even when malformed.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('en-X-US-u-kn-x-US')
+            >>> tag.region is None and not tag.extensions
+            True
+            >>> [code.code for code in tag.private_use]
+            ['US', 'u', 'kn', 'x', 'US']
+            >>> str(tag.private_use), str(tag)
+            ('x-us-u-kn-x-us', 'en-x-us-u-kn-x-us')
+            >>> LanguageTag('en-x').is_valid
+            False
+            >>> malformed = LanguageTag(language='en', private_use=('one-two',))
+            >>> malformed.private_use[0].code, malformed.is_valid
+            ('one-two', False)
         """
         return self._private_use
 
@@ -500,6 +574,11 @@ class LanguageTag:
     def is_valid(self) -> bool:
         """
         Check the original tag for RFC 5646 syntax and compatible registrations.
+
+        Returns:
+            True for a recognized grandfathered tag, a well-formed private-use-only
+                tag or a regular tag whose components pass their checks. An
+                introducing `x` always requires at least one private-use code.
         """
         tag = self._tag
         if not self._valid_shape or not tag.isascii():
@@ -540,8 +619,13 @@ class LanguageTag:
         """
         Return the explicit language of a valid tag.
 
-        Use [`script`][LanguageTag.script] and [`region`][LanguageTag.region]
-        for the original script and region subtags.
+        Use [`script`][LanguageTag.script], [`region`][LanguageTag.region] and
+        [`private_use`][LanguageTag.private_use] for the original subtags.
+
+        Returns:
+            [`TagComponents`][TagComponents] with the lowercase language, or
+                `None` in its language field for grandfathered and private-use-only
+                tags.
 
         Raises:
             ValueError: The language tag is invalid.
@@ -567,7 +651,8 @@ class LanguageTag:
                 subtags in conventional case.
 
         Returns:
-            The complete tag with private-use codes in lowercase.
+            The complete tag. Both modes lowercase private-use codes without
+                applying preferred values, sorting or removing duplicates.
 
         Raises:
             ValueError: The original or canonical tag is invalid.

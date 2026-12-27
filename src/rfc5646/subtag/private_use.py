@@ -1,8 +1,23 @@
 """
-Handle private use in complete language tags and explicit components.
+Validate and render private-use subtags defined by private agreement.
 
-Private-use codes have no registry requirements. See
-[RFC 5646, Section 2.2.7](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.7).
+The first `x` singleton introduces a sequence of one or more codes. It can
+start the tag or follow the language and any other components, including
+extensions. Every subsequent code belongs to private use, even another `x`.
+See [RFC 5646 §2.2.7](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.7).
+
+[`LanguageTag.private_use`][rfc5646.subtag.iana.LanguageTag.private_use]
+exposes a [`PrivateUseCollection`][PrivateUseCollection] of immutable
+[`PrivateUseSubtag`][PrivateUseSubtag] objects. Each code needs only a syntax
+check. There are no IANA records, required prefixes or preferred values for
+these codes. Their meaning depends on an agreement between the parties
+exchanging the tag.
+
+The registry also reserves ranges of language, script and region codes for
+private use. In `qaa-Qaba-QM`, all three codes occupy their usual positions
+and the private-use collection is empty. In `x-qaa-Qaba-QM`, all three are
+private-use subtags. See
+[RFC 5646 §4.6](https://www.rfc-editor.org/rfc/rfc5646#section-4.6).
 
 Attributes:
     _CODE_SYNTAX: Lowercase pattern for one private-use code.
@@ -23,10 +38,30 @@ PRIVATE_USE_SYNTAX = rf'x(?:-{_CODE_SYNTAX})+'
 @dataclass(frozen=True, slots=True)
 class PrivateUseSubtag:
     """
-    Retain one private-use code, including malformed input for inspection.
+    Keep the original spelling of one private-use code.
+
+    Construction preserves malformed input for inspection. Use
+    [`is_valid`][PrivateUseSubtag.is_valid] before rendering a candidate.
+
+    Args:
+        code: One code in any letter case, without separators.
 
     Attributes:
         code: Original spelling of the code.
+        is_well_formed: Whether the code satisfies the ASCII syntax.
+        is_valid: Whether the code can occur in a private-use sequence.
+
+    Examples:
+        >>> from rfc5646.subtag.private_use import PrivateUseSubtag
+        >>> code = PrivateUseSubtag('Lab7')
+        >>> code.code, code.is_valid, str(code)
+        ('Lab7', True, 'lab7')
+        >>> PrivateUseSubtag('x').is_valid
+        True
+        >>> PrivateUseSubtag('lab-7').is_valid
+        False
+        >>> PrivateUseSubtag('123456789').is_well_formed
+        False
     """
 
     code: str
@@ -34,20 +69,30 @@ class PrivateUseSubtag:
     @property
     def is_well_formed(self) -> bool:
         """
-        Check for one to eight ASCII letters or digits.
+        Check the complete code before converting its case.
+
+        Returns:
+            True for one to eight ASCII letters or digits. Empty strings,
+                separators and non-ASCII lookalikes fail this check.
         """
         return _CODE_PATTERN.fullmatch(self.code) is not None
 
     @property
     def is_valid(self) -> bool:
         """
-        Return whether the code is well formed without consulting a registry.
+        Check validity without consulting a registry.
+
+        Returns:
+            The same result as [`is_well_formed`][PrivateUseSubtag.is_well_formed].
         """
         return self.is_well_formed
 
     def __str__(self) -> str:
         """
         Render the code in lowercase.
+
+        Returns:
+            The lowercase code without a separator or introducing singleton.
 
         Raises:
             ValueError: The code is malformed.
@@ -60,10 +105,33 @@ class PrivateUseSubtag:
 @dataclass(frozen=True, slots=True)
 class PrivateUseCollection(Sequence[PrivateUseSubtag]):
     """
-    Keep private-use subtags in input order, including repeated codes.
+    Provide a read-only sequence of private-use subtags in input order.
+
+    Iteration yields [`PrivateUseSubtag`][PrivateUseSubtag] objects. Positions
+    count from zero after the introducing singleton. Repeated codes retain
+    their positions even when they differ only in case. Rendering lowercases
+    the codes and adds the singleton once for a nonempty collection.
 
     Attributes:
-        _entries: Immutable subtags excluding the introducing singleton.
+        _entries: Snapshot of the codes as immutable subtags, excluding the
+            introducing singleton. An empty tuple represents absent private use.
+        is_well_formed: Whether each entry satisfies the subtag syntax.
+        is_valid: Whether all entries are valid, including repeated codes.
+
+    Examples:
+        >>> from rfc5646.subtag.private_use import PrivateUseCollection
+        >>> codes = PrivateUseCollection(('Lab', 'x', 'LAB'))
+        >>> len(codes), codes[-1].code
+        (3, 'LAB')
+        >>> [entry.code for entry in codes[:2]]
+        ['Lab', 'x']
+        >>> codes.is_valid, str(codes)
+        (True, 'x-lab-x-lab')
+        >>> empty = PrivateUseCollection(())
+        >>> empty.is_valid, str(empty)
+        (True, '')
+        >>> PrivateUseCollection(('lab-7',)).is_valid
+        False
     """
 
     _entries: tuple[PrivateUseSubtag, ...]
@@ -73,7 +141,8 @@ class PrivateUseCollection(Sequence[PrivateUseSubtag]):
         Snapshot the supplied codes without normalizing their spelling.
 
         Args:
-            codes: Individual codes in tag order, excluding the singleton.
+            codes: One string per code in tag order, excluding the introducing
+                singleton. Hyphens within a string make that entry malformed.
         """
         entries = tuple(PrivateUseSubtag(code) for code in codes)
         object.__setattr__(self, '_entries', entries)
@@ -84,10 +153,13 @@ class PrivateUseCollection(Sequence[PrivateUseSubtag]):
         Parse a complete private-use sequence without normalizing its codes.
 
         Args:
-            sequence: Original text starting with the introducing singleton.
+            sequence: Original text starting with the introducing singleton
+                in either case, without a leading hyphen.
 
         Returns:
             All codes after the first singleton, including repeated singletons.
+                A bare singleton produces an empty collection. The tag validator
+                rejects that input.
         """
         return cls(sequence.split('-')[1:])
 
@@ -104,36 +176,56 @@ class PrivateUseCollection(Sequence[PrivateUseSubtag]):
         Return one subtag or an immutable slice in the requested order.
 
         Args:
-            index: Position or slice relative to the first private-use code.
+            index: Zero-based position or slice. Negative positions count
+                from the end.
+
+        Returns:
+            One subtag for an integer or a tuple of subtags for a slice.
 
         Raises:
             IndexError: The position is outside the collection.
+            ValueError: The slice step is zero.
         """
         return self._entries[index]
 
     def __len__(self) -> int:
         """
         Count all private-use codes, including duplicates.
+
+        Returns:
+            The number of entries after the singleton, or zero when absent.
         """
         return len(self._entries)
 
     @property
     def is_well_formed(self) -> bool:
         """
-        Check every code, accepting an empty collection as absent private use.
+        Check each code independently.
+
+        Returns:
+            True for an empty collection or when every entry passes
+                [`is_well_formed`][PrivateUseSubtag.is_well_formed].
         """
         return all(entry.is_well_formed for entry in self._entries)
 
     @property
     def is_valid(self) -> bool:
         """
-        Return whether all codes are well formed.
+        Check the sequence without imposing registration or uniqueness rules.
+
+        Returns:
+            The same result as
+                [`is_well_formed`][PrivateUseCollection.is_well_formed].
         """
         return self.is_well_formed
 
     def __str__(self) -> str:
         """
-        Render the lowercase sequence with its singleton, or an empty string.
+        Render the sequence in its original order.
+
+        Returns:
+            Lowercase codes joined by hyphens and prefixed with `x-`, or an
+                empty string for an empty collection. No leading hyphen is added.
 
         Raises:
             ValueError: A private-use code is malformed.
@@ -146,6 +238,11 @@ class PrivateUseCollection(Sequence[PrivateUseSubtag]):
 def build_private_use_suffix(codes: Sequence[str]) -> str:
     """
     Assemble the private-use suffix before validating the complete tag.
+
+    Keep the original spelling and separators here so that
+    [`LanguageTag`][rfc5646.subtag.iana.LanguageTag] can retain malformed
+    arguments for inspection. Rendering a collection would validate them
+    immediately and lowercase valid codes.
 
     Args:
         codes: Original spellings in tag order, excluding the singleton.
