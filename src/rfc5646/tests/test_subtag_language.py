@@ -461,6 +461,33 @@ class LanguageTagLanguageTests(TestCase):
     Exercise primary language extraction separately from whole-tag validity.
     """
 
+    def test_every_registered_language_as_a_complete_tag_and_component(self) -> None:
+        """
+        Resolve each original identifier in either constructor, including und.
+        """
+        for code, entry in language.LANGUAGES.items():
+            with self.subTest(code=code):
+                for tag in (
+                    iana.LanguageTag(code.upper()),
+                    iana.LanguageTag(language=code.capitalize()),
+                ):
+                    self.assertTrue(tag.is_valid)
+                    self.assertIs(tag.language, entry)
+
+    def test_complete_tags_expose_only_the_initial_language(self) -> None:
+        """
+        Keep the primary language separate from later codes in a regular tag.
+        """
+        for source in (
+            'dE-Latn-DE-1901-u-kn-x-en',
+            'DE-t-en-US',
+            'de-x-fr-de',
+        ):
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                self.assertTrue(tag.is_valid)
+                self.assertIs(tag.language, language.LANGUAGES['de'])
+
     def test_original_language_survives_canonicalization(self) -> None:
         """
         Preserve the retired identifier even when the tag omits its script.
@@ -479,7 +506,11 @@ class LanguageTagLanguageTests(TestCase):
         """
         for code in (
             '',
+            'x',
+            'e1',
+            'Abcdefghi',
             'en-US',
+            'art-lojban',
             'x-local',
             'i-klingon',
             'Ko',
@@ -491,10 +522,82 @@ class LanguageTagLanguageTests(TestCase):
                 self.assertEqual(tag.language.code, code)
                 self.assertFalse(tag.language.is_valid)
                 self.assertIs(tag.language, tag.language)
-        self.assertEqual(iana.LanguageTag('EnG-US').language.code, 'EnG')
-        tag = iana.LanguageTag(language='EN', region='invalid')
-        self.assertFalse(tag.is_valid)
-        self.assertIs(tag.language, language.LANGUAGES['en'])
+
+    def test_parseable_invalid_tags_preserve_unregistered_candidates(self) -> None:
+        """
+        Keep the original spelling even when lowercasing hides a lookalike.
+        """
+        for code in (
+            'EnG',
+            'qZz',
+            'aBCDefGh',
+            'Ko',
+        ):
+            with self.subTest(code=code):
+                tag = iana.LanguageTag(f'{code}-US')
+                self.assertFalse(tag.is_valid)
+                self.assertEqual(tag.language.code, code)
+                self.assertFalse(tag.language.is_valid)
+                self.assertEqual(tag.language.is_well_formed, code.isascii())
+
+    def test_invalid_neighbors_preserve_a_recognizable_language(self) -> None:
+        """
+        Retain a registered language despite invalid subtags or arguments.
+        """
+        for tag in (
+            iana.LanguageTag('EN-abc'),
+            iana.LanguageTag('En-zzzzz'),
+            iana.LanguageTag('en-u-kn-u-kn'),
+            iana.LanguageTag(language='EN', region='invalid'),
+            iana.LanguageTag(language='en', script='Latn-US'),
+        ):
+            self.assertFalse(tag.is_valid)
+            self.assertIs(tag.language, language.LANGUAGES['en'])
+
+    def test_unparseable_complete_tags_have_no_language(self) -> None:
+        """
+        Avoid recovering a language from a partial match.
+        """
+        for source in (
+            '',
+            'e-US',
+            'abcdefghi-US',
+            'en--US',
+            'en-US-Latn',
+            'en-x',
+            'en-u',
+            'i-unknown',
+        ):
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                self.assertFalse(tag.is_valid)
+                self.assertIsNone(tag.language)
+
+    def test_other_components_cannot_supply_a_missing_language(self) -> None:
+        """
+        Keep misplaced codes in their supplied fields even if they form a tag.
+        """
+        variants = [
+            'en',
+        ]
+        extensions = [
+            (
+                'u',
+                'kn',
+            ),
+        ]
+        for tag in (
+            iana.LanguageTag(extlang='yue'),
+            iana.LanguageTag(script='en'),
+            iana.LanguageTag(region='US'),
+            iana.LanguageTag(variants=variants),
+            iana.LanguageTag(extensions=extensions),
+            iana.LanguageTag(grandfathered='en-US'),
+        ):
+            self.assertFalse(tag.is_valid)
+            self.assertIsNone(tag.language)
+        with self.assertRaises(TypeError):
+            iana.LanguageTag('en-US', language='en')
 
     def test_absent_and_explicit_undetermined_language(self) -> None:
         """
@@ -502,9 +605,7 @@ class LanguageTagLanguageTests(TestCase):
         """
         for tag in (
             iana.LanguageTag('x-und'),
-            iana.LanguageTag('en--US'),
-            iana.LanguageTag(region='US'),
-            iana.LanguageTag(grandfathered='en-US'),
+            iana.LanguageTag('X-en-US'),
             iana.LanguageTag(),
         ):
             self.assertIsNone(tag.language)
@@ -514,18 +615,51 @@ class LanguageTagLanguageTests(TestCase):
         """
         Expose the initial language while rendering the whole registration.
         """
-        for source, code, target in (
-            ('I-KLINGON', None, 'tlh'),
-            ('en-GB-oed', 'en', 'en-GB-oxendict'),
-            ('SGN-BE-FR', 'sgn', 'sfb'),
-            ('art-lojban', 'art', 'jbo'),
-        ):
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['grandfathered']
+        for source, fields in records.items():
+            code = source.partition('-')[0]
+            expected = None if code == 'i' else language.LANGUAGES[code]
+            target = iana.registry_value(fields, 'Preferred-Value') or source
             for tag in (
-                iana.LanguageTag(source),
-                iana.LanguageTag(grandfathered=source),
+                iana.LanguageTag(source.upper()),
+                iana.LanguageTag(grandfathered=source.swapcase()),
             ):
                 with self.subTest(source=source):
                     self.assertTrue(tag.is_valid)
                     self.assertEqual(str(tag), target)
-                    expected = language.LANGUAGES[code] if code else None
+                    tag.canonicalize = False
+                    self.assertEqual(str(tag), source)
                     self.assertIs(tag.language, expected)
+
+    def test_grandfathered_tag_assembled_from_separate_components(self) -> None:
+        """
+        Preserve an explicit language when the assembled tag is grandfathered.
+        """
+        variants = [
+            'lojban',
+        ]
+        tag = iana.LanguageTag(language='ART', variants=variants)
+        self.assertTrue(tag.is_valid)
+        self.assertEqual(str(tag), 'jbo')
+        self.assertIs(tag.language, language.LANGUAGES['art'])
+
+    def test_redundant_tags_retain_the_original_primary_language(self) -> None:
+        """
+        Keep the registered prefix even when rendering replaces the whole tag.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['redundant']
+        for source, fields in records.items():
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source.swapcase(), canonicalize=False)
+                self.assertTrue(tag.is_valid)
+                self.assertEqual(str(tag), source)
+                expected = language.LANGUAGES[source.partition('-')[0]]
+                self.assertIs(tag.language, expected)
+                tag.canonicalize = True
+                rendered = str(tag)
+                preferred = iana.registry_value(fields, 'Preferred-Value')
+                if preferred:
+                    self.assertEqual(rendered, preferred)
+                else:
+                    self.assertIs(iana.LanguageTag(rendered).language, expected)
+                self.assertIs(tag.language, expected)

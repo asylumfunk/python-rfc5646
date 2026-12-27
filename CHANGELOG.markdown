@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify primary language extraction for every registered language,
+  grandfathered tag and redundant tag. Cover malformed input and explicit
+  component boundaries.
 - Verify every IANA language scope and macrolanguage link, including the
   four special-purpose codes and all 520 private-use language identifiers.
 - Verify the original ISO 639 reference for every registered primary language,
