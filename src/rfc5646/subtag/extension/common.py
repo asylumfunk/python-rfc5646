@@ -151,11 +151,14 @@ class BaseExtension(Mapping[str, SelectedValue]):
     """
     Provide read-only access to selected extension values.
 
-    Concrete subclasses must implement [`render`][BaseExtension.render].
-    Implementing only `__str__()` for rendering leaves the subclass abstract.
-    The inherited `__str__()` passes the object's default preference to
-    [`render`][BaseExtension.render]. An explicit rendering request applies
-    to one call and leaves that preference unchanged.
+    Use `str()` to render an extension according to its own `canonicalize`
+    preference. Rendering the containing language tag leaves that preference
+    unchanged.
+
+    Concrete subclasses must implement `_render(self, *, canonicalize: bool)`
+    and return a string. The inherited `__str__()` delegates to `_render()`
+    with the extension's own preference. Use the supplied argument inside
+    `_render()` because the containing tag can request a different mode.
 
     Attributes:
         SINGLETON: Single-character identifier for the extension.
@@ -182,11 +185,17 @@ class BaseExtension(Mapping[str, SelectedValue]):
     def __str__(self) -> str:
         """
         Render the extension using its own default preference.
+
+        Returns:
+            The extension including its singleton, or an empty string if absent.
+
+        Raises:
+            ValueError: The extension is invalid.
         """
-        return self.render(canonicalize=self.canonicalize)
+        return self._render(canonicalize=self.canonicalize)
 
     @abstractmethod
-    def render(self, *, canonicalize: bool) -> str:
+    def _render(self, *, canonicalize: bool) -> str:
         """
         Render the extension without changing its default preference.
 

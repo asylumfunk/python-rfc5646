@@ -227,7 +227,7 @@ class LocaleExtension(BaseExtension):
     ) -> tuple[ExtensionValue, ...] | None:
         return _select_values(key, value or 'true')
 
-    def render(self, *, canonicalize: bool) -> str:
+    def _render(self, *, canonicalize: bool) -> str:
         """
         Render the extension independently of its default preference.
 

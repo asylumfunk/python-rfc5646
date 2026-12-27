@@ -90,7 +90,6 @@ class TransformedExtensionTests(TestCase):
         self.assertEqual(str(transformed), 't-de-de')
         self.assertEqual(str(locale), 'u-kn')
         self.assertEqual(str(source), 'de-DE')
-        self.assertEqual(tag.render(canonicalize=True), canonical)
         self.assertFalse(tag.canonicalize)
 
         source.canonicalize = False
@@ -114,8 +113,7 @@ class TransformedExtensionTests(TestCase):
                 self.assertEqual(str(transformed), 't-de-latn-de')
                 self.assertEqual(str(locale), 'u-kn-true')
                 self.assertEqual(str(source), 'de-Latn-DE')
-        self.assertEqual(tag.render(canonicalize=False), conventional)
-        self.assertTrue(tag.canonicalize)
+                self.assertEqual(tag.canonicalize, enabled)
 
     def test_standalone_extension_does_not_set_source_preference(self) -> None:
         """
@@ -124,10 +122,11 @@ class TransformedExtensionTests(TestCase):
         extension = t.TransformedExtension('t-de-latn-de', canonicalize=False)
         source = extension.source
         self.assertEqual(str(source), 'de-DE')
-        self.assertEqual(extension.render(canonicalize=True), 't-de-de')
         self.assertEqual(str(extension), 't-de-latn-de')
-        self.assertEqual(source.render(canonicalize=False), 'de-Latn-DE')
-        self.assertTrue(source.canonicalize)
+        source.canonicalize = False
+        extension.canonicalize = True
+        self.assertEqual(str(extension), 't-de-de')
+        self.assertEqual(str(source), 'de-Latn-DE')
 
     def test_invalid_rendering_rejects_both_modes(self) -> None:
         """
@@ -140,9 +139,10 @@ class TransformedExtensionTests(TestCase):
         ):
             with self.subTest(kind=type(item).__name__):
                 with self.assertRaises(ValueError):
-                    item.render(canonicalize=True)
+                    str(item)
+                item.canonicalize = False
                 with self.assertRaises(ValueError):
-                    item.render(canonicalize=False)
+                    str(item)
 
     def test_component_input_preserves_order_without_canonicalization(self) -> None:
         tag = LanguageTag(

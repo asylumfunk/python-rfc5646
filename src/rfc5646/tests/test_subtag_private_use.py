@@ -236,7 +236,8 @@ class PrivateUseLoadingTests(TestCase):
                 assert tag.script is None and tag.region is None
                 assert not tag.variants and not tag.extensions
                 assert str(tag) == 'x-latn-us-u-kn-t-de'
-                assert tag.render(canonicalize=False) == str(tag)
+                tag.canonicalize = False
+                assert str(tag) == 'x-latn-us-u-kn-t-de'
                 assert tag.private_use is original
             assert not LanguageTag('x').is_valid
             assert not LanguageTag('x-123456789').is_valid
@@ -723,7 +724,8 @@ class PrivateUseRenderingTests(TestCase):
                 tag = LanguageTag('sr-RS')
                 with self.assertRaises(ValueError):
                     str(tag)
-                self.assertEqual(tag.render(canonicalize=False), 'sr-RS')
+                tag.canonicalize = False
+                self.assertEqual(str(tag), 'sr-RS')
 
     def test_invalid_components_prevent_rendering_in_both_modes(self) -> None:
         """

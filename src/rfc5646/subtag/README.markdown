@@ -24,9 +24,8 @@ and bundled CLDR keyword registrations.
 
 Each tag, extension and transformed source has its own `canonicalize`
 preference for `str()`. Nested objects default to canonical rendering.
-Use `render(canonicalize=...)` to choose a mode for one call. The mode
-applies to the entire result without changing any object's preference or
-replacing cached objects.
+Changing `tag.canonicalize` affects the entire tag when you call `str(tag)`.
+It leaves cached objects and their own preferences intact.
 
 ```python
 tag = LanguageTag('en-t-de-Latn-DE', canonicalize=False)
@@ -35,9 +34,9 @@ assert str(tag) == 'en-t-de-latn-de'
 assert str(source) == 'de-DE'
 
 source.canonicalize = False
-assert tag.render(canonicalize=True) == 'en-t-de-de'
+tag.canonicalize = True
+assert str(tag) == 'en-t-de-de'
 assert str(source) == 'de-Latn-DE'
-assert str(tag) == 'en-t-de-latn-de'
 ```
 
 ## Script subtags

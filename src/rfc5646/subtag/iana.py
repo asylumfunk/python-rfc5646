@@ -230,8 +230,8 @@ class LanguageTag:
     [RFC 5646 §2.2.7](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.7).
 
     Attributes:
-        canonicalize: Default rendering preference for `str()`. Use
-            [`render`][LanguageTag.render] to override it for one call.
+        canonicalize: Whether `str()` canonicalizes the entire tag, including
+            extensions, without changing the preferences of nested objects.
         components: Explicit language of a valid tag, if present.
         script: Original script or `None` when absent.
         region: Original region or `None` when absent.
@@ -651,18 +651,11 @@ class LanguageTag:
 
     def __str__(self) -> str:
         """
-        Render the tag using its default canonicalization preference.
-        """
-        return self.render(canonicalize=self.canonicalize)
+        Render the tag according to its `canonicalize` preference.
 
-    def render(self, *, canonicalize: bool) -> str:
-        """
-        Render the tag without changing any object's default preference.
-
-        Args:
-            canonicalize: Apply preferred values, script suppression and
-                extension canonicalization. Otherwise retain the supplied
-                subtags in conventional case.
+        Enable canonicalization to apply preferred values, script suppression
+        and extension canonicalization. Disable it to retain the supplied
+        subtags in conventional case.
 
         Returns:
             The complete tag. Both modes lowercase private-use codes without
@@ -674,10 +667,26 @@ class LanguageTag:
         Examples:
             >>> from rfc5646.subtag.iana import LanguageTag
             >>> tag = LanguageTag('en-t-de-Latn-DE', canonicalize=False)
-            >>> tag.render(canonicalize=True)
-            'en-t-de-de'
             >>> str(tag), str(tag.extensions.t.source)
             ('en-t-de-latn-de', 'de-DE')
+            >>> tag.canonicalize = True
+            >>> str(tag)
+            'en-t-de-de'
+        """
+        return self._render(canonicalize=self.canonicalize)
+
+    def _render(self, *, canonicalize: bool) -> str:
+        """
+        Render a tag or transformed source without changing its preference.
+
+        Args:
+            canonicalize: Whether to canonicalize the complete result.
+
+        Returns:
+            The tag in canonical or conventional form.
+
+        Raises:
+            ValueError: The original or canonical tag is invalid.
         """
         if not self.is_valid:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
@@ -713,7 +722,7 @@ class LanguageTag:
             language = _preferred_code(language, LANGUAGES)
             variant_part = str(variants)
             extensions = ''.join(
-                f'-{resolved.extensions[key].render(canonicalize=canonicalize)}'
+                f'-{resolved.extensions[key]._render(canonicalize=canonicalize)}'
                 if key in resolved.extensions
                 else f'-{key}{payload}'
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))

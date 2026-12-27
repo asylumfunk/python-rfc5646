@@ -192,7 +192,7 @@ class TransformedExtension(BaseExtension):
         """
         return super().is_valid and (self.source is None or self.source.is_valid)
 
-    def render(self, *, canonicalize: bool) -> str:
+    def _render(self, *, canonicalize: bool) -> str:
         """
         Render the extension independently of its default preference.
 
@@ -215,6 +215,6 @@ class TransformedExtension(BaseExtension):
             self.SINGLETON,
         ]
         if self.source is not None:
-            parts.append(self.source.render(canonicalize=canonicalize).lower())
+            parts.append(self.source._render(canonicalize=canonicalize).lower())
         parts.extend(self._canonical_fields())
         return '-'.join(parts)
