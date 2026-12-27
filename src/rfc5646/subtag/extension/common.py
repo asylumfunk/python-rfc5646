@@ -151,25 +151,63 @@ class BaseExtension(Mapping[str, SelectedValue]):
     """
     Provide read-only access to selected extension values.
 
-    Attributes:
-        _extension: the complete original extension string, including
-            its singleton
+    Use `str()` to render an extension according to its own `canonicalize`
+    preference. Rendering the containing language tag leaves that preference
+    unchanged.
 
-                For example:
-                    - 'u-ca-gregory'
-                    - 't-de-m0-names'
-        canonicalize: a boolean flag specifying whether the object
-            should be canonicalized when rendered as a string
+    Concrete subclasses must implement `_render(self, *, canonicalize: bool)`
+    and return a string. The inherited `__str__()` delegates to `_render()`
+    with the extension's own preference. Use the supplied argument inside
+    `_render()` because the containing tag can request a different mode.
+
+    Attributes:
+        SINGLETON: Single-character identifier for the extension.
+        _extension: Original string including the singleton, such as
+            `u-ca-gregory` or `t-de-m0-names`, or `None` for an absent extension.
+        canonicalize: Default rendering mode for `str()`, independent of
+            the containing language tag.
     """
 
     SINGLETON: ClassVar[str]
 
     def __init__(self, extension: str | None, *, canonicalize: bool = True) -> None:
         """
-        Accept a complete extension or None for an absent extension.
+        Store the original extension and its default rendering preference.
+
+        Args:
+            extension: Complete extension including its singleton in any
+                letter case, or `None` for an absent extension.
+            canonicalize: Whether `str()` should use canonical rendering.
         """
         self._extension = extension
         self.canonicalize = canonicalize
+
+    def __str__(self) -> str:
+        """
+        Render the extension using its own default preference.
+
+        Returns:
+            The extension including its singleton, or an empty string if absent.
+
+        Raises:
+            ValueError: The extension is invalid.
+        """
+        return self._render(canonicalize=self.canonicalize)
+
+    @abstractmethod
+    def _render(self, *, canonicalize: bool) -> str:
+        """
+        Render the extension without changing its default preference.
+
+        Args:
+            canonicalize: Apply canonical ordering and replacements.
+
+        Returns:
+            The extension including its singleton, or an empty string if absent.
+
+        Raises:
+            ValueError: The extension is invalid.
+        """
 
     @property
     @abstractmethod
