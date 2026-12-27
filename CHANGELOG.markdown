@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Add immutable `PrivateUseSubtag` and `PrivateUseCollection` types for
+  checking and rendering private-use codes without registry lookups.
 
 ### Changed
 

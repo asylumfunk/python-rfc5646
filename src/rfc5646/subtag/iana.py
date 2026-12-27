@@ -35,8 +35,8 @@ from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
 from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
 from rfc5646.subtag.private_use import PRIVATE_USE_TAG
+from rfc5646.subtag.private_use import PrivateUseCollection
 from rfc5646.subtag.private_use import build_private_use_suffix
-from rfc5646.subtag.private_use import has_private_use_boundaries
 from rfc5646.subtag.region import REGION_SYNTAX
 from rfc5646.subtag.script import SCRIPT_SYNTAX
 from rfc5646.subtag.variant import VARIANT_SYNTAX
@@ -274,7 +274,9 @@ class LanguageTag:
                     and re.fullmatch(r'[a-z0-9]{2,8}(?:-[a-z0-9]{2,8})*', value.lower())
                     for key, value in extensions or ()
                 )
-                and has_private_use_boundaries(private_use or ())
+                and (
+                    not private_use or PrivateUseCollection(private_use).is_well_formed
+                )
                 and (
                     (
                         match is not None
