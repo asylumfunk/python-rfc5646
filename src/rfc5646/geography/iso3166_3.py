@@ -77,14 +77,14 @@ def _successor_code(former: ISO3166FormerCountry) -> str | None:
 
 
 def _replacement_code(code: str) -> str | None:
-    from rfc5646.subtag import iana
+    from rfc5646.subtag.region import REGIONS
 
     # UK is an ISO exceptionally reserved alias for the United Kingdom.
     if code == 'UK':
         return 'GB'
     if len(code) == 2 and code.isalpha():
         try:
-            region = iana.REGIONS.get(code)
+            region = REGIONS.get(code)
         except FileNotFoundError:
             region = None
         if region is not None and region.preferred_value:

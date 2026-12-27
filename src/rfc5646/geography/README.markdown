@@ -301,8 +301,8 @@ unresolved in current-country lookups.
   successors. Use `.records` to inspect the source rows and footnotes.
   The history includes annotated links from the 1999 print edition where available.
 - ISO and UN M49 records expose `.iana_region` where an exact match exists.
-  IANA region records link back through `.iso_country`, `.unm49_geography`,
-  or `.unm49_country` when the corresponding record exists.
+  For lookups from an IANA region to a geographic record, see the
+  [Region API](https://asylumfunk.github.io/python-rfc5646/api/subtag-region/).
 
 ### Current country and area coverage
 

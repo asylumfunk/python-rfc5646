@@ -21,6 +21,13 @@ default. Set `canonicalize=False` to retain the supplied subtags with
 conventional casing. Extensions `t` and `u` are checked against their grammars and bundled
 CLDR keyword registrations.
 
+## Region subtags
+
+Use [`LanguageTag.region`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.region)
+to access the tag's original region. See the
+[Region API](https://asylumfunk.github.io/python-rfc5646/api/subtag-region/)
+for validation, canonical rendering and geographic lookups.
+
 ## Variant subtags
 
 The variant record and collection types live in `rfc5646.subtag.variant`.
@@ -48,12 +55,12 @@ same bundled snapshot, loaded on first access. To inspect a separate file,
 
 `rfc5646.subtag.iana` exposes `LANGUAGES`, `EXTLANGS`, `SCRIPTS`,
 `REGIONS`, `VARIANTS`, `GRANDFATHERED`, and `REDUNDANT` as read-only,
-case-insensitive mappings. For example, look up `iana.REGIONS['us']`.
+case-insensitive mappings.
 Private-use ranges are available as individual entries in the language, script,
 and region collections.
 
-Language, script, and region records link to their reference entries through
-`.language`, `.iso_script`, and `.region`, respectively. See the
+Language and script records link to their reference entries through
+`.language` and `.iso_script`. See the
 [language](../language/README.markdown), [script](../script/README.markdown),
 and [geography](../geography/README.markdown) guides for related lookups.
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
