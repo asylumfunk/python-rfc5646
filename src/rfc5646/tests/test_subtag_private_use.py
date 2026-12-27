@@ -10,6 +10,7 @@ from string import digits
 from unittest import TestCase
 from unittest.mock import patch
 
+from rfc5646.subtag import iana
 from rfc5646.subtag.iana import GRANDFATHERED
 from rfc5646.subtag.iana import LanguageTag
 from rfc5646.subtag.iana import RegistryCollection
@@ -457,5 +458,134 @@ class PrivateUseTests(TestCase):
                     )
                     self.assertFalse(tag.private_use.is_valid)
                     self.assertFalse(tag.is_valid)
+                    with self.assertRaises(ValueError):
+                        str(tag)
+
+
+class PrivateUseRenderingTests(TestCase):
+    """
+    Verify that canonical transformations respect the private-use boundary.
+    """
+
+    def test_private_use_only_keeps_repeated_singletons_in_both_modes(self) -> None:
+        """
+        Lowercase only the rendered form, retaining every repeated code.
+        """
+        codes = (
+            'X',
+            'BU',
+            'x',
+            'bu',
+        )
+        for tag in (
+            LanguageTag('X-X-BU-x-bu'),
+            LanguageTag(private_use=codes),
+        ):
+            for canonicalize in (
+                False,
+                True,
+            ):
+                tag.canonicalize = canonicalize
+                self.assertEqual(str(tag), 'x-x-bu-x-bu')
+                self.assertEqual(str(tag.private_use), str(tag))
+                self.assertEqual(tuple(item.code for item in tag.private_use), codes)
+
+    def test_preferred_values_apply_only_before_private_use(self) -> None:
+        """
+        Replace language, extlang, region and variant codes only in the core.
+        """
+        cases = (
+            ('ji-Hebr', 'yi'),
+            ('zh-cmn-Hans', 'cmn-Hans'),
+            ('en-BU', 'en-MM'),
+            ('ja-Latn-hepburn-heploc', 'ja-Latn-hepburn-alalc97'),
+        )
+        suffix = 'X-JI-Hebr-zh-CMN-BU-heploc-BU'
+        for conventional, canonical in cases:
+            with self.subTest(core=conventional):
+                tag = LanguageTag(f'{conventional}-{suffix}')
+                original = tag.private_use
+                expected = f'{canonical}-{suffix.lower()}'
+                self.assertEqual(str(tag), expected)
+                self.assertEqual(str(LanguageTag(expected)), expected)
+                tag.canonicalize = False
+                self.assertEqual(str(tag), f'{conventional}-{suffix.lower()}')
+                self.assertIs(tag.private_use, original)
+                self.assertEqual(
+                    [item.code for item in original], suffix.split('-')[1:]
+                )
+
+    def test_extension_sorting_and_aliases_stop_at_private_use(self) -> None:
+        """
+        Sort extensions and resolve aliases without changing matching private codes.
+        """
+        extensions = (
+            ('u', 'KN-TRUE-ca-islamicc'),
+            ('t', 'DE'),
+        )
+        payload = 'U-KN-TRUE-ca-islamicc-t-DE-X-DE'
+        source = f'EN-Latn-u-KN-TRUE-ca-islamicc-t-DE-X-{payload}'
+        for canonicalize, prefix in (
+            (True, 'en-t-de-u-ca-islamic-civil-kn'),
+            (False, 'en-Latn-u-kn-true-ca-islamicc-t-de'),
+        ):
+            with self.subTest(canonicalize=canonicalize):
+                tags = (
+                    LanguageTag(source, canonicalize=canonicalize),
+                    LanguageTag(
+                        language='EN',
+                        script='Latn',
+                        extensions=extensions,
+                        private_use=payload.split('-'),
+                        canonicalize=canonicalize,
+                    ),
+                )
+                for tag in tags:
+                    self.assertEqual(str(tag), f'{prefix}-x-{payload.lower()}')
+                    self.assertEqual(str(tag.private_use), f'x-{payload.lower()}')
+                    self.assertEqual(
+                        [item.code for item in tag.private_use], payload.split('-')
+                    )
+
+    def test_whole_tag_replacement_uses_the_replacement_private_use(self) -> None:
+        """
+        Render a replacement suffix or private-use-only target without caching it
+        on the original tag.
+        """
+        for target in (
+            'en-X-New-X-New',
+            'X-New-X-New',
+        ):
+            replacements = {
+                'sr-rs': iana.RedundantTag('sr-RS', (), None, preferred_value=target),
+            }
+            with (
+                self.subTest(target=target),
+                patch.object(iana, 'REDUNDANT', replacements),
+            ):
+                tag = LanguageTag('sr-RS')
+                original = tag.private_use
+                self.assertEqual(str(tag), target.lower())
+                self.assertIs(tag.private_use, original)
+                self.assertFalse(original)
+                tag.canonicalize = False
+                self.assertEqual(str(tag), 'sr-RS')
+
+    def test_invalid_components_prevent_rendering_in_both_modes(self) -> None:
+        """
+        Reject invalid private use and invalid cores even with a valid suffix.
+        """
+        for source in (
+            'x-123456789',
+            'en-x-one--two',
+            'en-rozaj-x-rozaj',
+            'en-u-ca-unknown-x-ca-gregory',
+        ):
+            for canonicalize in (
+                True,
+                False,
+            ):
+                with self.subTest(source=source, canonicalize=canonicalize):
+                    tag = LanguageTag(source, canonicalize=canonicalize)
                     with self.assertRaises(ValueError):
                         str(tag)

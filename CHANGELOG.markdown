@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify private-use rendering alongside preferred values, script suppression
+  and extension sorting in canonical and conventional language tags.
 - Check private-use parsing in both language tag constructors, including
   repeated singletons, malformed sequences and explicit component boundaries.
 - Test every ASCII character at each private-use code position for lengths
