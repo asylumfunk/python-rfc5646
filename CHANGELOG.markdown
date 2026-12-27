@@ -8,6 +8,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+
+### Changed
+
+
+### Fixed
+
+## [0.6.0] - 2026-12-27
+
+### Added
+
 - Document script validation, canonical rendering and ISO 15924 lookups
   in the Script subtag API reference linked from the subtag and script guides.
 - Check all 456,976 four-letter script codes against the bundled IANA
@@ -135,7 +145,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   ISO 3166-3, and UN M49.
 - Bundled script reference data from ISO 15924 and Unicode CLDR.
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/asylumfunk/python-rfc5646/compare/v0.3.0...v0.3.1
