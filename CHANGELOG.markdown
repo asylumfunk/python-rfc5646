@@ -34,6 +34,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- Reject malformed alphabetic range endpoints before case conversion so
+  Unicode lookalikes cannot expand into valid ASCII identifiers.
+
 ## [0.7.0] - 2026-12-27
 
 ### Added

@@ -237,7 +237,6 @@ def _load_scripts() -> Registry:
     scripts: dict[str, RegistryRecord] = {}
     seen: set[str] = set()
     for code, fields in _load_bundled_registry().get('script', {}).items():
-        # Range expansion lowercases its input, which can hide Unicode lookalikes.
         if not code.isascii():
             raise ValueError(
                 f'{BUNDLED_REGISTRY_PATH}: non-ASCII script identifier {code!r}.'
