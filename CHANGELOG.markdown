@@ -11,6 +11,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Move private-use grammar and component handling into
+  `rfc5646.subtag.private_use`.
 
 ### Fixed
 

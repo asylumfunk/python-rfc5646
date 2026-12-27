@@ -33,6 +33,10 @@ from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
+from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
+from rfc5646.subtag.private_use import PRIVATE_USE_TAG
+from rfc5646.subtag.private_use import build_private_use_suffix
+from rfc5646.subtag.private_use import has_private_use_boundaries
 from rfc5646.subtag.region import REGION_SYNTAX
 from rfc5646.subtag.script import SCRIPT_SYNTAX
 from rfc5646.subtag.variant import VARIANT_SYNTAX
@@ -178,9 +182,8 @@ _TAG_PATTERN = re.compile(
     rf'(?:-({REGION_SYNTAX}))?'
     rf'((?:-{VARIANT_SYNTAX})*)'
     r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
-    r'(-x(?:-[a-z0-9]{1,8})+)?',
+    rf'(-{PRIVATE_USE_SYNTAX})?',
 )
-_PRIVATE_TAG = re.compile(r'x(?:-[a-z0-9]{1,8})+')
 _EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
 
 
@@ -252,7 +255,7 @@ class LanguageTag:
             extension_suffix = ''.join(
                 f'-{key}-{value}' for key, value in extensions or ()
             )
-            private_suffix = '-x-' + '-'.join(private_use) if private_use else ''
+            private_suffix = build_private_use_suffix(private_use or ())
             fields = tuple(value or '' for value in components[:4])
             self._tag = (
                 '-'.join(filter(None, fields))
@@ -271,7 +274,7 @@ class LanguageTag:
                     and re.fullmatch(r'[a-z0-9]{2,8}(?:-[a-z0-9]{2,8})*', value.lower())
                     for key, value in extensions or ()
                 )
-                and all(value and '-' not in value for value in private_use or ())
+                and has_private_use_boundaries(private_use or ())
                 and (
                     (
                         match is not None
@@ -448,7 +451,7 @@ class LanguageTag:
         tag = self._tag
         if not self._valid_shape or not tag.isascii():
             return False
-        if tag in GRANDFATHERED or _PRIVATE_TAG.fullmatch(tag.lower()):
+        if tag in GRANDFATHERED or PRIVATE_USE_TAG.fullmatch(tag.lower()):
             return True
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
@@ -504,7 +507,7 @@ class LanguageTag:
             tag = _preferred_code(tag, ChainMap(GRANDFATHERED, REDUNDANT))
         if (whole := GRANDFATHERED.get(tag)) is not None:
             return whole.code
-        if _PRIVATE_TAG.fullmatch(tag.lower()):
+        if PRIVATE_USE_TAG.fullmatch(tag.lower()):
             return tag.lower()
         match = _TAG_PATTERN.fullmatch(tag.lower())
         if match is None:
