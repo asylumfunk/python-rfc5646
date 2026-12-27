@@ -7,6 +7,9 @@ from operator import delitem
 from operator import setitem
 from string import ascii_letters
 from string import digits
+from subprocess import run
+from sys import executable
+from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -164,6 +167,95 @@ class PrivateUseCollectionTests(TestCase):
         self.assertEqual(str(collection), '')
         with self.assertRaises(IndexError):
             collection[0]
+
+
+class PrivateUseLoadingTests(TestCase):
+    """
+    Check registry loading before other tests can populate the shared caches.
+    """
+
+    def _run_in_fresh_interpreter(self, program: str) -> None:
+        """
+        Isolate registry caches from the current test process.
+
+        Args:
+            program: Indented Python source containing the loading checks.
+        """
+        run(
+            [
+                executable,
+                '-B',
+                '-c',
+                dedent(program),
+            ],
+            check=True,
+        )
+
+    def test_standalone_types_do_not_import_registry_or_tag_parser(self) -> None:
+        """
+        Validate and render original codes independently of registry modules.
+        """
+        self._run_in_fresh_interpreter(
+            """
+            import sys
+            from rfc5646.subtag.private_use import PrivateUseCollection
+            from rfc5646.subtag.private_use import PrivateUseSubtag
+
+            code = PrivateUseSubtag('Latn')
+            assert code.is_well_formed and code.is_valid
+            assert str(code) == 'latn'
+            codes = PrivateUseCollection('US-u-kn-t-de-x-US'.split('-'))
+            assert codes.is_well_formed and codes.is_valid
+            assert str(codes) == 'x-us-u-kn-t-de-x-us'
+            assert not PrivateUseSubtag('one-two').is_valid
+            assert 'rfc5646.subtag._registry' not in sys.modules
+            assert 'rfc5646.subtag.iana' not in sys.modules
+            assert 'rfc5646.subtag.extension' not in sys.modules
+            """
+        )
+
+    def test_private_use_defers_registry_loading_until_core_validation(self) -> None:
+        """
+        Leave IANA and CLDR unloaded until a real language or extension needs them.
+        """
+        self._run_in_fresh_interpreter(
+            """
+            from rfc5646.subtag.iana import LanguageTag
+            from rfc5646.subtag import _registry
+            from rfc5646.subtag.extension import t
+            from rfc5646.subtag.extension import u
+
+            codes = 'Latn-US-u-kn-t-de'.split('-')
+            for tag in (
+                LanguageTag('X-Latn-US-u-kn-t-de'),
+                LanguageTag(private_use=codes),
+            ):
+                original = tag.private_use
+                assert tag.is_valid
+                assert tag.components.language is None
+                assert tag.script is None and tag.region is None
+                assert not tag.variants and not tag.extensions
+                assert str(tag) == 'x-latn-us-u-kn-t-de'
+                assert tag.render(canonicalize=False) == str(tag)
+                assert tag.private_use is original
+            assert not LanguageTag('x').is_valid
+            assert not LanguageTag('x-123456789').is_valid
+
+            mixed = LanguageTag('en-u-kn-x-t-de')
+            assert str(mixed.private_use) == 'x-t-de'
+            assert not LanguageTag('en-US').private_use
+            assert _registry._load_bundled_registry.cache_info().currsize == 0
+            assert u.allowed_keys.cache_info().currsize == 0
+            assert t.allowed_keys.cache_info().currsize == 0
+
+            assert mixed.is_valid
+            assert _registry._load_bundled_registry.cache_info().currsize == 1
+            assert u.allowed_keys.cache_info().currsize == 1
+            assert t.allowed_keys.cache_info().currsize == 0
+            assert LanguageTag('en-t-de-m0-names').is_valid
+            assert t.allowed_keys.cache_info().currsize == 1
+            """
+        )
 
 
 class PrivateUseTests(TestCase):
@@ -396,6 +488,35 @@ class PrivateUseTests(TestCase):
                 self.assertEqual(str(tag), 'x-x-example')
             self.assertFalse(LanguageTag('x').is_valid)
             self.assertFalse(LanguageTag('x-123456789').is_valid)
+
+    def test_mixed_tag_private_use_access_skips_registry_lookups(self) -> None:
+        """
+        Inspect the cached suffix without resolving the core or extensions.
+        """
+        codes = (
+            't',
+            'DE',
+        )
+        extensions = (('u', 'kn'),)
+        with patch.object(
+            RegistryCollection, '__getitem__', side_effect=AssertionError
+        ):
+            tags = (
+                LanguageTag('en-Latn-US-u-kn-x-t-DE'),
+                LanguageTag(
+                    language='en',
+                    script='Latn',
+                    region='US',
+                    extensions=extensions,
+                    private_use=codes,
+                ),
+            )
+            for tag in tags:
+                original = tag.private_use
+                self.assertTrue(original.is_valid)
+                self.assertEqual(str(original), 'x-t-de')
+                self.assertIs(tag.private_use, original)
+                self.assertIs(tag.private_use[1], original[1])
 
     def test_renders_private_use_only_in_lowercase(self) -> None:
         """

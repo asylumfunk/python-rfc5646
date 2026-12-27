@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify that private-use validation and rendering leave IANA and CLDR
+  registries unloaded and that inspecting a mixed tag’s suffix needs no lookup.
 - Render language tags and extensions with `render(canonicalize=...)`
   without changing their independent defaults for `str()`.
 - Verify private-use rendering alongside preferred values, script suppression
