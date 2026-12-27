@@ -264,7 +264,6 @@ class LanguageTagTests(TestCase):
             ('i-KLINGON', 'tlh', 'i-klingon'),
             ('zh-cmn', 'cmn', 'zh-cmn'),
             ('en-bu', 'en-MM', 'en-BU'),
-            ('x-EXAMPLE', 'x-example', 'x-example'),
             ('qaa-qaba-qm', 'qaa-Qaba-QM', 'qaa-Qaba-QM'),
             ('EN-u-CA-gregory-t-DE', 'en-t-de-u-ca-gregory', 'en-u-ca-gregory-t-de'),
             (
@@ -284,14 +283,13 @@ class LanguageTagTests(TestCase):
 
     def test_constructs_from_components(self) -> None:
         """
-        Render structured, private-use-only, and grandfathered keyword forms.
+        Render structured and grandfathered keyword forms.
         """
         tag = iana.LanguageTag(
             language='SR', script='latn', region='rs', private_use=['EXAMPLE']
         )
         self.assertTrue(tag.is_valid)
         self.assertEqual(str(tag), 'sr-Latn-RS-x-example')
-        self.assertEqual(str(iana.LanguageTag(private_use=['EXAMPLE'])), 'x-example')
         self.assertEqual(str(iana.LanguageTag(grandfathered='i-klingon')), 'tlh')
         with self.assertRaises(TypeError):
             iana.LanguageTag('en', region='US')
@@ -309,7 +307,6 @@ class LanguageTagTests(TestCase):
             iana.LanguageTag('en-u-ca-gregory-U-ca-buddhist'),
             iana.LanguageTag('en-a-value'),
             iana.LanguageTag('es-199'),
-            iana.LanguageTag('en-x'),
             iana.LanguageTag('en–US'),
             iana.LanguageTag(language='en-US'),
             iana.LanguageTag(language='en', extensions=[('u', 'ca-gregory-t-de')]),

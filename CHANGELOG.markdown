@@ -8,11 +8,29 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Expose `LanguageTag.private_use` as a read-only `PrivateUseCollection` of
+  `PrivateUseSubtag` objects. It excludes the introducing `x` and preserves
+  original spelling, order and duplicates.
+- Document private-use validation, construction and rendering in the
+  Private use API reference and language tag guides.
+- Test every ASCII character at each private-use code position for lengths
+  one through eight. Verify that both constructors expose an empty variant
+  collection for the grandfathered tag `art-lojban`.
 
 ### Changed
 
+- Nested extensions and transformed sources now default to canonical
+  rendering independently of their parent. Rendering the parent applies
+  its requested mode to the entire result.
+- Move private-use handling into `rfc5646.subtag.private_use` and reuse parsed
+  component boundaries across inspection, validation and rendering.
+  Private-use-only tags no longer load the IANA registry.
 
 ### Fixed
+
+- Honor changes to `LanguageTag.canonicalize` after extensions have been
+  cached. For example, enabling canonicalization now shortens `en-u-kn-true`
+  to `en-u-kn` even after conventional rendering.
 
 ## [0.6.0] - 2026-12-27
 
