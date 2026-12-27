@@ -138,6 +138,22 @@ class LocaleExtensionTests(TestCase):
             'en-u-kn-true-ca-islamicc',
         )
 
+    def test_enabling_canonicalization_after_conventional_rendering(self) -> None:
+        """
+        Omit the explicit true value only in the cached Unicode extension.
+        """
+        for source, expected in (
+            ('en-u-kn-true', 'en-u-kn'),
+            ('en-u-kn-true-x-kn-true', 'en-u-kn-x-kn-true'),
+        ):
+            with self.subTest(source=source):
+                tag = LanguageTag(source, canonicalize=False)
+                self.assertEqual(str(tag), source)
+
+                tag.canonicalize = True
+                self.assertEqual(str(LanguageTag(source)), expected)
+                self.assertEqual(str(tag), expected)
+
     def test_lazy_loading_and_immutable_collections(self) -> None:
         u.allowed_keys.cache_clear()
         with patch.object(u, 'read_snapshot', wraps=u.read_snapshot) as read:
