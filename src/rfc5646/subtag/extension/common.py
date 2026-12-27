@@ -151,22 +151,30 @@ class BaseExtension(Mapping[str, SelectedValue]):
     """
     Provide read-only access to selected extension values.
 
-    Attributes:
-        _extension: the complete original extension string, including
-            its singleton
+    Concrete subclasses must implement [`render`][BaseExtension.render].
+    Implementing only `__str__()` for rendering leaves the subclass abstract.
+    The inherited `__str__()` passes the object's default preference to
+    [`render`][BaseExtension.render]. An explicit rendering request applies
+    to one call and leaves that preference unchanged.
 
-                For example:
-                    - 'u-ca-gregory'
-                    - 't-de-m0-names'
-        canonicalize: a boolean flag specifying whether the object
-            should be canonicalized when rendered as a string
+    Attributes:
+        SINGLETON: Single-character identifier for the extension.
+        _extension: Original string including the singleton, such as
+            `u-ca-gregory` or `t-de-m0-names`, or `None` for an absent extension.
+        canonicalize: Default rendering mode for `str()`, independent of
+            the containing language tag.
     """
 
     SINGLETON: ClassVar[str]
 
     def __init__(self, extension: str | None, *, canonicalize: bool = True) -> None:
         """
-        Accept a complete extension or None for an absent extension.
+        Store the original extension and its default rendering preference.
+
+        Args:
+            extension: Complete extension including its singleton in any
+                letter case, or `None` for an absent extension.
+            canonicalize: Whether `str()` should use canonical rendering.
         """
         self._extension = extension
         self.canonicalize = canonicalize

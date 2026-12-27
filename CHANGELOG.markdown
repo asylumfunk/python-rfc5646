@@ -8,30 +8,34 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
-- Expose original private-use codes through `LanguageTag.private_use` in
-  input order, including duplicates. Inspect, validate and render private-use-only
-  tags without loading the IANA or CLDR registries.
-- Add a Private use API reference and guide examples for `PrivateUseSubtag`,
-  `PrivateUseCollection` and both language tag constructors.
-- Render language tags and extensions with `render(canonicalize=...)`
-  without changing their independent defaults for `str()`.
+- Expose `LanguageTag.private_use` as a read-only `PrivateUseCollection` of
+  `PrivateUseSubtag` objects. It excludes the introducing `x` and preserves
+  original spelling, order and duplicates.
+- Add `render(canonicalize=...)` to language tags and extensions to select
+  a rendering mode for one call without changing the defaults for `str()`.
+- Document private-use validation, construction and rendering in the
+  Private use API reference and language tag guides.
 - Test every ASCII character at each private-use code position for lengths
-  one through eight. Check component boundaries, canonical rendering and
-  lazy registry loading.
+  one through eight. Verify that both constructors expose an empty variant
+  collection for the grandfathered tag `art-lojban`.
 
 ### Changed
 
-- Reuse parsed component boundaries across tag inspection, validation and
-  rendering. Validate private-use-only replacements like standalone tags.
-- Move private-use grammar and component handling into
-  `rfc5646.subtag.private_use`.
+- Concrete subclasses of `BaseExtension` must implement
+  `render(self, *, canonicalize: bool) -> str`. The inherited `__str__()`
+  calls it with the extension's default preference.
+- Nested extensions and transformed sources now default to canonical
+  rendering independently of their parent. Rendering the parent applies
+  its requested mode to the entire result.
+- Move private-use handling into `rfc5646.subtag.private_use` and reuse parsed
+  component boundaries across inspection, validation and rendering.
+  Private-use-only tags no longer load the IANA registry.
 
 ### Fixed
 
-- Keep the variant collection empty for grandfathered tags such as
-  `art-lojban` when constructed from individual components.
-- Apply the tag's requested rendering mode to cached extensions and
-  transformed sources even after `LanguageTag.canonicalize` changes.
+- Honor changes to `LanguageTag.canonicalize` after extensions have been
+  cached. For example, enabling canonicalization now shortens `en-u-kn-true`
+  to `en-u-kn` even after conventional rendering.
 
 ## [0.6.0] - 2026-12-27
 

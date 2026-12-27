@@ -64,7 +64,9 @@ Variant registration and preferred values always use the bundled IANA registry.
 `VariantSubtag` records. It preserves input order and supports case-insensitive
 lookup. Use `variants.is_well_formed` to check syntax and uniqueness, and
 `variants.is_valid` to also check IANA registration and prefixes.
-`str(variants)` renders the canonical variant sequence.
+`str(variants)` renders the canonical variant sequence. Grandfathered tags
+such as `art-lojban` have an empty variant collection even when constructed
+with `language='art'` and `variants=('lojban',)`.
 
 ```python
 tag = LanguageTag('sl-ROZAJ-biske')

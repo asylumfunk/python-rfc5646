@@ -5,6 +5,30 @@ The `x` singleton ends the extension sequence. In `en-u-ca-gregory`,
 all three codes belong to [private use](../README.markdown#private-use)
 and `tag.extensions` is empty.
 
+## Rendering extensions
+
+An extension and its transformed source each default to canonical rendering,
+even if the containing tag uses conventional casing. Call
+`render(canonicalize=False)` to retain the original order and values for
+one call. Rendering a tag leaves the cached objects and their defaults intact.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('en-u-kn-true-x-kn-true', canonicalize=False)
+locale = tag.extensions.u
+assert str(tag) == 'en-u-kn-true-x-kn-true'
+assert str(locale) == 'u-kn'
+assert locale.render(canonicalize=False) == 'u-kn-true'
+assert tag.render(canonicalize=True) == 'en-u-kn-x-kn-true'
+```
+
+Concrete subclasses of `BaseExtension` must implement
+[`render(self, *, canonicalize: bool) -> str`](https://asylumfunk.github.io/python-rfc5646/api/subtag-extension/#rfc5646.subtag.extension.common.BaseExtension.render).
+Move any rendering logic from `__str__()` into `render()` and use the
+supplied `canonicalize` argument. The inherited `__str__()` passes the
+extension's own default.
+
 ## U: Locale
 
 The Unicode locale extension (`u`) is defined by
