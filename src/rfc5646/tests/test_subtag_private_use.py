@@ -263,6 +263,18 @@ class PrivateUseTests(TestCase):
     Exercise private-use construction, validation and rendering.
     """
 
+    def test_mixed_tag_reuses_original_component_boundaries(self) -> None:
+        """
+        Parse the original spelling once across inspection and conventional output.
+        """
+        source = 'de-Latn-DE-1901-u-kn-X-Latn-DE-1901'
+        with patch.object(iana, '_TAG_PATTERN', wraps=iana._TAG_PATTERN) as pattern:
+            tag = LanguageTag(source, canonicalize=False)
+            self.assertEqual(tag.private_use[0].code, 'Latn')
+            self.assertEqual(tag.components.language, 'de')
+            self.assertEqual(str(tag), 'de-Latn-DE-1901-u-kn-x-latn-de-1901')
+            pattern.fullmatch.assert_called_once_with(source.lower())
+
     def test_both_constructors_preserve_every_code_after_the_singleton(self) -> None:
         """
         Treat repeated singletons and apparent core or extension codes as data.
@@ -691,6 +703,27 @@ class PrivateUseRenderingTests(TestCase):
                 self.assertFalse(original)
                 tag.canonicalize = False
                 self.assertEqual(str(tag), 'sr-RS')
+
+    def test_rejects_invalid_private_use_only_replacements(self) -> None:
+        """
+        Validate a preferred private-use tag before rendering its collection.
+        """
+        for target in (
+            'x',
+            'X-one--two',
+            'x-123456789',
+        ):
+            replacements = {
+                'sr-rs': iana.RedundantTag('sr-RS', (), None, preferred_value=target),
+            }
+            with (
+                self.subTest(target=target),
+                patch.object(iana, 'REDUNDANT', replacements),
+            ):
+                tag = LanguageTag('sr-RS')
+                with self.assertRaises(ValueError):
+                    str(tag)
+                self.assertEqual(tag.render(canonicalize=False), 'sr-RS')
 
     def test_invalid_components_prevent_rendering_in_both_modes(self) -> None:
         """

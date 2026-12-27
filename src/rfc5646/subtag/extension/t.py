@@ -18,7 +18,6 @@ from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.extension.common import load_snapshots
 from rfc5646.subtag.extension.common import read_value
 from rfc5646.subtag.extension.common import select_registered_value
-from rfc5646.subtag.iana import _TAG_PATTERN
 from rfc5646.subtag.iana import GRANDFATHERED
 from rfc5646.subtag.iana import LanguageTag
 from rfc5646.subtag.variant import are_variant_codes_well_formed
@@ -105,17 +104,15 @@ class TransformedLanguageTag(LanguageTag):
         """
         Check the source grammar before consulting registered subtags.
         """
-        match = _TAG_PATTERN.fullmatch(self._tag.lower())
-        if not self._valid_shape or not self._tag.isascii() or match is None:
+        parts = self._parts
+        if not self._valid_shape or not self._tag.isascii() or parts is None:
             return False
-        language, extlang, _, _, variants, extensions, private = match.groups('')
-        variant_codes = variants.split('-')[1:]
+        language = '-'.join(filter(None, parts[:2]))
         return (
-            not extensions
-            and not private
-            and are_variant_codes_well_formed(variant_codes)
-            and _SOURCE.fullmatch('-'.join(filter(None, (language, extlang))))
-            is not None
+            not parts.extensions
+            and not parts.private_use
+            and are_variant_codes_well_formed(parts.variants.split('-')[1:])
+            and _SOURCE.fullmatch(language.lower()) is not None
         )
 
     @property
@@ -129,12 +126,11 @@ class TransformedLanguageTag(LanguageTag):
             or not super().is_valid
         ):
             return False
-        canonical = str(LanguageTag(self._tag))
-        match = _TAG_PATTERN.fullmatch(canonical.lower())
+        canonical = TransformedLanguageTag(str(LanguageTag(self._tag)))
         return (
-            match is not None
-            and not match.group(2)
-            and TransformedLanguageTag(canonical).is_well_formed
+            canonical._parts is not None
+            and not canonical._parts.extlang
+            and canonical.is_well_formed
         )
 
 

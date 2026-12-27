@@ -8,7 +8,6 @@ Attributes:
     _CODE_SYNTAX: Lowercase pattern for one private-use code.
     _CODE_PATTERN: Case-insensitive ASCII matcher for an original code.
     PRIVATE_USE_SYNTAX: Lowercase sequence pattern including the singleton.
-    PRIVATE_USE_TAG: Compiled pattern for a private-use-only tag.
 """
 
 import re
@@ -19,7 +18,6 @@ from typing import overload
 _CODE_SYNTAX = r'[a-z0-9]{1,8}'
 _CODE_PATTERN = re.compile(_CODE_SYNTAX, re.ASCII | re.IGNORECASE)
 PRIVATE_USE_SYNTAX = rf'x(?:-{_CODE_SYNTAX})+'
-PRIVATE_USE_TAG = re.compile(PRIVATE_USE_SYNTAX)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +77,19 @@ class PrivateUseCollection(Sequence[PrivateUseSubtag]):
         """
         entries = tuple(PrivateUseSubtag(code) for code in codes)
         object.__setattr__(self, '_entries', entries)
+
+    @classmethod
+    def _from_sequence(cls, sequence: str) -> 'PrivateUseCollection':
+        """
+        Parse a complete private-use sequence without normalizing its codes.
+
+        Args:
+            sequence: Original text starting with the introducing singleton.
+
+        Returns:
+            All codes after the first singleton, including repeated singletons.
+        """
+        return cls(sequence.split('-')[1:])
 
     @overload
     def __getitem__(self, index: int) -> PrivateUseSubtag: ...
