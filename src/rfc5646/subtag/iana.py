@@ -151,7 +151,7 @@ class LanguageTag:
     Attributes:
         canonicalize: Whether `str()` canonicalizes the entire tag, including
             extensions, without changing the preferences of nested objects.
-        language: Original registered primary language, if present.
+        language: Original primary language record or candidate, if present.
         script: Original script or `None` when absent.
         region: Original region or `None` when absent.
         variants: Read-only mapping of variant codes to records.
@@ -219,6 +219,7 @@ class LanguageTag:
             private_use,
         )
         self._has_complete_tag_input = tag is not None
+        self._language_code = language
         self._script_code = script
         self._region_code = region
         self._variant_codes = None if variants is None else tuple(variants)
@@ -319,8 +320,9 @@ class LanguageTag:
         Look up the original primary language before canonicalization.
 
         Returns:
-            The shared IANA record or `None` when no registered primary
-                language is available from a regular tag.
+            The shared IANA record or a candidate preserving the supplied
+                spelling. Private-use-only tags, grandfathered tags starting
+                with `i-` and unparseable complete tags return `None`.
 
         Examples:
             >>> from rfc5646.subtag.iana import LanguageTag
@@ -328,8 +330,24 @@ class LanguageTag:
             >>> tag.language.code, tag.language.reference.code, str(tag)
             ('iw', 'iw', 'he-IL')
         """
-        parts = self._core_parts
-        return LANGUAGES.get(parts.language) if parts else None
+        return self._language
+
+    @cached_property
+    def _language(self) -> LanguageSubtag | None:
+        """
+        Preserve explicit component boundaries and whole-tag registrations.
+        """
+        code = self._language_code
+        if code is None and self._is_grandfathered and self._valid_shape:
+            code = self._tag.partition('-')[0]
+            if code.lower() == 'i':
+                return None
+        elif self._has_complete_tag_input:
+            parts = self._parts
+            if parts is None:
+                return None
+            code = parts.language
+        return LanguageSubtag._from_code(code) if code is not None else None
 
     @property
     def script(self) -> script_subtags.ScriptSubtag | None:
@@ -541,10 +559,10 @@ class LanguageTag:
         parts = self._parts
         if parts is None or (parts.private_use and not self.private_use.is_valid):
             return False
-        language = parts.language.lower()
-        extlang = parts.extlang.lower()
-        if language not in LANGUAGES:
+        language = self.language
+        if language is None or not language.is_valid:
             return False
+        extlang = parts.extlang.lower()
         script = self.script
         if script is not None and not script.is_valid:
             return False
@@ -553,7 +571,7 @@ class LanguageTag:
             return False
         if extlang:
             entry = EXTLANGS.get(extlang)
-            if entry is None or language not in entry.prefixes:
+            if entry is None or language.code.lower() not in entry.prefixes:
                 return False
         if not self.variants.is_valid:
             return False
@@ -635,7 +653,7 @@ class LanguageTag:
         if canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
                 language, extlang = preferred, ''
-            language = _preferred_code(language, LANGUAGES)
+            language = LanguageSubtag._from_code(language).canonical_code
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{resolved.extensions[key]._render(canonicalize=canonicalize)}'
@@ -655,8 +673,8 @@ class LanguageTag:
             variant_part,
         )
         if canonicalize and script_part:
-            entry = LANGUAGES.get(language)
-            if entry is not None and script_part == entry.suppress_script:
+            entry = language_subtags.LANGUAGES.get(language)
+            if entry is not None and entry.suppresses_script(script_part):
                 # A variant prefix can require the language's default script.
                 without_script = '-'.join(filter(None, prefix + trailing)) + suffix
                 if LanguageTag(without_script).is_valid:

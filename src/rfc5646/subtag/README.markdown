@@ -40,6 +40,29 @@ assert str(tag) == 'en-t-de-de'
 assert str(source) == 'de-Latn-DE'
 ```
 
+## Primary language subtags
+
+`tag.language` returns the original shared IANA record for a registered
+language. Unregistered candidates retain their spelling. An explicit
+`language=` argument stays a single candidate even when malformed.
+Private-use-only tags, unparseable complete tags and grandfathered tags
+starting with `i-` have no primary language. Other grandfathered tags
+expose their first language and render according to the whole registration.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.language import LanguageSubtag
+
+tag = LanguageTag('IW-Hebr-IL')
+assert tag.language.code == 'iw'
+assert str(tag.language) == 'he'
+assert str(tag) == 'he-IL'
+
+candidate = LanguageSubtag('eng')
+assert candidate.is_well_formed and not candidate.is_valid
+assert candidate.reference.code == 'eng'
+```
+
 ## Script subtags
 
 Use [`LanguageTag.script`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.script)

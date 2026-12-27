@@ -8,6 +8,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Inspect primary language candidates with `LanguageSubtag(code)`. Check syntax,
+  IANA registration and scope, follow macrolanguage links, match default
+  scripts and render canonical language codes.
+- Preserve the spelling of unregistered candidates in `LanguageTag.language`
+  and expose the initial language of grandfathered tags except those starting
+  with `i-`.
 
 ### Changed
 

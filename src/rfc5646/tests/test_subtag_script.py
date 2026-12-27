@@ -17,6 +17,7 @@ from unittest.mock import patch
 from rfc5646.script import iso15924
 from rfc5646.script.common import ScriptCollection
 from rfc5646.subtag import iana
+from rfc5646.subtag import language as language_subtags
 from rfc5646.subtag import script
 
 
@@ -643,7 +644,7 @@ class ScriptCanonicalizationTests(TestCase):
         languages = {
             'ja': replace(iana.LANGUAGES['ja'], suppress_script='Latn'),
         }
-        with patch.object(iana, 'LANGUAGES', languages):
+        with patch.object(language_subtags, 'LANGUAGES', languages):
             self.assertEqual(str(iana.LanguageTag('ja-Latn')), 'ja')
             tag = iana.LanguageTag('ja-Latn-hepburn-x-latn')
             self.assertTrue(tag.variants.is_valid)

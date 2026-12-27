@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date
 from typing import TypeAlias
 
 from rfc5646.language import iso639_1
@@ -20,6 +21,7 @@ from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
 from rfc5646.subtag._registry import RegistryCollection
 from rfc5646.subtag._registry import _load_bundled_registry
+from rfc5646.subtag._registry import _preferred_code
 from rfc5646.subtag._registry import _Subtag
 
 LANGUAGE_SYNTAX = r'[a-z]{2,8}'
@@ -94,13 +96,156 @@ def _resolve_reference(code: str) -> LanguageReference:
     raise ValueError(f'No ISO 639 language record for {code}.')
 
 
+@dataclass(frozen=True, slots=True)
 class LanguageSubtag(_Subtag):
     """
-    Represent a primary language subtag independently of ISO data.
+    Represent a registered primary language or a candidate in its original case.
+
+    Direct construction preserves the supplied fields. Registration, scope
+    and preferred values come from IANA independently of ISO references.
     """
 
-    __slots__ = ()
     type = 'language'
+    descriptions: tuple[str, ...] = ()
+    added: date | None = None
+
+    @classmethod
+    def _from_code(cls, code: str) -> LanguageSubtag:
+        """
+        Resolve a supplied identifier without applying preferred values.
+
+        Args:
+            code: Original spelling of the complete language component.
+
+        Returns:
+            The shared registration or a candidate preserving the input.
+        """
+        if _LANGUAGE_PATTERN.fullmatch(code):
+            entry = LANGUAGES.get(code)
+            if entry is not None:
+                return entry
+        return cls(code)
+
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Check for two through eight ASCII letters without consulting IANA.
+        """
+        return _LANGUAGE_PATTERN.fullmatch(self.code) is not None
+
+    @property
+    def _registration(self) -> LanguageSubtag | None:
+        """
+        Return the original IANA record, excluding malformed identifiers.
+        """
+        return LANGUAGES.get(self.code) if self.is_well_formed else None
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check for a well-formed original identifier registered with IANA.
+        """
+        return self._registration is not None
+
+    @property
+    def canonical_code(self) -> str:
+        """
+        Follow preferred values and lowercase the resulting identifier.
+
+        Returns:
+            The final replacement or the lowercase original for an unknown code.
+
+        Raises:
+            ValueError: A preferred-value chain contains a cycle.
+        """
+        if not self.is_well_formed:
+            return self.code.lower()
+        return _preferred_code(self.code, LANGUAGES).lower()
+
+    def __str__(self) -> str:
+        """
+        Render the canonical code of a registered primary language.
+
+        Raises:
+            ValueError: The code is invalid or preferred values form a cycle.
+        """
+        if not self.is_valid:
+            raise ValueError(f'Invalid language subtag {self.code!r}.')
+        return self.canonical_code
+
+    @property
+    def _scope(self) -> str | None:
+        """
+        Apply the default individual scope only to registered languages.
+        """
+        entry = self._registration
+        if entry is None:
+            return None
+        return entry.scope or 'individual'
+
+    @property
+    def is_individual(self) -> bool:
+        """
+        Check whether IANA identifies an individual language.
+        """
+        return self._scope == 'individual'
+
+    @property
+    def is_macrolanguage(self) -> bool:
+        """
+        Check whether IANA groups languages under this identifier.
+        """
+        return self._scope == 'macrolanguage'
+
+    @property
+    def is_collection(self) -> bool:
+        """
+        Check whether the registered identifier denotes a collection.
+        """
+        return self._scope == 'collection'
+
+    @property
+    def is_special(self) -> bool:
+        """
+        Check whether the registration has a special purpose.
+        """
+        return self._scope == 'special'
+
+    @property
+    def is_private_use(self) -> bool:
+        """
+        Check whether IANA reserves this language for private use.
+        """
+        return self._scope == 'private-use'
+
+    @property
+    def macrolanguage_subtag(self) -> LanguageSubtag | None:
+        """
+        Return the shared IANA macrolanguage record, if one is listed.
+        """
+        entry = self._registration
+        if entry is None or entry.macrolanguage is None:
+            return None
+        return LANGUAGES.get(entry.macrolanguage)
+
+    def suppresses_script(self, code: str) -> bool:
+        """
+        Compare a script with the original language's Suppress-Script field.
+
+        Args:
+            code: Script identifier in any ASCII letter case.
+
+        Returns:
+            True for a matching script. The enclosing tag decides whether
+                omitting the script would preserve validity.
+        """
+        entry = self._registration
+        return (
+            entry is not None
+            and entry.suppress_script is not None
+            and code.isascii()
+            and code.lower() == entry.suppress_script.lower()
+        )
 
     @property
     def reference(self) -> LanguageReference:
