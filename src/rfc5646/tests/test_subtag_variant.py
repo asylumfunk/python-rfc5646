@@ -262,11 +262,33 @@ class VariantSubtagTests(TestCase):
         tag.canonicalize = False
         self.assertEqual(str(tag), 'ja-Latn-hepburn-heploc')
 
+    def test_grandfathered_tags_exclude_variants_in_both_constructors(self) -> None:
+        """
+        Treat art-lojban as a whole registration even with an explicit variant.
+        """
+        codes = [
+            'lojban',
+        ]
+        tags = (
+            iana.LanguageTag('art-lojban'),
+            iana.LanguageTag(language='art', variants=codes),
+        )
+        for tag in tags:
+            self.assertTrue(tag.is_valid)
+            self.assertEqual(len(tag.variants), 0)
+            self.assertTrue(tag.variants.is_well_formed)
+            self.assertTrue(tag.variants.is_valid)
+            self.assertEqual(str(tag.variants), '')
+            self.assertEqual(str(tag), 'jbo')
+
     def test_returns_empty_variants_when_absent(self) -> None:
         """
         Expose empty, valid collections for tags without a variant sequence.
         """
-        for source in ('en', 'x-rozaj', 'art-lojban'):
+        for source in (
+            'en',
+            'x-rozaj',
+        ):
             with self.subTest(source=source):
                 variants = iana.LanguageTag(source).variants
                 self.assertEqual(len(variants), 0)
