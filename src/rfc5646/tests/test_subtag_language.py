@@ -2,8 +2,6 @@
 Test primary language references against the bundled ISO 639 tables.
 """
 
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -11,13 +9,14 @@ from rfc5646.language import iso639_1
 from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
+from rfc5646.language.common import LanguageCollection
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
 
 
 class LanguageSubtagTests(TestCase):
     """
-    Verify exact ISO lookups and validation during registry indexing.
+    Verify shared IANA records and independent ISO lookups.
     """
 
     def test_iana_reexports_language_types(self) -> None:
@@ -34,42 +33,64 @@ class LanguageSubtagTests(TestCase):
         Verify exact links across the ISO tables and the supplemental assignment.
         """
         languages = iana.IanaSubtagRegistry().languages
-        self.assertIs(languages['EN'].language, iso639_1.LANGUAGES['en'])
-        self.assertIs(languages['haw'].language, iso639_2.LANGUAGES['haw'])
-        self.assertIs(languages['yue'].language, iso639_3.LANGUAGES['yue'])
-        self.assertIs(languages['aav'].language, iso639_5.LANGUAGES['aav'])
-        self.assertIs(languages['iw'].language, iso639_1.RETIREMENTS['iw'])
+        self.assertIs(languages['EN'].reference, iso639_1.LANGUAGES['en'])
+        self.assertIs(languages['haw'].reference, iso639_2.LANGUAGES['haw'])
+        self.assertIs(languages['yue'].reference, iso639_3.LANGUAGES['yue'])
+        self.assertIs(languages['aav'].reference, iso639_5.LANGUAGES['aav'])
+        self.assertIs(languages['iw'].reference, iso639_1.RETIREMENTS['iw'])
         self.assertEqual(languages['iw'].preferred_value, 'he')
         self.assertEqual(
-            languages['asw'].language.name, 'Australian Indigenous Sign Languages'
+            languages['asw'].reference.name, 'Australian Indigenous Sign Languages'
         )
         private_codes = {code for code in languages if 'qaa' <= code <= 'qtz'}
         self.assertEqual(len(private_codes), 520)
         for code in private_codes:
             with self.subTest(code=code):
-                self.assertIs(languages[code].language, iso639_2.LANGUAGES[code])
+                self.assertIs(languages[code].reference, iso639_2.LANGUAGES[code])
 
-    def test_rejects_invalid_primary_language_links(self) -> None:
+    def test_tags_and_registries_share_original_language_records(self) -> None:
         """
-        Report aliases and unresolved codes with the snapshot path.
+        Retain the original record when rendering applies a replacement.
         """
-        path = Path(self.enterContext(TemporaryDirectory())) / 'languages.txt'
-        self.enterContext(patch.object(language, 'BUNDLED_REGISTRY_PATH', path))
-        self.enterContext(
-            patch.object(
-                iana, '_load_bundled_registry', lambda: iana.read_registry(path)
-            )
-        )
-        for code in (
+        self.assertIs(iana.LANGUAGES, language.LANGUAGES)
+        self.assertIs(iana.IanaSubtagRegistry().languages, language.LANGUAGES)
+        original = language.LANGUAGES['iw']
+        for tag in (
+            iana.LanguageTag('IW-IL'),
+            iana.LanguageTag(language='Iw', region='IL'),
+        ):
+            self.assertEqual(str(tag), 'he-IL')
+            self.assertIs(tag.language, original)
+            with self.assertRaises(AttributeError):
+                tag.language = None
+
+    def test_registry_defers_missing_iso_references_until_access(self) -> None:
+        """
+        Index unresolved identifiers and reject aliases only on ISO lookup.
+        """
+        codes = (
             'ger',
             'qzz',
             'zzzz',
+        )
+        records = {
+            'language': {
+                code: {
+                    'Description': [
+                        'Test language',
+                    ],
+                }
+                for code in codes
+            },
+        }
+        languages = iana.RegistryCollection(lambda: records, language.LanguageSubtag)
+        with (
+            patch.object(language, 'LANGUAGES', languages),
+            patch.object(LanguageCollection, '__getitem__', side_effect=AssertionError),
         ):
+            registry = iana.IanaSubtagRegistry()
+            self.assertEqual(tuple(registry.languages), codes)
+        for code in codes:
             with self.subTest(code=code):
-                path.write_text(
-                    'File-Date: 2026-11-18\n%%\nType: language\n'
-                    f'Subtag: {code}\nDescription: Invalid test subtag\n',
-                    encoding='utf-8',
-                )
-                with self.assertRaisesRegex(ValueError, rf'languages\.txt.*{code}'):
-                    len(iana.IanaSubtagRegistry().languages)
+                with self.assertRaisesRegex(ValueError, code):
+                    registry.languages[code].reference

@@ -7,6 +7,7 @@ from rfc5646.subtag.iana import LanguageTag
 
 tag = LanguageTag('en-Latn')
 assert tag.is_valid
+assert tag.language.code == 'en'
 assert str(tag.script) == 'Latn'
 assert str(tag) == 'en'
 
@@ -105,7 +106,7 @@ singleton makes a tag invalid.
 from rfc5646.subtag.iana import LanguageTag
 
 local = LanguageTag(private_use=('Lab7', 'Draft'))
-assert local.is_valid and local.components.language is None
+assert local.is_valid and local.language is None
 assert str(local) == 'x-lab7-draft'
 assert not LanguageTag('en').private_use
 assert not LanguageTag('en-x').is_valid
@@ -129,7 +130,9 @@ case-insensitive mappings.
 Private-use ranges are available as individual entries in the language, script,
 and region collections.
 
-Language records link to their ISO entries through `.language`. See the
+Use `tag.language` to inspect the original IANA record. Its `.reference`
+property looks up the exact ISO 639 identifier on demand and raises
+`ValueError` if no matching record exists. See the
 [language](../language/README.markdown), [script](../script/README.markdown),
 and [geography](../geography/README.markdown) guides for related lookups.
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)

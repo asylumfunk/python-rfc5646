@@ -336,8 +336,7 @@ class LanguageTagScriptTests(TestCase):
             self.assertEqual(tag.script.canonical_code, 'Latn')
             self.assertEqual(str(tag.script), 'Latn')
             self.assertEqual(str(tag), 'en-US')
-            self.assertEqual(tag.components.language, 'en')
-            self.assertFalse(hasattr(tag.components, 'script'))
+            self.assertIs(tag.language, iana.LANGUAGES['en'])
             tag.canonicalize = False
             self.assertEqual(str(tag), 'en-Latn-US')
             self.assertIs(tag.script, script.SCRIPTS['Latn'])

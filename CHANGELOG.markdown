@@ -11,6 +11,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Replace `LanguageTag.components` and `TagComponents` with
+  `LanguageTag.language`. Use `tag.language.code` when a language is present.
+- Share the lazy IANA language collection across registry instances.
+  Rename `LanguageSubtag.language` to `.reference` and defer ISO 639 lookup
+  until that property is accessed.
 - Move primary language records and ISO 639 reference validation to
   `rfc5646.subtag.language`. Both record classes remain available from
   `rfc5646.subtag.iana`.

@@ -10,6 +10,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from rfc5646.subtag import iana
+from rfc5646.subtag import language
 from rfc5646.subtag import region
 from rfc5646.subtag import script
 
@@ -30,10 +31,12 @@ class IanaSubtagRegistryTests(TestCase):
             return iana.read_registry(path, include_ranges=True)
 
         self.enterContext(patch.object(iana, '_load_bundled_registry', load))
+        languages = iana.RegistryCollection(load, language.LanguageSubtag)
         scripts = iana.RegistryCollection(load, script.ScriptSubtag)
         variants = iana.RegistryCollection(load, iana.VariantSubtag)
         regions = iana.RegistryCollection(load, region.RegionSubtag)
         with (
+            patch.object(language, 'LANGUAGES', languages),
             patch.object(region, 'REGIONS', regions),
             patch.object(script, 'SCRIPTS', scripts),
             patch.object(iana, 'VARIANTS', variants),

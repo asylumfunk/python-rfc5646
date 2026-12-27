@@ -2,19 +2,28 @@
 Link primary language subtags to exact ISO 639 assignments and retirements.
 
 Attributes:
+    LANGUAGE_SYNTAX: Regular expression fragment for a lowercase primary code.
+    LANGUAGES: Shared, lazily indexed IANA primary language records.
+    LanguageReference: ISO 639 assignment, retirement or supplemental record.
     _ASW: Supplemental assignment missing from the bundled ISO tables.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from typing import TypeAlias
 
 from rfc5646.language import iso639_1
 from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
-from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
+from rfc5646.subtag._registry import RegistryCollection
+from rfc5646.subtag._registry import _load_bundled_registry
 from rfc5646.subtag._registry import _Subtag
+
+LANGUAGE_SYNTAX = r'[a-z]{2,8}'
+_LANGUAGE_PATTERN = re.compile(LANGUAGE_SYNTAX, re.ASCII | re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,37 +43,39 @@ _ASW = ISO639SupplementalLanguage(
 )
 
 
-class LanguageSubtag(_Subtag):
-    """
-    Represent a primary language subtag.
-    """
+LanguageReference: TypeAlias = (
+    iso639_1.ISO6391Language
+    | iso639_2.ISO6392Language
+    | iso639_3.ISO6393Language
+    | iso639_5.ISO6395LanguageGroup
+    | iso639_1.ISO6391Retirement
+    | iso639_2.ISO6392Retirement
+    | iso639_3.ISO6393Retirement
+    | ISO639SupplementalLanguage
+)
 
-    __slots__ = ()
-    type = 'language'
 
-    @property
-    def language(
-        self,
-    ) -> (
-        iso639_1.ISO6391Language
-        | iso639_2.ISO6392Language
-        | iso639_3.ISO6393Language
-        | iso639_5.ISO6395LanguageGroup
-        | iso639_1.ISO6391Retirement
-        | iso639_2.ISO6392Retirement
-        | iso639_3.ISO6393Retirement
-        | ISO639SupplementalLanguage
-    ):
-        """
-        Return the ISO 639 record for the original primary subtag.
-        """
-        code = self.code.lower()
-        if len(code) == 2:
+def _resolve_reference(code: str) -> LanguageReference:
+    """
+    Look up an original identifier without accepting alternate codes.
+
+    Args:
+        code: Primary language identifier in any ASCII letter case.
+
+    Returns:
+        The first exact assignment, retirement or supplemental record.
+
+    Raises:
+        ValueError: No exact ISO 639 record exists for the identifier.
+    """
+    if _LANGUAGE_PATTERN.fullmatch(code):
+        key = code.lower()
+        if len(key) == 2:
             sources = (
                 iso639_1.LANGUAGES,
                 iso639_1.RETIREMENTS,
             )
-        elif len(code) == 3:
+        elif len(key) == 3:
             sources = (
                 iso639_2.LANGUAGES,
                 iso639_3.LANGUAGES,
@@ -75,25 +86,34 @@ class LanguageSubtag(_Subtag):
         else:
             sources = ()
         for source in sources:
-            record = source.get(code)
-            if record is not None and record.code == code:
+            record = source.get(key)
+            if record is not None and record.code == key:
                 return record
-        if code == _ASW.code:
+        if key == _ASW.code:
             return _ASW
-        raise ValueError(f'No ISO 639 language record for {self.code}.')
+    raise ValueError(f'No ISO 639 language record for {code}.')
 
 
-def _validate_language(entry: LanguageSubtag) -> None:
+class LanguageSubtag(_Subtag):
     """
-    Check the ISO reference while indexing a primary language record.
-
-    Args:
-        entry: Primary language record from the bundled registry.
-
-    Raises:
-        ValueError: If the original identifier has no exact ISO reference.
+    Represent a primary language subtag independently of ISO data.
     """
-    try:
-        entry.language
-    except ValueError as error:
-        raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
+
+    __slots__ = ()
+    type = 'language'
+
+    @property
+    def reference(self) -> LanguageReference:
+        """
+        Resolve the original identifier without following IANA replacements.
+
+        Returns:
+            The exact ISO 639 assignment or retirement for this code.
+
+        Raises:
+            ValueError: The identifier has no exact ISO 639 record.
+        """
+        return _resolve_reference(self.code)
+
+
+LANGUAGES = RegistryCollection(_load_bundled_registry, LanguageSubtag)

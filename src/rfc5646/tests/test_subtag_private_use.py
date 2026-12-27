@@ -232,7 +232,7 @@ class PrivateUseLoadingTests(TestCase):
             ):
                 original = tag.private_use
                 assert tag.is_valid
-                assert tag.components.language is None
+                assert tag.language is None
                 assert tag.script is None and tag.region is None
                 assert not tag.variants and not tag.extensions
                 assert str(tag) == 'x-latn-us-u-kn-t-de'
@@ -272,7 +272,7 @@ class PrivateUseTests(TestCase):
         with patch.object(iana, '_TAG_PATTERN', wraps=iana._TAG_PATTERN) as pattern:
             tag = LanguageTag(source, canonicalize=False)
             self.assertEqual(tag.private_use[0].code, 'Latn')
-            self.assertEqual(tag.components.language, 'de')
+            self.assertIs(tag.language, iana.LANGUAGES['de'])
             self.assertEqual(str(tag), 'de-Latn-DE-1901-u-kn-x-latn-de-1901')
             pattern.fullmatch.assert_called_once_with(source.lower())
 
@@ -303,8 +303,10 @@ class PrivateUseTests(TestCase):
                 for tag in tags:
                     with self.subTest(language=language, payload=payload):
                         self.assertTrue(tag.is_valid)
-                        self.assertEqual(tag.components.language, language)
-                        self.assertFalse(hasattr(tag.components, 'private_use'))
+                        if language is None:
+                            self.assertIsNone(tag.language)
+                        else:
+                            self.assertIs(tag.language, iana.LANGUAGES[language])
                         self.assertIsNone(tag.script)
                         self.assertIsNone(tag.region)
                         self.assertFalse(tag.variants)
@@ -328,7 +330,7 @@ class PrivateUseTests(TestCase):
         )
         for tag in tags:
             self.assertTrue(tag.is_valid)
-            self.assertEqual(tag.components.language, 'qaa')
+            self.assertIs(tag.language, iana.LANGUAGES['qaa'])
             self.assertEqual(tag.script.code, 'Qaba')
             self.assertEqual(tag.region.code, 'QM')
             self.assertEqual(tuple(item.code for item in tag.private_use), codes)
@@ -494,7 +496,7 @@ class PrivateUseTests(TestCase):
             for tag in tags:
                 self.assertTrue(tag.is_valid)
                 self.assertEqual(tuple(entry.code for entry in tag.private_use), codes)
-                self.assertIsNone(tag.components.language)
+                self.assertIsNone(tag.language)
                 self.assertIsNone(tag.script)
                 self.assertIsNone(tag.region)
                 self.assertFalse(tag.variants)
