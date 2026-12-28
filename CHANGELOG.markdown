@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify that Unicode locale attributes, keys and values cannot supply or
+  replace a primary language. Cover script and region preferences alongside
+  transformed sources and private use.
 - Verify that transformed sources and enclosing tags retain their original
   primary languages across independent rendering preferences. Cover source
   grammar restrictions, preferred values and script suppression.
