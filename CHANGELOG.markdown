@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify that extended language replacements preserve the original primary
+  language for every registered prefix. Cover chained replacements,
+  incompatible prefixes and unregistered extended languages.
 - Verify primary language canonicalization against IANA preferred values and
   default scripts. Cover deprecated identifiers, replacement cycles and
   variant prefixes that require a script.
