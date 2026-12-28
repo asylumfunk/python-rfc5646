@@ -43,6 +43,8 @@ For step selection, revisions or progress updates, read
 [Incremental execution and progress](references/execution.markdown).
 For check selection, expected failures and evidence, read
 [Verification procedures](references/verification.markdown).
+For drafting or revising a step message, read
+[Commit messages](references/commit-messages.markdown).
 
 1. Use the repository's local issue directory, `var/issues/<issue-number>/`.
    Read `progress.toml` and the relevant portions of `plan.markdown` and
