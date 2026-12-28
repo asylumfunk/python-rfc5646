@@ -7,6 +7,7 @@ from rfc5646.subtag.iana import LanguageTag
 
 tag = LanguageTag('en-Latn')
 assert tag.is_valid
+assert tag.language.code == 'en'
 assert str(tag.script) == 'Latn'
 assert str(tag) == 'en'
 
@@ -39,12 +40,118 @@ assert str(tag) == 'en-t-de-de'
 assert str(source) == 'de-Latn-DE'
 ```
 
+## Primary language subtags
+
+Use [`LanguageTag.language`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.language)
+to inspect the original primary language. The
+[primary language API](https://asylumfunk.github.io/python-rfc5646/api/subtag-language/)
+describes the records, their scope and their ISO 639 references.
+
+### Original and canonical language codes
+
+When `tag.language` is present, use `.code` for the original identifier
+and `str(tag.language)` for its canonical spelling.
+
+| Expression | Result for `LanguageTag('IW-Hebr-IL')` |
+| --- | --- |
+| `tag.language.code` | `'iw'`, the original identifier in registry casing |
+| `tag.language.reference.code` | `'iw'`, the retired ISO 639-1 identifier |
+| `str(tag.language)` | `'he'`, the preferred primary language |
+| `str(tag)` | `'he-IL'`, with the default script omitted |
+
+Registered codes share an immutable record
+across input casing, constructors and registry instances. Keep the input
+string separately if you need its exact capitalization.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.language import LANGUAGES
+
+tag = LanguageTag('IW-Hebr-IL')
+code = tag.language.code if tag.language is not None else None
+assert code == 'iw'
+assert tag.language is LANGUAGES['Iw'] is LanguageTag(language='iw').language
+assert str(tag) == 'he-IL'
+tag.canonicalize = False
+assert str(tag) == 'iw-Hebr-IL'
+assert str(tag.language) == 'he'
+```
+
+### Invalid tags and absent languages
+
+Check `tag.is_valid` before rendering the whole tag. A recognizable primary
+language remains available when another component fails validation. An
+unregistered candidate retains its input spelling. An explicit `language=`
+argument stays a single candidate even if it contains a hyphen.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('en-rozaj')
+assert not tag.is_valid and tag.language.is_valid
+assert LanguageTag('EnG-US').language.code == 'EnG'
+assert LanguageTag(language='en-US').language.code == 'en-US'
+assert LanguageTag('en--US').language is None
+assert LanguageTag('x-en').language is None
+assert LanguageTag('und').language.is_special
+assert LanguageTag('qaa').language.is_private_use
+```
+
+Unparseable complete tags, private-use-only tags and grandfathered tags
+starting with `i-` have no primary language. Other grandfathered tags
+expose their first language. For example, `art-lojban` exposes `art` and
+renders as `jbo` under its whole-tag registration. Redundant registrations
+retain their ordinary components.
+
+### Checking a language code
+
+A primary language has two through eight ASCII letters. Four letters are
+reserved for future use. Five- through eight-letter codes can be registered
+independently of ISO 639. Check syntax, IANA registration and an exact ISO
+assignment separately. For example, ISO 639 lists `eng` for English, while
+IANA uses `en` as the primary language.
+
+```python
+from rfc5646.subtag.language import LANGUAGES
+from rfc5646.subtag.language import LanguageSubtag
+
+candidate = LanguageSubtag('eng')
+assert candidate.is_well_formed and not candidate.is_valid
+assert candidate.reference.code == 'eng'
+
+cantonese = LANGUAGES['yue']
+assert cantonese.is_individual
+assert cantonese.macrolanguage_subtag is LANGUAGES['zh']
+assert LANGUAGES['zh'].is_macrolanguage
+```
+
+## Extended language subtags
+
+When a tag includes an extended language subtag, `LanguageTag.is_valid`
+checks its registration and requires the primary language to match its
+registered prefix. For example,
+`zh-cmn` passes this check and `en-cmn` fails it. Canonical rendering
+replaces `zh-cmn` with `cmn`, while `tag.language` still identifies `zh`.
+
+**Future work.** [RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.8)
+recommends prefix matching. The validity criteria in
+[§2.2.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.2.9)
+do not list it as a requirement. When designing the extended language
+API, reconsider whether a mismatch should invalidate the tag or appear
+as a separate diagnostic.
+
 ## Script subtags
 
 Use [`LanguageTag.script`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.script)
 to inspect the original script even when rendering omits it. See the
 [Script subtag API](https://asylumfunk.github.io/python-rfc5646/api/subtag-script/)
 for validation, canonical rendering and ISO 15924 lookups.
+
+**Future work.** Canonical rendering currently retains a language's
+`Suppress-Script` value if omitting it would break a variant prefix
+match. Reconsider whether that recommendation alone warrants keeping
+the script in light of
+[RFC 5646 §3.1.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.9).
 
 ## Region subtags
 
@@ -73,6 +180,14 @@ assert list(tag.variants) == ['rozaj', 'biske']
 assert tag.variants['ROZAJ'].code == 'rozaj'
 assert str(tag.variants) == 'rozaj-biske'
 ```
+
+**Future work.** Consider separating the prefix recommendations in
+[RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.8)
+from the validity checks in
+[§2.2.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.2.9).
+A read-only `VariantCollection.matches_prefixes` predicate could report
+whether each variant with registered prefixes matches at least one of
+them in the preceding subtags.
 
 ## Private use
 
@@ -105,7 +220,7 @@ singleton makes a tag invalid.
 from rfc5646.subtag.iana import LanguageTag
 
 local = LanguageTag(private_use=('Lab7', 'Draft'))
-assert local.is_valid and local.components.language is None
+assert local.is_valid and local.language is None
 assert str(local) == 'x-lab7-draft'
 assert not LanguageTag('en').private_use
 assert not LanguageTag('en-x').is_valid
@@ -129,7 +244,9 @@ case-insensitive mappings.
 Private-use ranges are available as individual entries in the language, script,
 and region collections.
 
-Language records link to their ISO entries through `.language`. See the
+Use `tag.language` to inspect the original IANA record. Its `.reference`
+property looks up the exact ISO 639 identifier on demand and raises
+`ValueError` if no matching record exists. See the
 [language](../language/README.markdown), [script](../script/README.markdown),
 and [geography](../geography/README.markdown) guides for related lookups.
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)

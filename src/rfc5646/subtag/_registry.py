@@ -104,8 +104,9 @@ def read_registry_snapshot(
         OSError: The file cannot be read.
         UnicodeDecodeError: The file is not valid UTF-8.
         ValueError: The header, date or field syntax is invalid, a record lacks
-            its type, identifier or description, an expanded range is reversed,
-            an identifier repeats ignoring case, or no language records remain.
+            its type, identifier or description, a language or region range
+            is malformed or reversed, an identifier repeats ignoring case,
+            or no language records remain.
     """
     text = path.read_text(encoding='utf-8')
     header, separator, data = text.partition('\n%%\n')

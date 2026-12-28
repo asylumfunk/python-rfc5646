@@ -18,7 +18,6 @@ from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.extension.common import load_snapshots
 from rfc5646.subtag.extension.common import read_value
 from rfc5646.subtag.extension.common import select_registered_value
-from rfc5646.subtag.iana import GRANDFATHERED
 from rfc5646.subtag.iana import LanguageTag
 from rfc5646.subtag.variant import are_variant_codes_well_formed
 
@@ -34,7 +33,6 @@ SNAPSHOT_NAMES = (
 )
 _KEY = re.compile(r'[a-z][0-9]')
 _VALUE = re.compile(r'[a-z0-9]{3,8}(?:-[a-z0-9]{3,8})*')
-_SOURCE = re.compile(r'[a-z]{2,3}(?:-[a-z]{3})?|[a-z]{5,8}')
 
 
 def read_snapshot(content: bytes) -> ExtensionKeyCollection:
@@ -107,12 +105,14 @@ class TransformedLanguageTag(LanguageTag):
         parts = self._parts
         if not self._valid_shape or not self._tag.isascii() or parts is None:
             return False
-        language = '-'.join(filter(None, parts[:2]))
+        # The tag parser has already checked both codes' spelling and lengths.
+        primary_length = len(parts.language)
         return (
-            not parts.extensions
+            primary_length != 4
+            and (not parts.extlang or primary_length <= 3)
+            and not parts.extensions
             and not parts.private_use
             and are_variant_codes_well_formed(parts.variants.split('-')[1:])
-            and _SOURCE.fullmatch(language.lower()) is not None
         )
 
     @property
@@ -120,11 +120,7 @@ class TransformedLanguageTag(LanguageTag):
         """
         Require registered source subtags and a Unicode-compatible canonical source.
         """
-        if (
-            not self.is_well_formed
-            or self._tag in GRANDFATHERED
-            or not super().is_valid
-        ):
+        if not self.is_well_formed or self._is_grandfathered or not super().is_valid:
             return False
         canonical = TransformedLanguageTag(str(LanguageTag(self._tag)))
         return (

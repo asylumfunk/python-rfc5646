@@ -11,6 +11,104 @@ from rfc5646.subtag.extension.common import ExtensionKey
 from rfc5646.subtag.extension.common import ExtensionValueCollection
 from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.language import LANGUAGES
+
+
+class LocaleLanguageTests(TestCase):
+    """
+    Keep Unicode locale attributes and keywords separate from primary languages.
+    """
+
+    def test_language_codes_keep_their_locale_roles(self) -> None:
+        """
+        Interpret und as an attribute, ca as a key and roc as a calendar value.
+        """
+        tag = LanguageTag('de-U-UND-12345678-CA-ROC')
+        locale = tag.extensions.u
+        self.assertTrue(tag.is_valid)
+        self.assertEqual(
+            locale.attributes,
+            (
+                'und',
+                '12345678',
+            ),
+        )
+        self.assertEqual(locale['ca'].code, 'roc')
+        self.assertEqual(str(tag), 'de-u-12345678-und-ca-roc')
+        self.assertIs(tag.language, LANGUAGES['de'])
+
+    def test_locale_grammar_and_registration_are_independent_of_language(self) -> None:
+        """
+        Check key syntax and value registration without changing the primary record.
+        """
+        cases = {
+            'de-u-a1-roc': False,
+            'de-u-1a-roc': True,
+            'de-u-und-UND': False,
+            'de-u-en': True,
+            'de-u-ca-und': True,
+        }
+        for value, well_formed in cases.items():
+            with self.subTest(value=value):
+                tag = LanguageTag(value)
+                self.assertEqual(tag.extensions.u.is_well_formed, well_formed)
+                self.assertFalse(tag.extensions.u.is_valid)
+                self.assertFalse(tag.is_valid)
+                self.assertIs(tag.language, LANGUAGES['de'])
+
+    def test_locale_subtags_cannot_supply_a_missing_or_unknown_language(self) -> None:
+        """
+        Preserve absent and unregistered candidates even with a valid locale.
+        """
+        extensions = [
+            (
+                'u',
+                'und-ca-roc',
+            ),
+        ]
+        for tag in (
+            LanguageTag('u-und-ca-roc'),
+            LanguageTag(extensions=extensions),
+        ):
+            self.assertFalse(tag.is_valid)
+            self.assertIsNone(tag.language)
+
+        for tag in (
+            LanguageTag('EnG-u-und-ca-roc'),
+            LanguageTag(language='EnG', extensions=extensions),
+        ):
+            self.assertTrue(tag.extensions.u.is_valid)
+            self.assertFalse(tag.is_valid)
+            self.assertEqual(tag.language.code, 'EnG')
+            self.assertFalse(tag.language.is_valid)
+
+    def test_locale_script_and_region_values_leave_core_records_unchanged(self) -> None:
+        """
+        Preserve the supplied language, script and region through canonicalization.
+        """
+        value = 'iw-Hebr-IL-u-rg-uszzzz-kr-cyrl-dx-thai'
+        tag = LanguageTag(value, canonicalize=False)
+        locale = tag.extensions.u
+        self.assertEqual(locale['rg'].code, 'uszzzz')
+        self.assertEqual(locale['kr'][0].code, 'cyrl')
+        self.assertEqual(locale['dx'][0].code, 'thai')
+        self.assertEqual(str(tag), value)
+        tag.canonicalize = True
+        self.assertEqual(str(tag), 'he-IL-u-dx-thai-kr-cyrl-rg-uszzzz')
+        self.assertIs(tag.language, LANGUAGES['iw'])
+        self.assertEqual(tag.script.code, 'Hebr')
+        self.assertEqual(tag.region.code, 'IL')
+
+    def test_locale_sorting_preserves_transformed_source_and_private_use(self) -> None:
+        """
+        Keep both original languages and leave extension-like private codes intact.
+        """
+        tag = LanguageTag('iw-u-und-ca-roc-t-in-latn-x-fr-u-ca')
+        self.assertEqual(str(tag), 'he-t-id-u-und-ca-roc-x-fr-u-ca')
+        self.assertIs(tag.language, LANGUAGES['iw'])
+        self.assertIs(tag.extensions.t.source.language, LANGUAGES['in'])
+        self.assertEqual(tag.extensions.u['ca'].code, 'roc')
+        self.assertEqual(str(tag.private_use), 'x-fr-u-ca')
 
 
 class LocaleExtensionTests(TestCase):

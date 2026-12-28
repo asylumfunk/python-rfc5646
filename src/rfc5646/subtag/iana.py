@@ -8,19 +8,15 @@ import re
 from collections import ChainMap
 from collections.abc import Iterator
 from collections.abc import Mapping
-from dataclasses import dataclass
 from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 from typing import NamedTuple
 
-from rfc5646.language import iso639_1
-from rfc5646.language import iso639_2
-from rfc5646.language import iso639_3
-from rfc5646.language import iso639_5
+from rfc5646.subtag import language as language_subtags
 from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag import script as script_subtags
-from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH
+from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH as BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
 from rfc5646.subtag._registry import RegistryCollection as RegistryCollection
@@ -34,6 +30,11 @@ from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
+from rfc5646.subtag.language import LANGUAGE_SYNTAX
+from rfc5646.subtag.language import (
+    ISO639SupplementalLanguage as ISO639SupplementalLanguage,
+)
+from rfc5646.subtag.language import LanguageSubtag as LanguageSubtag
 from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
 from rfc5646.subtag.private_use import PrivateUseCollection
 from rfc5646.subtag.private_use import build_private_use_suffix
@@ -47,69 +48,6 @@ from rfc5646.subtag.variant import VariantSubtag as VariantSubtag
 if TYPE_CHECKING:
     from rfc5646.subtag.extension.t import TransformedExtension
     from rfc5646.subtag.extension.u import LocaleExtension
-
-
-@dataclass(frozen=True, slots=True)
-class ISO639SupplementalLanguage:
-    """
-    Store a published ISO 639 assignment absent from the local tables.
-    """
-
-    code: str
-    name: str
-    scope: str
-
-
-# https://mailarchive.ietf.org/arch/msg/ietf-languages/5omw-R9Mf1vricd2N0DDDXR4K5A/
-_ASW = ISO639SupplementalLanguage(
-    code='asw', name='Australian Indigenous Sign Languages', scope='collective'
-)
-
-
-class LanguageSubtag(_Subtag):
-    """
-    Represent a primary language subtag.
-    """
-
-    __slots__ = ()
-    type = 'language'
-
-    @property
-    def language(
-        self,
-    ) -> (
-        iso639_1.ISO6391Language
-        | iso639_2.ISO6392Language
-        | iso639_3.ISO6393Language
-        | iso639_5.ISO6395LanguageGroup
-        | iso639_1.ISO6391Retirement
-        | iso639_2.ISO6392Retirement
-        | iso639_3.ISO6393Retirement
-        | ISO639SupplementalLanguage
-    ):
-        """
-        Return the ISO 639 record for the original primary subtag.
-        """
-        code = self.code.lower()
-        if len(code) == 2:
-            sources = (iso639_1.LANGUAGES, iso639_1.RETIREMENTS)
-        elif len(code) == 3:
-            sources = (
-                iso639_2.LANGUAGES,
-                iso639_3.LANGUAGES,
-                iso639_5.LANGUAGES,
-                iso639_2.RETIREMENTS,
-                iso639_3.RETIREMENTS,
-            )
-        else:
-            sources = ()
-        for source in sources:
-            record = source.get(code)
-            if record is not None and record.code == code:
-                return record
-        if code == _ASW.code:
-            return _ASW
-        raise ValueError(f'No ISO 639 language record for {self.code}.')
 
 
 class ExtlangSubtag(_Subtag):
@@ -148,9 +86,7 @@ class IanaSubtagRegistry:
         """
         Set up lazy collections for the bundled registry.
         """
-        self.languages = RegistryCollection(
-            _load_bundled_registry, LanguageSubtag, validate=self._validate_language
-        )
+        self.languages = language_subtags.LANGUAGES
         self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
         self.scripts = script_subtags.SCRIPTS
         self.regions = region_subtags.REGIONS
@@ -159,12 +95,6 @@ class IanaSubtagRegistry:
             _load_bundled_registry, GrandfatheredTag
         )
         self.redundant = RegistryCollection(_load_bundled_registry, RedundantTag)
-
-    def _validate_language(self, entry: LanguageSubtag) -> None:
-        try:
-            entry.language
-        except ValueError as error:
-            raise ValueError(f'{BUNDLED_REGISTRY_PATH}: {error}') from error
 
 
 _registry = IanaSubtagRegistry()
@@ -177,7 +107,8 @@ REDUNDANT = _registry.redundant
 
 
 _TAG_PATTERN = re.compile(
-    r'([a-z]{2,8})(?:-([a-z]{3}))?'
+    rf'({LANGUAGE_SYNTAX})'
+    r'(?:-([a-z]{3}))?'
     rf'(?:-({SCRIPT_SYNTAX}))?'
     rf'(?:-({REGION_SYNTAX}))?'
     rf'((?:-{VARIANT_SYNTAX})*)'
@@ -204,18 +135,6 @@ class _TagParts(NamedTuple):
     private_use: str
 
 
-@dataclass(frozen=True, slots=True)
-class TagComponents:
-    """
-    Hold the explicit language used for tag filtering.
-
-    Attributes:
-        language: Lowercase language code or `None` when absent.
-    """
-
-    language: str | None
-
-
 class LanguageTag:
     """
     Inspect, validate and render an RFC 5646 language tag.
@@ -232,7 +151,7 @@ class LanguageTag:
     Attributes:
         canonicalize: Whether `str()` canonicalizes the entire tag, including
             extensions, without changing the preferences of nested objects.
-        components: Explicit language of a valid tag, if present.
+        language: Original primary language record or candidate, if present.
         script: Original script or `None` when absent.
         region: Original region or `None` when absent.
         variants: Read-only mapping of variant codes to records.
@@ -247,7 +166,7 @@ class LanguageTag:
         >>> tag.is_valid, str(tag), tag.private_use[0].code
         (True, 'en-US-x-lab7', 'Lab7')
         >>> local = LanguageTag(private_use=('Lab7', 'Draft'))
-        >>> local.components.language is None
+        >>> local.language is None
         True
         >>> str(local)
         'x-lab7-draft'
@@ -300,6 +219,7 @@ class LanguageTag:
             private_use,
         )
         self._has_complete_tag_input = tag is not None
+        self._language_code = language
         self._script_code = script
         self._region_code = region
         self._variant_codes = None if variants is None else tuple(variants)
@@ -393,6 +313,58 @@ class LanguageTag:
         if self._is_private_use_only or self._is_grandfathered:
             return None
         return self._parts
+
+    @property
+    def language(self) -> LanguageSubtag | None:
+        """
+        Look up the original primary language before canonicalization.
+
+        This read-only property caches the
+        [`LanguageSubtag`][rfc5646.subtag.language.LanguageSubtag] even if a
+        later component makes the tag invalid. Use `tag.language.code` for
+        the original identifier and
+        [`reference`][rfc5646.subtag.language.LanguageSubtag.reference] for
+        its exact ISO 639 record. Rendering can replace the whole tag or
+        promote an extended language without changing this property.
+
+        Returns:
+            The shared IANA record in registry casing, or a candidate retaining
+                the supplied spelling. An explicit `language=` value stays one
+                candidate even when malformed. Missing languages, private-use-only
+                tags, grandfathered tags starting with `i-` and unparseable complete
+                tags return `None`. Other grandfathered tags expose their first
+                language. An explicit `und` is a registered language.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('IW-IL')
+            >>> tag.language.code, tag.language.reference.code, str(tag)
+            ('iw', 'iw', 'he-IL')
+            >>> LanguageTag('en-rozaj').language.code
+            'en'
+            >>> LanguageTag('i-klingon').language is None
+            True
+            >>> LanguageTag('art-lojban').language.code
+            'art'
+        """
+        return self._language
+
+    @cached_property
+    def _language(self) -> LanguageSubtag | None:
+        """
+        Preserve explicit component boundaries and whole-tag registrations.
+        """
+        code = self._language_code
+        if code is None and self._is_grandfathered and self._valid_shape:
+            code = self._tag.partition('-')[0]
+            if code.lower() == 'i':
+                return None
+        elif self._has_complete_tag_input:
+            parts = self._parts
+            if parts is None:
+                return None
+            code = parts.language
+        return LanguageSubtag._from_code(code) if code is not None else None
 
     @property
     def script(self) -> script_subtags.ScriptSubtag | None:
@@ -604,10 +576,10 @@ class LanguageTag:
         parts = self._parts
         if parts is None or (parts.private_use and not self.private_use.is_valid):
             return False
-        language = parts.language.lower()
-        extlang = parts.extlang.lower()
-        if language not in LANGUAGES:
+        language = self.language
+        if language is None or not language.is_valid:
             return False
+        extlang = parts.extlang.lower()
         script = self.script
         if script is not None and not script.is_valid:
             return False
@@ -616,7 +588,7 @@ class LanguageTag:
             return False
         if extlang:
             entry = EXTLANGS.get(extlang)
-            if entry is None or language not in entry.prefixes:
+            if entry is None or language.code.lower() not in entry.prefixes:
                 return False
         if not self.variants.is_valid:
             return False
@@ -627,27 +599,6 @@ class LanguageTag:
             key in self.extensions and self.extensions[key].is_valid
             for key in singletons
         )
-
-    @property
-    def components(self) -> TagComponents:
-        """
-        Return the explicit language of a valid tag.
-
-        Use [`script`][LanguageTag.script], [`region`][LanguageTag.region] and
-        [`private_use`][LanguageTag.private_use] for the original subtags.
-
-        Returns:
-            [`TagComponents`][TagComponents] with the lowercase language, or
-                `None` in its language field for grandfathered and private-use-only
-                tags.
-
-        Raises:
-            ValueError: The language tag is invalid.
-        """
-        if not self.is_valid:
-            raise ValueError(f'Invalid language tag: {self._tag!r}.')
-        parts = self._core_parts
-        return TagComponents(parts.language.lower() if parts else None)
 
     def __str__(self) -> str:
         """
@@ -701,9 +652,9 @@ class LanguageTag:
         if resolved._is_private_use_only:
             return str(resolved)
         parts = resolved._parts
-        if parts is None:
+        primary = resolved.language
+        if parts is None or primary is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        language = parts.language.lower()
         extlang = parts.extlang.lower()
         extensions = parts.extensions.lower()
         script = resolved.script
@@ -715,11 +666,11 @@ class LanguageTag:
         if region is not None:
             region_part = str(region) if canonicalize else region.code.upper()
         variants = resolved.variants
-        variant_part = '-'.join(variants)
         if canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
-                language, extlang = preferred, ''
-            language = _preferred_code(language, LANGUAGES)
+                primary = LanguageSubtag._from_code(preferred)
+                extlang = ''
+            language = primary.canonical_code
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{resolved.extensions[key]._render(canonicalize=canonicalize)}'
@@ -727,6 +678,9 @@ class LanguageTag:
                 else f'-{key}{payload}'
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
             )
+        else:
+            language = primary.code.lower()
+            variant_part = '-'.join(variants)
         suffix = extensions
         if parts.private_use:
             suffix += f'-{resolved.private_use}'
@@ -739,8 +693,8 @@ class LanguageTag:
             variant_part,
         )
         if canonicalize and script_part:
-            entry = LANGUAGES.get(language)
-            if entry is not None and script_part == entry.suppress_script:
+            entry = language_subtags.LANGUAGES.get(language)
+            if entry is not None and entry.suppresses_script(script_part):
                 # A variant prefix can require the language's default script.
                 without_script = '-'.join(filter(None, prefix + trailing)) + suffix
                 if LanguageTag(without_script).is_valid:
