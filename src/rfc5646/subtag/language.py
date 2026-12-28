@@ -57,6 +57,32 @@ LanguageReference: TypeAlias = (
 )
 
 
+def _is_language_code(code: str) -> bool:
+    """
+    Check primary language syntax before any case conversion or lookup.
+
+    Args:
+        code: Candidate in its original spelling.
+
+    Returns:
+        True for two through eight ASCII letters, regardless of registration.
+    """
+    return _LANGUAGE_PATTERN.fullmatch(code) is not None
+
+
+def _lookup_registration(code: str) -> LanguageSubtag | None:
+    """
+    Look up the original primary language without following preferred values.
+
+    Args:
+        code: Candidate in its original spelling.
+
+    Returns:
+        The shared IANA record or None for malformed or unregistered codes.
+    """
+    return LANGUAGES.get(code) if _is_language_code(code) else None
+
+
 def _resolve_reference(code: str) -> LanguageReference:
     """
     Look up an original identifier without accepting alternate codes.
@@ -70,7 +96,7 @@ def _resolve_reference(code: str) -> LanguageReference:
     Raises:
         ValueError: No exact ISO 639 record exists for the identifier.
     """
-    if _LANGUAGE_PATTERN.fullmatch(code):
+    if _is_language_code(code):
         key = code.lower()
         if len(key) == 2:
             sources = (
@@ -120,32 +146,21 @@ class LanguageSubtag(_Subtag):
         Returns:
             The shared registration or a candidate preserving the input.
         """
-        if _LANGUAGE_PATTERN.fullmatch(code):
-            entry = LANGUAGES.get(code)
-            if entry is not None:
-                return entry
-        return cls(code)
+        return _lookup_registration(code) or cls(code)
 
     @property
     def is_well_formed(self) -> bool:
         """
         Check for two through eight ASCII letters without consulting IANA.
         """
-        return _LANGUAGE_PATTERN.fullmatch(self.code) is not None
-
-    @property
-    def _registration(self) -> LanguageSubtag | None:
-        """
-        Return the original IANA record, excluding malformed identifiers.
-        """
-        return LANGUAGES.get(self.code) if self.is_well_formed else None
+        return _is_language_code(self.code)
 
     @property
     def is_valid(self) -> bool:
         """
         Check for a well-formed original identifier registered with IANA.
         """
-        return self._registration is not None
+        return _lookup_registration(self.code) is not None
 
     @property
     def canonical_code(self) -> str:
@@ -178,7 +193,7 @@ class LanguageSubtag(_Subtag):
         """
         Apply the default individual scope only to registered languages.
         """
-        entry = self._registration
+        entry = _lookup_registration(self.code)
         if entry is None:
             return None
         return entry.scope or 'individual'
@@ -223,7 +238,7 @@ class LanguageSubtag(_Subtag):
         """
         Return the shared IANA macrolanguage record, if one is listed.
         """
-        entry = self._registration
+        entry = _lookup_registration(self.code)
         if entry is None or entry.macrolanguage is None:
             return None
         return LANGUAGES.get(entry.macrolanguage)
@@ -239,7 +254,7 @@ class LanguageSubtag(_Subtag):
             True for a matching script. The enclosing tag decides whether
                 omitting the script would preserve validity.
         """
-        entry = self._registration
+        entry = _lookup_registration(self.code)
         return (
             entry is not None
             and entry.suppress_script is not None

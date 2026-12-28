@@ -81,6 +81,9 @@ class LanguageSyntaxTests(TestCase):
                 candidate = language.LanguageSubtag(code)
                 self.assertFalse(candidate.is_well_formed)
                 self.assertFalse(candidate.is_valid)
+                self.assertEqual(iana.LanguageTag(language=code).language, candidate)
+                with self.assertRaises(ValueError):
+                    _ = candidate.reference
                 with self.assertRaises(ValueError):
                     str(candidate)
 

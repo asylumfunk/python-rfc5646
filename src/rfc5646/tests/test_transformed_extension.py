@@ -38,6 +38,20 @@ class TransformedLanguageTests(TestCase):
                     self.assertEqual(source.language.code, code)
                     self.assertFalse(source.is_valid)
 
+    def test_only_short_source_languages_allow_an_extended_language(self) -> None:
+        """
+        Apply the source length restriction independently of prefix registration.
+        """
+        for length in range(2, 9):
+            with self.subTest(length=length):
+                code = 'ABCDEFGH'[:length]
+                for source in (
+                    TransformedLanguageTag(code + '-CMN'),
+                    TransformedLanguageTag(language=code, extlang='CMN'),
+                ):
+                    self.assertEqual(source.is_well_formed, length <= 3)
+                    self.assertFalse(source.is_valid)
+
     def test_excluded_source_components_do_not_supply_a_language(self) -> None:
         """
         Preserve recognizable primary records even when source syntax fails.

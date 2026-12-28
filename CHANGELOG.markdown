@@ -45,6 +45,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Share primary language syntax checks across IANA and ISO lookups. Reuse
+  parsed language codes for transformed source validation and the original
+  language record when rendering tags without a language replacement.
 - Replace `LanguageTag.components` and `TagComponents` with
   `LanguageTag.language`. Use `tag.language.code` when a language is present.
 - Share the lazy IANA language collection across registry instances.

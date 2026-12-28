@@ -635,9 +635,9 @@ class LanguageTag:
         if resolved._is_private_use_only:
             return str(resolved)
         parts = resolved._parts
-        if parts is None:
+        primary = resolved.language
+        if parts is None or primary is None:
             raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        language = parts.language.lower()
         extlang = parts.extlang.lower()
         extensions = parts.extensions.lower()
         script = resolved.script
@@ -649,11 +649,11 @@ class LanguageTag:
         if region is not None:
             region_part = str(region) if canonicalize else region.code.upper()
         variants = resolved.variants
-        variant_part = '-'.join(variants)
         if canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):
-                language, extlang = preferred, ''
-            language = LanguageSubtag._from_code(language).canonical_code
+                primary = LanguageSubtag._from_code(preferred)
+                extlang = ''
+            language = primary.canonical_code
             variant_part = str(variants)
             extensions = ''.join(
                 f'-{resolved.extensions[key]._render(canonicalize=canonicalize)}'
@@ -661,6 +661,9 @@ class LanguageTag:
                 else f'-{key}{payload}'
                 for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
             )
+        else:
+            language = primary.code.lower()
+            variant_part = '-'.join(variants)
         suffix = extensions
         if parts.private_use:
             suffix += f'-{resolved.private_use}'
