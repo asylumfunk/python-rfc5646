@@ -23,7 +23,10 @@ def expand_alpha_range(code: str, *, width: int) -> Iterator[str]:
     Raises:
         ValueError: A range has malformed or reversed endpoints.
     """
-    first, separator, last = code.partition('..' if '..' in code else '-')
+    delimiter = '-'
+    if '..' in code:
+        delimiter = '..'
+    first, separator, last = code.partition(delimiter)
     if not separator:
         yield code
         return
@@ -41,4 +44,6 @@ def expand_alpha_range(code: str, *, width: int) -> Iterator[str]:
     for letters in product(ascii_lowercase, repeat=width):
         candidate = ''.join(letters)
         if first <= candidate <= last:
-            yield candidate.upper() if code.isupper() else candidate
+            if code.isupper():
+                candidate = candidate.upper()
+            yield candidate

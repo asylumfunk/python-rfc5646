@@ -107,7 +107,7 @@ class PullRequestTests(TestCase):
                 'PATH': f'{self.root}:{environ["PATH"]}',
                 'BASE_BRANCH': 'main',
                 'GH_REPO': 'test/repo',
-                'GITHUB_ACTIONS': 'true' if actions else 'false',
+                'GITHUB_ACTIONS': str(actions).lower(),
                 'GH_LOG': str(self.log),
                 'OPEN_PR': existing_pr,
             },
@@ -734,7 +734,10 @@ class PullRequestTests(TestCase):
         new = self.repo / 'new-notes.markdown'
         for change in ('staged', 'unstaged', 'untracked'):
             with self.subTest(change=change):
-                path = new if change == 'untracked' else tracked
+                if change == 'untracked':
+                    path = new
+                else:
+                    path = tracked
                 path.write_text(f'{change} local work\n')
                 if change == 'staged':
                     self.git('add', 'unrelated')
@@ -1482,6 +1485,15 @@ class MergeRequestTests(TestCase):
         """
         Leave the remote branch untouched when preparation becomes invalid.
         """
+
+        def run_git(command: str, *args: str, **kwargs: object) -> str:
+            """
+            Report a conflicting file only for the simulated failed merge.
+            """
+            if conflict and command == 'diff':
+                return 'application.py'
+            return ''
+
         for conflict in (False, True):
             with (
                 self.subTest(conflict=conflict),
@@ -1490,12 +1502,7 @@ class MergeRequestTests(TestCase):
                     'pull_request.remote_branch_tip',
                     side_effect=('', 'new-production', 'target'),
                 ),
-                patch(
-                    'pull_request.git',
-                    side_effect=lambda *args, **kwargs: (
-                        'application.py' if conflict and args[0] == 'diff' else ''
-                    ),
-                ) as git,
+                patch('pull_request.git', side_effect=run_git) as git,
                 patch(
                     'pull_request.subprocess.run',
                     return_value=CompletedProcess(('git', 'merge'), int(conflict)),
@@ -1771,11 +1778,16 @@ class MergeRequestTests(TestCase):
         ):
             for recover in (False, True):
                 existing = {'number': 1, 'title': 'Title', 'body': 'Manual description'}
+                responses = [
+                    existing,
+                ]
+                if recover:
+                    responses.insert(0, None)
                 with (
                     self.subTest(branch=branch, recover=recover),
                     patch(
                         'pull_request.find_open_pull_requests',
-                        side_effect=(None, existing) if recover else (existing,),
+                        side_effect=responses,
                     ),
                     patch(
                         'pull_request.create_pull_request',
@@ -1913,7 +1925,7 @@ class MergeRequestTests(TestCase):
                         environ,
                         {
                             **variables,
-                            'GITHUB_ACTIONS': 'true' if author else 'false',
+                            'GITHUB_ACTIONS': str(bool(author)).lower(),
                         },
                     ),
                     patch('pull_request.get_approved_pull_request', return_value=pr),

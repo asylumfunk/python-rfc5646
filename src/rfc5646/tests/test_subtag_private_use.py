@@ -296,7 +296,10 @@ class PrivateUseTests(TestCase):
                 None,
                 'en',
             ):
-                prefix = '' if language is None else 'en-'
+                if language is None:
+                    prefix = ''
+                else:
+                    prefix = 'en-'
                 tags = (
                     LanguageTag(f'{prefix}X-{payload}'),
                     LanguageTag(language=language, private_use=codes),

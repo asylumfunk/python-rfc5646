@@ -242,7 +242,10 @@ def _load_scripts() -> Registry:
                 f'{BUNDLED_REGISTRY_PATH}: non-ASCII script identifier {code!r}.'
             )
         for expanded in expand_alpha_range(code, width=4):
-            entry_code = expanded.title() if expanded != code else code
+            if expanded != code:
+                entry_code = expanded.title()
+            else:
+                entry_code = code
             key = entry_code.lower()
             if key in seen:
                 raise ValueError(

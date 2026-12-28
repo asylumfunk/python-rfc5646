@@ -61,7 +61,9 @@ class ISO6392Language:
         Resolve the published ISO 639-2 classification for this group code.
         """
         group = iso639_5.LANGUAGES.get(self.code)
-        return group._iso639_2_group_type if group is not None else None
+        if group is not None:
+            return group._iso639_2_group_type
+        return None
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6392Language]:
@@ -136,7 +138,9 @@ class ISO6392Retirement:
         """
         Return the current successor when it is available.
         """
-        return LANGUAGES.get(self._successor_code) if self._successor_code else None
+        if self._successor_code:
+            return LANGUAGES.get(self._successor_code)
+        return None
 
 
 def _load_retirements(
@@ -176,13 +180,18 @@ def lookup_language_at(
     if not re.fullmatch(r'[a-z]{3}', code):
         return None
     retirement = RETIREMENTS.get(code)
+    retired = None
+    if retirement is not None:
+        retired = retirement.effective
     if not is_effective_on(
         on_date,
         added=common.index_iso6392_addition_dates(alpha2=False).get(code),
-        retired=retirement.effective if retirement is not None else None,
+        retired=retired,
     ):
         return None
-    return retirement if retirement is not None else LANGUAGES.get(code)
+    if retirement is not None:
+        return retirement
+    return LANGUAGES.get(code)
 
 
 def lookup_name_at(code: str, on_date: date) -> str | None:
@@ -202,4 +211,6 @@ def resolve_language(code: str) -> ISO6392Language | None:
     if (language := LANGUAGES.get(code)) is not None:
         return language
     retirement = RETIREMENTS.get(code)
-    return retirement.replacement if retirement is not None else None
+    if retirement is not None:
+        return retirement.replacement
+    return None

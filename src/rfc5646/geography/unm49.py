@@ -85,14 +85,18 @@ class UNM49Country:
         """
         Resolve the region when the country has a region code.
         """
-        return REGIONS[self._region_code] if self._region_code else None
+        if self._region_code:
+            return REGIONS[self._region_code]
+        return None
 
     @property
     def subregion(self) -> 'SubRegion | None':
         """
         Resolve the subregion when the country has a subregion code.
         """
-        return SUBREGIONS[self._subregion_code] if self._subregion_code else None
+        if self._subregion_code:
+            return SUBREGIONS[self._subregion_code]
+        return None
 
     @property
     def intermediate_region(self) -> 'IntermediateRegion | None':
@@ -217,7 +221,9 @@ class _GeographicNode:
         """
         from rfc5646.subtag.region import REGIONS
 
-        return REGIONS.get(self.code) if self.code else None
+        if self.code:
+            return REGIONS.get(self.code)
+        return None
 
     @property
     def children(self) -> CountryCollection['_GeographicNode']:

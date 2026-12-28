@@ -76,7 +76,9 @@ class ISO6395LanguageGroup:
         # The published path ends with this group's own code.
         if ancestors[-1] == self.code:
             ancestors.pop()
-        return LANGUAGES.get(ancestors[-1]) if ancestors else None
+        if ancestors:
+            return LANGUAGES.get(ancestors[-1])
+        return None
 
     @property
     def children(self) -> 'tuple[ISO6395LanguageGroup, ...]':

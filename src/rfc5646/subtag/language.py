@@ -130,7 +130,9 @@ def _lookup_registration(code: str) -> LanguageSubtag | None:
         The shared IANA record or `None` for malformed or unregistered codes.
             Malformed codes skip registry access.
     """
-    return LANGUAGES.get(code) if _is_language_code(code) else None
+    if _is_language_code(code):
+        return LANGUAGES.get(code)
+    return None
 
 
 def _resolve_reference(code: str) -> LanguageReference:

@@ -222,7 +222,10 @@ class LanguageTag:
         self._language_code = language
         self._script_code = script
         self._region_code = region
-        self._variant_codes = None if variants is None else tuple(variants)
+        if variants is None:
+            self._variant_codes = None
+        else:
+            self._variant_codes = tuple(variants)
         self._variant_prefix = tuple(filter(None, components[:4]))
         self._private_use_codes = tuple(private_use or ())
         if tag is not None:
@@ -364,7 +367,9 @@ class LanguageTag:
             if parts is None:
                 return None
             code = parts.language
-        return LanguageSubtag._from_code(code) if code is not None else None
+        if code is not None:
+            return LanguageSubtag._from_code(code)
+        return None
 
     @property
     def script(self) -> script_subtags.ScriptSubtag | None:
@@ -497,9 +502,10 @@ class LanguageTag:
         Return cached extension objects indexed by singleton.
         """
         parts = self._parts
-        return ExtensionCollection(
-            _EXTENSION_BLOCK.findall(parts.extensions.lower()) if parts else [],
-        )
+        blocks = []
+        if parts:
+            blocks = _EXTENSION_BLOCK.findall(parts.extensions.lower())
+        return ExtensionCollection(blocks)
 
     @cached_property
     def _is_private_use_only(self) -> bool:
@@ -648,7 +654,10 @@ class LanguageTag:
             tag = _preferred_code(tag, ChainMap(GRANDFATHERED, REDUNDANT))
         if (whole := GRANDFATHERED.get(tag)) is not None:
             return whole.code
-        resolved = self if tag == self._tag else LanguageTag(tag)
+        if tag == self._tag:
+            resolved = self
+        else:
+            resolved = LanguageTag(tag)
         if resolved._is_private_use_only:
             return str(resolved)
         parts = resolved._parts
@@ -660,11 +669,17 @@ class LanguageTag:
         script = resolved.script
         script_part = ''
         if script is not None:
-            script_part = str(script) if canonicalize else script.code.title()
+            if canonicalize:
+                script_part = str(script)
+            else:
+                script_part = script.code.title()
         region = resolved.region
         region_part = ''
         if region is not None:
-            region_part = str(region) if canonicalize else region.code.upper()
+            if canonicalize:
+                region_part = str(region)
+            else:
+                region_part = region.code.upper()
         variants = resolved.variants
         if canonicalize:
             if extlang and (preferred := EXTLANGS[extlang].preferred_value):

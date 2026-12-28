@@ -168,7 +168,9 @@ def project_version(document: dict[str, object]) -> str:
     Read and validate the version in parsed project metadata.
     """
     project = document.get('project')
-    value = project.get('version') if isinstance(project, dict) else None
+    value = None
+    if isinstance(project, dict):
+        value = project.get('version')
     if not isinstance(value, str):
         raise ValueError('Missing or invalid project.version.')
     parse_version(value)
@@ -302,7 +304,9 @@ def format_tag_message(tag: str, ref: str = 'HEAD') -> str:
         flags=re.M,
     )
     subject = TAG_MESSAGE_SUBJECT_FORMAT.format(tag=tag)
-    return TAG_MESSAGE_FORMAT.format(subject=subject, notes=notes) if notes else subject
+    if notes:
+        return TAG_MESSAGE_FORMAT.format(subject=subject, notes=notes)
+    return subject
 
 
 def resolve_release_commit(tag: str) -> str:
@@ -351,15 +355,14 @@ def get_release_history(ref: str = 'HEAD') -> tuple[str, list[str]]:
     tags = git('tag', '--merged', revision).decode().splitlines()
     stable = [tag for tag in tags if re.fullmatch(VERSION_TAG_PATTERN, tag)]
     tag = max(stable, key=lambda item: parse_version(item[1:]), default='')
-    selection = (
-        TAG_REVISION_RANGE_FORMAT.format(tag=tag, revision=revision)
-        if tag
-        else revision
-    )
+    if tag:
+        selection = TAG_REVISION_RANGE_FORMAT.format(tag=tag, revision=revision)
+        version = tag[1:]
+    else:
+        selection = revision
+        version = '0.0.0'
     messages = git('log', '-z', '--format=%B', selection).decode().split('\0')
-    return tag[1:] if tag else '0.0.0', [
-        message for message in messages if message.strip()
-    ]
+    return version, [message for message in messages if message.strip()]
 
 
 def commit_bump_level(message: str) -> int:
@@ -510,7 +513,10 @@ def replace_unreleased_section(
     if section:
         return body[: section.start()] + entry + body[section.end() :]
     heading = re.search(r'^## ', body, re.M)
-    index = heading.start() if heading else len(body)
+    if heading:
+        index = heading.start()
+    else:
+        index = len(body)
     return body[:index].rstrip() + '\n\n' + entry + body[index:]
 
 
@@ -521,11 +527,16 @@ def synchronize_changelog(root: str, ci: str) -> str:
     _, root_links, root_sections = parse_changelog(root)
     ci_body, ci_links, ci_sections = parse_changelog(ci)
     indexed = index_changelog_sections(ci_sections)
-    intro = ci_body[: ci_sections[0].start()] if ci_sections else ci_body
+    if ci_sections:
+        intro = ci_body[: ci_sections[0].start()]
+    else:
+        intro = ci_body
     sections = []
     for section in root_sections:
         existing = indexed.get(section['version'])
-        notes = existing['notes'].strip() if existing else ''
+        notes = ''
+        if existing:
+            notes = existing['notes'].strip()
         sections.append(f'{section["heading"]}\n\n{notes}'.rstrip())
     links = [
         link
@@ -565,13 +576,18 @@ def prepare_changelog(
     """
     Prepare a dated changelog with independently selected fallback notes.
     """
-    text = path.read_text() if path.exists() else '# Changelog\n'
+    if path.exists():
+        text = path.read_text()
+    else:
+        text = '# Changelog\n'
     body, links, sections = parse_changelog(text)
     indexed = index_changelog_sections(sections)
     if value in indexed:
         raise ValueError(f'Changelog already contains {value}.')
     unreleased = indexed.get('Unreleased')
-    notes = unreleased['notes'] if unreleased else ''
+    notes = ''
+    if unreleased:
+        notes = unreleased['notes']
     notes = re.sub(
         r'^### [^\n]*(?:\n[^\S\n]*)*(?=^### |\Z)', '', notes, flags=re.M
     ).strip()
@@ -587,11 +603,10 @@ def prepare_changelog(
         'Repository'
     ]
     links = [link for link in links if not link.startswith('[Unreleased]:')]
-    release_url = (
-        f'{repository}/compare/v{previous}...v{value}'
-        if previous != '0.0.0'
-        else f'{repository}/releases/tag/v{value}'
-    )
+    if previous != '0.0.0':
+        release_url = f'{repository}/compare/v{previous}...v{value}'
+    else:
+        release_url = f'{repository}/releases/tag/v{value}'
     links[:0] = [
         f'[Unreleased]: {repository}/compare/v{value}...HEAD',
         f'[{value}]: {release_url}',
@@ -647,8 +662,13 @@ def reconcile_changelog(
     _, _, target_entries = parse_changelog(destination)
     production_sections = index_changelog_sections(published_entries)
     target_sections = index_changelog_sections(target_entries)
-    section = target_sections.get(pending if candidate else 'Unreleased')
-    notes = section['notes'].strip() if section else ''
+    if candidate:
+        section = target_sections.get(pending)
+    else:
+        section = target_sections.get('Unreleased')
+    notes = ''
+    if section:
+        notes = section['notes'].strip()
     if not candidate:
         released = [
             section['notes']
@@ -657,7 +677,10 @@ def reconcile_changelog(
         ]
         notes = remove_published_notes(notes, released)
     unreleased = production_sections.get('Unreleased')
-    heading = unreleased['heading'] if unreleased else '## [Unreleased]'
+    if unreleased:
+        heading = unreleased['heading']
+    else:
+        heading = '## [Unreleased]'
     entry = f'{heading}\n\n{notes}'.rstrip() + '\n\n'
     body = replace_unreleased_section(body, unreleased, entry)
     return body, links
@@ -730,11 +753,10 @@ def reconcile_release_metadata(production: str, target: str, candidate: bool) ->
         synchronize_changelog(CHANGELOG_PATH.read_text(), CI_CHANGELOG_PATH.read_text())
     )
     if candidate:
-        value = (
-            pending
-            if parse_version(pending) > parse_version(current)
-            else next_version(VersionBumpMode.PATCH, production)
-        )
+        if parse_version(pending) > parse_version(current):
+            value = pending
+        else:
+            value = next_version(VersionBumpMode.PATCH, production)
         update_version(value)
         update_changelog(value, production)
 

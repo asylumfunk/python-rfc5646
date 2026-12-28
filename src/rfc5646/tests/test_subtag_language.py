@@ -624,7 +624,10 @@ class LanguageCanonicalizationTests(TestCase):
                 self.assertEqual(entry.suppress_script, script or None)
                 if script:
                     self.assertTrue(entry.suppresses_script(script.swapcase()))
-                other = 'Cyrl' if script == 'Latn' else 'Latn'
+                if script == 'Latn':
+                    other = 'Cyrl'
+                else:
+                    other = 'Latn'
                 self.assertFalse(entry.suppresses_script(other))
 
     def test_script_omission_respects_alternative_and_required_prefixes(self) -> None:
@@ -978,7 +981,10 @@ class LanguageTagLanguageTests(TestCase):
         records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['grandfathered']
         for source, fields in records.items():
             code = source.partition('-')[0]
-            expected = None if code == 'i' else language.LANGUAGES[code]
+            if code == 'i':
+                expected = None
+            else:
+                expected = language.LANGUAGES[code]
             target = iana.registry_value(fields, 'Preferred-Value') or source
             for tag in (
                 iana.LanguageTag(source.upper()),

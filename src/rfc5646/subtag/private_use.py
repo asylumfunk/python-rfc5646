@@ -251,4 +251,6 @@ def build_private_use_suffix(codes: Sequence[str]) -> str:
         The suffix including the leading hyphen, or an empty string
             when no codes were supplied.
     """
-    return '-x-' + '-'.join(codes) if codes else ''
+    if codes:
+        return '-x-' + '-'.join(codes)
+    return ''

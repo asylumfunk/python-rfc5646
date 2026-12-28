@@ -67,7 +67,9 @@ class ISO3166Country:
         """
         from rfc5646.subtag.region import REGIONS
 
-        return REGIONS.get(self._alpha2_code) if self._alpha2_code else None
+        if self._alpha2_code:
+            return REGIONS.get(self._alpha2_code)
+        return None
 
     @property
     def code(self) -> str:
@@ -161,11 +163,13 @@ def _load_reserved_codes(path: Path = RESERVED_PATH) -> dict[str, ISO3166Reserve
         if alpha2 == 'GF' and alpha3 == 'ASC':
             alpha2 = 'AC'
         numeric = record.get('numeric_code')
+        if numeric is not None:
+            numeric = str(numeric).zfill(3)
         rows.append(
             {
                 'alpha2_code': alpha2,
                 'alpha3_code': alpha3,
-                'numeric_code': str(numeric).zfill(3) if numeric is not None else None,
+                'numeric_code': numeric,
                 'name': record.get('short_name_lower_case')
                 or record.get('short_name')
                 or record.get('name'),
@@ -248,6 +252,9 @@ def parse_assignments(contents: bytes) -> dict[str, ISO3166Country]:
         independent = row['Independent'].lower()
         if independent not in ('true', 'false', ''):
             raise ValueError(f'Invalid ISO 3166-1 independence value for {alpha2}.')
+        is_independent = None
+        if independent:
+            is_independent = independent == 'true'
         name = row['Short Name']
         countries[alpha2] = ISO3166Country(
             _alpha2_code=alpha2,
@@ -257,7 +264,7 @@ def parse_assignments(contents: bytes) -> dict[str, ISO3166Country]:
             _short_name_lower_case=name,
             _full_name=row['Full Name'] or None,
             _remarks=row['Remarks'] or None,
-            _independent=(independent == 'true') if independent else None,
+            _independent=is_independent,
             _status='Officially assigned',
         )
         alpha3_codes.add(alpha3)

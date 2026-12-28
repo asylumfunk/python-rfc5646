@@ -44,9 +44,10 @@ def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6391Language]:
     """
     Select alpha-2 records, reusing the ISO 639-2 collection by default.
     """
-    source = (
-        iso639_2.LANGUAGES if path == DEFAULT_PATH else iso639_2.load_languages(path)
-    )
+    if path == DEFAULT_PATH:
+        source = iso639_2.LANGUAGES
+    else:
+        source = iso639_2.load_languages(path)
     languages: dict[str, ISO6391Language] = {}
     for record in source.values():
         if not record._alpha2:
@@ -86,7 +87,9 @@ class ISO6391Retirement:
         """
         Return the current ISO 639-1 successor when available.
         """
-        return LANGUAGES.get(self._successor_code) if self._successor_code else None
+        if self._successor_code:
+            return LANGUAGES.get(self._successor_code)
+        return None
 
 
 def _load_retirements(
@@ -106,8 +109,12 @@ def _load_retirements(
             alpha3 = language_common.iso6392_change_successor(
                 change.alpha3, change._notes
             )
-            language = iso639_2.LANGUAGES.get(alpha3) if alpha3 else None
-            successor = language._alpha2 if language else None
+            language = None
+            if alpha3:
+                language = iso639_2.LANGUAGES.get(alpha3)
+            successor = None
+            if language:
+                successor = language._alpha2
         for code in former_codes:
             retirements[code] = ISO6391Retirement(
                 code,
@@ -128,7 +135,12 @@ def lookup_language_at(
     Look up a literal alpha-2 code on a date using the documented code changes.
     """
     retirement = RETIREMENTS.get(code)
-    record = retirement if retirement is not None else LANGUAGES.get(code)
+    retired = None
+    if retirement is not None:
+        record = retirement
+        retired = retirement.effective
+    else:
+        record = LANGUAGES.get(code)
     if record is None:
         return None
     if is_effective_on(
@@ -136,7 +148,7 @@ def lookup_language_at(
         added=language_common.index_iso6392_addition_dates(alpha2=True).get(
             record.code
         ),
-        retired=retirement.effective if retirement is not None else None,
+        retired=retired,
     ):
         return record
     return None
@@ -168,4 +180,6 @@ def resolve_language(code: str) -> ISO6391Language | None:
     if (language := LANGUAGES.get(code)) is not None:
         return language
     retirement = RETIREMENTS.get(code)
-    return retirement.replacement if retirement is not None else None
+    if retirement is not None:
+        return retirement.replacement
+    return None
