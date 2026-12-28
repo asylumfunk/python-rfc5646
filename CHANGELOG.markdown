@@ -8,6 +8,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+
+### Changed
+
+
+### Fixed
+
+## [0.8.0] - 2026-12-28
+
+### Added
+
 - Document the [primary language API](docs/api/subtag-language.markdown)
   with [examples](src/rfc5646/subtag/README.markdown#primary-language-subtags)
   of registry casing, shared records and missing languages.
@@ -224,7 +234,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   ISO 3166-3, and UN M49.
 - Bundled script reference data from ISO 15924 and Unicode CLDR.
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.4.0...v0.5.0
