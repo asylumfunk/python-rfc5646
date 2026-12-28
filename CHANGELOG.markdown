@@ -8,11 +8,62 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Document the [primary language API](docs/api/subtag-language.markdown)
+  with [examples](src/rfc5646/subtag/README.markdown#primary-language-subtags)
+  of registry casing, shared records and missing languages.
+- Verify that primary language records load on demand and are shared across
+  registry instances and input casing. Check that ISO lookups are independent
+  of IANA and private-use-only tags consult neither registry.
+- Verify that Unicode locale attributes, keys and values cannot supply or
+  replace a primary language. Cover script and region preferences alongside
+  transformed sources and private use.
+- Verify that transformed sources and enclosing tags retain their original
+  primary languages across independent rendering preferences. Cover source
+  grammar restrictions, preferred values and script suppression.
+- Verify primary language extraction across every registered variant prefix.
+  Cover incompatible combinations, preferred values and script suppression.
+- Verify that extended language replacements preserve the original primary
+  language for every registered prefix. Cover chained replacements,
+  incompatible prefixes and unregistered extended languages.
+- Verify primary language canonicalization against IANA preferred values and
+  default scripts. Cover deprecated identifiers, replacement cycles and
+  variant prefixes that require a script.
+- Verify primary language extraction for every registered language,
+  grandfathered tag and redundant tag. Cover malformed input and explicit
+  component boundaries.
+- Verify every IANA language scope and macrolanguage link, including the
+  four special-purpose codes and all 520 private-use language identifiers.
+- Verify the original ISO 639 reference for every registered primary language,
+  including lookup precedence, retirements and the supplemental `asw` record.
+  Test that alternate codes never substitute for exact matches.
+- Check all 18,252 two- and three-letter primary language codes against the
+  bundled IANA snapshot. Test every ASCII character at each permitted position
+  and reject Unicode lookalikes.
+- Inspect primary language candidates with `LanguageSubtag(code)`. Check syntax,
+  IANA registration and scope, follow macrolanguage links, match default
+  scripts and render canonical language codes.
+- Preserve the spelling of unregistered candidates in `LanguageTag.language`
+  and expose the initial language of grandfathered tags except those starting
+  with `i-`.
 
 ### Changed
 
+- Share primary language syntax checks across IANA and ISO lookups. Reuse
+  parsed language codes for transformed source validation and the original
+  language record when rendering tags without a language replacement.
+- Replace `LanguageTag.components` and `TagComponents` with
+  `LanguageTag.language`.
+- Share the lazy IANA language collection across registry instances.
+  Rename `LanguageSubtag.language` to `.reference` and defer ISO 639 lookup
+  until that property is accessed.
+- Move primary language records and ISO 639 reference validation to
+  `rfc5646.subtag.language`. Both record classes remain available from
+  `rfc5646.subtag.iana`.
 
 ### Fixed
+
+- Reject malformed alphabetic range endpoints before case conversion so
+  Unicode lookalikes cannot expand into valid ASCII identifiers.
 
 ## [0.7.0] - 2026-12-27
 

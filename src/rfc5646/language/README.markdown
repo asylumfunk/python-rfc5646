@@ -9,7 +9,7 @@ The `rfc5646.language` package provides lookups for:
 For example, use `iso639_1.LANGUAGES['fr']`, `iso639_2.LANGUAGES['fre']`,
 `iso639_3.LANGUAGES['fra']`, or `iso639_5.LANGUAGES['roa']`. Use
 `.values()` to iterate over a collection. IANA primary language subtags link
-back to ISO records through `.language`.
+back to ISO records through `.reference`.
 [Language tags and IANA subtags](../subtag/README.markdown)
 
 ## ISO 639-1
@@ -128,7 +128,7 @@ candidates after a split.
   [Library of Congress change history](https://www.loc.gov/standards/iso639-2/php/code_changes_bycode.php?code_ID=513)
 - ISO 639 reclassified `asw` (Australian Indigenous Sign Languages) as a
   collective in October 2026. The local ISO tables omit the code, so
-  `iana.LANGUAGES['asw'].language` uses a supplemental ISO 639 record.
+  `iana.LANGUAGES['asw'].reference` uses a supplemental ISO 639 record.
   The overlap counts cover the source tables.
   [IETF language-subtag change record](https://mailarchive.ietf.org/arch/msg/ietf-languages/5omw-R9Mf1vricd2N0DDDXR4K5A/)
 - Macrolanguages omitted from ISO 639-2:

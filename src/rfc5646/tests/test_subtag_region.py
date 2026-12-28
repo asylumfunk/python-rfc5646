@@ -494,15 +494,14 @@ class RegionSubtagTests(TestCase):
             with self.assertRaises(AttributeError):
                 tag.region = None
 
-    def test_components_exclude_region(self) -> None:
+    def test_language_and_region_use_separate_registries(self) -> None:
         """
-        Expose only the explicit language through components.
+        Resolve both original identifiers independently.
         """
         tag = iana.LanguageTag('EN-latn-001')
         self.assertIs(tag.region, region.REGIONS['001'])
-        self.assertEqual(tag.components, iana.TagComponents('en'))
-        self.assertFalse(hasattr(tag.components, 'region'))
-        self.assertEqual(iana.LanguageTag('x-us').components, iana.TagComponents(None))
+        self.assertIs(tag.language, iana.LANGUAGES['en'])
+        self.assertIsNone(iana.LanguageTag('x-us').language)
 
     def test_region_respects_component_boundaries(self) -> None:
         """
