@@ -15,6 +15,9 @@ not authorize implementation of every step.
 
 ## Identify the requested action
 
+For planning, replanning, preparation or step-by-step initialization, read
+[Planning and preparation](references/planning.markdown).
+
 Resolve the issue from the request or the active workflow. Ask which issue
 to use if the context is ambiguous. Honor the current collaboration mode.
 In read-only mode, describe pending writes and leave the files unchanged.
