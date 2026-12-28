@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify that primary language records load on demand and are shared across
+  registry instances and input casing. Check that ISO lookups are independent
+  of IANA and private-use-only tags consult neither registry.
 - Verify that Unicode locale attributes, keys and values cannot supply or
   replace a primary language. Cover script and region preferences alongside
   transformed sources and private use.

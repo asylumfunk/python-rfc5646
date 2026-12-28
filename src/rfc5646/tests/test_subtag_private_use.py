@@ -13,6 +13,7 @@ from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
+from rfc5646.language.common import LanguageCollection
 from rfc5646.subtag import iana
 from rfc5646.subtag.iana import GRANDFATHERED
 from rfc5646.subtag.iana import LanguageTag
@@ -480,14 +481,15 @@ class PrivateUseTests(TestCase):
 
     def test_private_use_only_skips_registry_lookups(self) -> None:
         """
-        Inspect, validate and render either constructor form without IANA.
+        Inspect, validate and render either constructor form without IANA or ISO.
         """
         codes = (
             'x',
             'Example',
         )
-        with patch.object(
-            RegistryCollection, '__getitem__', side_effect=AssertionError
+        with (
+            patch.object(RegistryCollection, '__getitem__', side_effect=AssertionError),
+            patch.object(LanguageCollection, '__getitem__', side_effect=AssertionError),
         ):
             tags = (
                 LanguageTag('X-x-Example'),

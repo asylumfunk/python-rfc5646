@@ -6,6 +6,9 @@ from dataclasses import replace
 from itertools import product
 from string import ascii_letters
 from string import ascii_lowercase
+from subprocess import run
+from sys import executable
+from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -94,6 +97,76 @@ class LanguageSyntaxTests(TestCase):
                         self.assertEqual(
                             candidate.is_well_formed, character in ascii_letters
                         )
+
+
+class LanguageLoadingTests(TestCase):
+    """
+    Verify that IANA registration and ISO reference lookup load independently.
+    """
+
+    def test_first_language_lookup_loads_iana_without_resolving_iso(self) -> None:
+        """
+        Start with empty caches so earlier tests cannot hide eager loading.
+        """
+        program = dedent(
+            """
+            from unittest.mock import patch
+            from rfc5646.language.common import LanguageCollection
+
+            with patch.object(
+                LanguageCollection, '__getitem__', side_effect=AssertionError
+            ):
+                from rfc5646.subtag import _registry
+                from rfc5646.subtag import iana
+                from rfc5646.subtag import language
+
+                registry = iana.IanaSubtagRegistry()
+                tag = iana.LanguageTag(language='IW', script='Hebr')
+                assert language.LanguageSubtag('En').is_well_formed
+                assert not iana.LanguageTag(language='en-US').language.is_valid
+                assert _registry._load_bundled_registry.cache_info().misses == 0
+                assert '_entries' not in vars(registry.languages)
+
+                original = tag.language
+                assert _registry._load_bundled_registry.cache_info().misses == 1
+                assert original is registry.languages['iw']
+                assert original.is_individual
+                assert tag.is_valid
+                assert str(tag) == 'he'
+                assert _registry._load_bundled_registry.cache_info().misses == 1
+
+            from rfc5646.language import iso639_1
+            assert '_languages' not in vars(iso639_1.RETIREMENTS)
+            reference = original.reference
+            assert '_languages' in vars(iso639_1.RETIREMENTS)
+            assert reference is iso639_1.RETIREMENTS['iw']
+            """
+        )
+        run(
+            [
+                executable,
+                '-B',
+                '-c',
+                program,
+            ],
+            check=True,
+        )
+
+    def test_direct_iso_resolution_skips_iana_registration(self) -> None:
+        """
+        Resolve exact assignments and retirements without consulting IANA.
+        """
+        with patch.object(
+            iana.RegistryCollection, '__getitem__', side_effect=AssertionError
+        ):
+            self.assertIs(
+                language.LanguageSubtag('EnG').reference, iso639_2.LANGUAGES['eng']
+            )
+            self.assertIs(
+                language.LanguageSubtag('IW').reference, iso639_1.RETIREMENTS['iw']
+            )
+            with self.assertRaises(ValueError):
+                language.LanguageSubtag('zzzz').reference
 
 
 class LanguageReferenceTests(TestCase):
@@ -315,9 +388,15 @@ class LanguageSubtagTests(TestCase):
         """
         Retain the original record when rendering applies a replacement.
         """
+        first = iana.IanaSubtagRegistry()
+        second = iana.IanaSubtagRegistry()
         self.assertIs(iana.LANGUAGES, language.LANGUAGES)
-        self.assertIs(iana.IanaSubtagRegistry().languages, language.LANGUAGES)
-        original = language.LANGUAGES['iw']
+        self.assertIs(first.languages, language.LANGUAGES)
+        self.assertIs(second.languages, first.languages)
+        original = first.languages['iW']
+        self.assertEqual(original.code, 'iw')
+        self.assertIs(second.languages['IW'], original)
+        self.assertIs(language.LANGUAGES['iw'], original)
         for tag in (
             iana.LanguageTag('IW-IL'),
             iana.LanguageTag(language='Iw', region='IL'),
