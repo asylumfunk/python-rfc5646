@@ -42,25 +42,87 @@ assert str(source) == 'de-Latn-DE'
 
 ## Primary language subtags
 
-`tag.language` returns the original shared IANA record for a registered
-language. Unregistered candidates retain their spelling. An explicit
-`language=` argument stays a single candidate even when malformed.
-Private-use-only tags, unparseable complete tags and grandfathered tags
-starting with `i-` have no primary language. Other grandfathered tags
-expose their first language and render according to the whole registration.
+Use [`LanguageTag.language`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.language)
+to inspect the original primary language. The
+[primary language API](https://asylumfunk.github.io/python-rfc5646/api/subtag-language/)
+describes the records, their scope and their ISO 639 references.
+
+### Original and canonical language codes
+
+When `tag.language` is present, use `.code` for the original identifier
+and `str(tag.language)` for its canonical spelling.
+
+| Expression | Result for `LanguageTag('IW-Hebr-IL')` |
+| --- | --- |
+| `tag.language.code` | `'iw'`, the original identifier in registry casing |
+| `tag.language.reference.code` | `'iw'`, the retired ISO 639-1 identifier |
+| `str(tag.language)` | `'he'`, the preferred primary language |
+| `str(tag)` | `'he-IL'`, with the default script omitted |
+
+Registered codes share an immutable record
+across input casing, constructors and registry instances. Keep the input
+string separately if you need its exact capitalization.
 
 ```python
 from rfc5646.subtag.iana import LanguageTag
-from rfc5646.subtag.language import LanguageSubtag
+from rfc5646.subtag.language import LANGUAGES
 
 tag = LanguageTag('IW-Hebr-IL')
-assert tag.language.code == 'iw'
-assert str(tag.language) == 'he'
+code = tag.language.code if tag.language is not None else None
+assert code == 'iw'
+assert tag.language is LANGUAGES['Iw'] is LanguageTag(language='iw').language
 assert str(tag) == 'he-IL'
+tag.canonicalize = False
+assert str(tag) == 'iw-Hebr-IL'
+assert str(tag.language) == 'he'
+```
+
+### Invalid tags and absent languages
+
+Check `tag.is_valid` before rendering the whole tag. A recognizable primary
+language remains available when another component fails validation. An
+unregistered candidate retains its input spelling. An explicit `language=`
+argument stays a single candidate even if it contains a hyphen.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('en-rozaj')
+assert not tag.is_valid and tag.language.is_valid
+assert LanguageTag('EnG-US').language.code == 'EnG'
+assert LanguageTag(language='en-US').language.code == 'en-US'
+assert LanguageTag('en--US').language is None
+assert LanguageTag('x-en').language is None
+assert LanguageTag('und').language.is_special
+assert LanguageTag('qaa').language.is_private_use
+```
+
+Unparseable complete tags, private-use-only tags and grandfathered tags
+starting with `i-` have no primary language. Other grandfathered tags
+expose their first language. For example, `art-lojban` exposes `art` and
+renders as `jbo` under its whole-tag registration. Redundant registrations
+retain their ordinary components.
+
+### Checking a language code
+
+A primary language has two through eight ASCII letters. Four letters are
+reserved for future use. Five- through eight-letter codes can be registered
+independently of ISO 639. Check syntax, IANA registration and an exact ISO
+assignment separately. For example, ISO 639 lists `eng` for English, while
+IANA uses `en` as the primary language.
+
+```python
+from rfc5646.subtag.language import LANGUAGES
+from rfc5646.subtag.language import LanguageSubtag
 
 candidate = LanguageSubtag('eng')
 assert candidate.is_well_formed and not candidate.is_valid
 assert candidate.reference.code == 'eng'
+
+cantonese = LANGUAGES['yue']
+assert cantonese.is_individual
+assert cantonese.macrolanguage_subtag is LANGUAGES['zh']
+assert LANGUAGES['zh'].is_macrolanguage
 ```
 
 ## Extended language subtags

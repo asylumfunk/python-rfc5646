@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Document the [primary language API](docs/api/subtag-language.markdown)
+  with [examples](src/rfc5646/subtag/README.markdown#primary-language-subtags)
+  of registry casing, shared records and missing languages.
 - Verify that primary language records load on demand and are shared across
   registry instances and input casing. Check that ISO lookups are independent
   of IANA and private-use-only tags consult neither registry.
@@ -49,7 +52,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   parsed language codes for transformed source validation and the original
   language record when rendering tags without a language replacement.
 - Replace `LanguageTag.components` and `TagComponents` with
-  `LanguageTag.language`. Use `tag.language.code` when a language is present.
+  `LanguageTag.language`.
 - Share the lazy IANA language collection across registry instances.
   Rename `LanguageSubtag.language` to `.reference` and defer ISO 639 lookup
   until that property is accessed.

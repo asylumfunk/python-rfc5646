@@ -319,16 +319,33 @@ class LanguageTag:
         """
         Look up the original primary language before canonicalization.
 
+        This read-only property caches the
+        [`LanguageSubtag`][rfc5646.subtag.language.LanguageSubtag] even if a
+        later component makes the tag invalid. Use `tag.language.code` for
+        the original identifier and
+        [`reference`][rfc5646.subtag.language.LanguageSubtag.reference] for
+        its exact ISO 639 record. Rendering can replace the whole tag or
+        promote an extended language without changing this property.
+
         Returns:
-            The shared IANA record or a candidate preserving the supplied
-                spelling. Private-use-only tags, grandfathered tags starting
-                with `i-` and unparseable complete tags return `None`.
+            The shared IANA record in registry casing, or a candidate retaining
+                the supplied spelling. An explicit `language=` value stays one
+                candidate even when malformed. Missing languages, private-use-only
+                tags, grandfathered tags starting with `i-` and unparseable complete
+                tags return `None`. Other grandfathered tags expose their first
+                language. An explicit `und` is a registered language.
 
         Examples:
             >>> from rfc5646.subtag.iana import LanguageTag
             >>> tag = LanguageTag('IW-IL')
             >>> tag.language.code, tag.language.reference.code, str(tag)
             ('iw', 'iw', 'he-IL')
+            >>> LanguageTag('en-rozaj').language.code
+            'en'
+            >>> LanguageTag('i-klingon').language is None
+            True
+            >>> LanguageTag('art-lojban').language.code
+            'art'
         """
         return self._language
 
