@@ -70,6 +70,43 @@ live in `src/rfc5646/`.
 - Avoid global mutable state.
 - Avoid mutable default arguments.
 
+### Conditional Expressions
+
+Use explicit `if` statements outside comprehensions and generator expressions.
+Putting the condition first makes it easier to see when each branch runs.
+
+Avoid ternary expressions like this one.
+
+```python
+return LANGUAGES.get(code) if _is_language_code(code) else None
+```
+
+Prefer a default value followed by an explicit condition.
+
+```python
+language = None
+if _is_language_code(code):
+    language = LANGUAGES.get(code)
+return language
+```
+
+Use `if` and `else` when each branch computes a value.
+
+```python
+if _is_language_code(code):
+    language = LANGUAGES.get(code)
+else:
+    language = LANGUAGES.get_default(code)
+```
+
+Ternary expressions are allowed inside list, dictionary, and set
+comprehensions and generator expressions when they improve readability.
+Ordinary comprehension filters are also allowed.
+
+```python
+codes = [part.lower() if part.isascii() else part for part in prefix]
+```
+
 ### Naming Conventions
 
 - Use `snake_case` for functions, methods, variables, and modules,
