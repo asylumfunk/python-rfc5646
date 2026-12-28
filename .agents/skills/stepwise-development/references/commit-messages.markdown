@@ -5,6 +5,52 @@ After each completed step, save a UTF-8 text draft in the issue's local
 before describing the result. Keep unrelated changes out of the message.
 Drafting does not stage files, create a commit or authorize a push.
 
+## Initialize issue attribution
+
+When preparing an issue, resolve the two trailer fields independently.
+Use any values the user supplied for the issue and retain existing issue
+values and their sources. Consult configuration only for unresolved fields
+during initialization or recovery. With both values present, skip lookup.
+
+Prefer the effective Codex configuration if available. Otherwise follow
+[Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence)
+for each key, highest applicable layer first.
+
+1. Known CLI flags and `--config` overrides.
+2. Trusted project `.codex/config.toml` files, closest directory first.
+3. The [selected profile](https://learn.chatgpt.com/docs/config-file/config-advanced#profiles)
+   (`<name>.config.toml` in the Codex home directory).
+4. User `config.toml` in Codex home (`CODEX_HOME`, default `~/.codex`).
+5. Workspace, system and built-in defaults when explicitly available.
+
+Use only authorized sources. Read just `model` and `model_reasoning_effort`
+from applicable layers. A selected profile can supply one field while
+the other comes from a lower layer. Never assume a profile is active from
+its filename. If an applicable layer is inaccessible or ambiguous, ask
+about the affected fields rather than silently substituting lower defaults.
+
+Ask once for any remaining missing or unusable fields. Keep known values.
+Never guess from examples, prior commits, transcripts or the running model.
+Do not emit configuration dumps, credentials, unrelated settings or raw
+configuration errors in output, artifacts or logs.
+
+Save the resolved fields in the issue's `progress.toml`. Map `model` to
+`model` and `model_reasoning_effort` to `reasoning_effort`. Set each
+corresponding source to `configuration` for a configured value or `user`
+for a directly supplied answer. These fields describe commit attribution
+and do not change the running model.
+
+For example, if configuration supplies only the model and the user answers
+the effort question with `medium`, the saved table looks like this.
+
+```toml
+[attribution]
+model = 'gpt-6.3-astra'
+model_source = 'configuration'
+reasoning_effort = 'medium'
+reasoning_effort_source = 'user'
+```
+
 ## Choose the draft path
 
 Use the full step ID, including every dot. Check Git history and existing

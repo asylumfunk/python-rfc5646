@@ -25,7 +25,8 @@ In read-only mode, describe pending writes and leave the files unchanged.
 - **Plan or replan** — Propose ordered steps with prerequisites, acceptance
   criteria and checks. Preserve completed step IDs.
 - **Prepare** — Save the agreed specification and plan and initialize progress
-  and attribution. For "implement step-by-step", establish the workflow,
+  and [issue attribution](references/commit-messages.markdown#initialize-issue-attribution).
+  For "implement step-by-step", establish the workflow,
   prompt the user to begin the first pending step and stop.
 - **Begin or continue** — Execute the first eligible pending step in plan order.
   For a numbered request, execute only the named step. Treat IDs such as
