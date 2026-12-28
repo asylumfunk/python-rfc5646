@@ -176,3 +176,17 @@ Private-use transform values (`x0`) have no corresponding reference registry.
 
 See [RFC 6497](../../../../docs/reference/rfc6497.txt) and
 [UTS #35](https://unicode.org/reports/tr35/#t_Extension).
+
+### Future work
+
+[RFC 6497 §2.2](https://www.rfc-editor.org/rfc/rfc6497.html#section-2.2)
+requires a canonical source tag when a source is present. Revisit how
+validation handles preferred-value replacements under
+[RFC 5646 §4.5](https://www.rfc-editor.org/rfc/rfc5646.html#section-4.5)
+when they change which variant prefixes match.
+
+For example, `zh-cmn-Latn-pinyin` matches the recommended `zh-Latn`
+prefix for `pinyin`. Replacing `zh-cmn` with `cmn` produces
+`cmn-Latn-pinyin`, which fails the library's prefix check. As a result,
+reading `is_valid` on the source, the `t` extension or the enclosing
+tag `en-t-zh-cmn-latn-pinyin` currently raises `ValueError`.
