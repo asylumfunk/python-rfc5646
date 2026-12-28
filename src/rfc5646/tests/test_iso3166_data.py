@@ -263,12 +263,12 @@ class ISO3166DataTests(TestCase):
                 self.assertIs(placeholder, iso3166_1.USER_ASSIGNED[code])
                 self.assertEqual(placeholder.code, code)
                 self.assertEqual(placeholder._alpha2_code, '')
-                self.assertEqual(
-                    placeholder._alpha3_code, code if code.isalpha() else ''
-                )
-                self.assertEqual(
-                    placeholder._numeric_code, code if code.isdecimal() else ''
-                )
+                if code in alpha3:
+                    self.assertEqual(placeholder._alpha3_code, code)
+                    self.assertEqual(placeholder._numeric_code, '')
+                else:
+                    self.assertEqual(placeholder._alpha3_code, '')
+                    self.assertEqual(placeholder._numeric_code, code)
                 self.assertIsNone(placeholder.iana_region)
         for code in ('900-999', 'QMA-QZZ', '899', '1000', 'QAA', 'ZZ0'):
             self.assertIsNone(countries.get(code))

@@ -139,8 +139,10 @@ def read_registry_snapshot(
             code = registry_value(fields, 'Subtag') or registry_value(fields, 'Tag')
             if not kind or not code or not registry_value(fields, 'Description'):
                 raise ValueError(f'{path}: registry record is missing required fields.')
-            if kind in ('language', 'region'):
-                codes = expand_alpha_range(code, width=3 if kind == 'language' else 2)
+            if kind == 'language':
+                codes = expand_alpha_range(code, width=3)
+            elif kind == 'region':
+                codes = expand_alpha_range(code, width=2)
             else:
                 codes = (code,)
             seen = seen_codes.setdefault(kind, set())
@@ -180,7 +182,9 @@ def registry_value(fields: RegistryRecord, field: str) -> str:
             Access the list directly to retrieve all occurrences.
     """
     values = fields.get(field)
-    return values[0] if values else ''
+    if values:
+        return values[0]
+    return ''
 
 
 def registry_date(fields: RegistryRecord, field: str) -> date | None:
@@ -208,7 +212,9 @@ def registry_date(fields: RegistryRecord, field: str) -> date | None:
         '2010-02-07'
     """
     value = registry_value(fields, field)
-    return date.fromisoformat(value) if value else None
+    if value:
+        return date.fromisoformat(value)
+    return None
 
 
 @dataclass(frozen=True, slots=True)

@@ -99,7 +99,9 @@ def _replacement_code(code: str) -> str | None:
         for former in former_countries
         if code in (former._alpha_2, former._alpha_3, former.code, former._numeric)
     }
-    return successors.pop() if len(successors) == 1 else None
+    if len(successors) == 1:
+        return successors.pop()
+    return None
 
 
 def lookup_country_alias(code: str, countries: Mapping[str, CountryT]) -> CountryT:

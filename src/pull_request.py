@@ -321,8 +321,10 @@ def ensure_pull_request(
     if existing:
         update_pull_request_title(existing, title)
         return
+    if body is None:
+        body = title
     try:
-        create_pull_request(head, base, title, title if body is None else body)
+        create_pull_request(head, base, title, body)
     except subprocess.CalledProcessError:
         existing = lookup(head, base)
         if not existing:
@@ -376,7 +378,9 @@ def find_open_pull_requests(head: str, base: str) -> dict | None:
             text=True,
         )
     )
-    return requests[0] if requests else None
+    if requests:
+        return requests[0]
+    return None
 
 
 def check_nomination_eligibility() -> NominationEligibility:
@@ -474,7 +478,10 @@ def validate_candidate_metadata(production: str, ref: str | None = None) -> bool
     Check prospective release metadata against current production.
     """
     current = revision_version(production)
-    value = revision_version(ref) if ref else working_tree_version()
+    if ref:
+        value = revision_version(ref)
+    else:
+        value = working_tree_version()
     if value == current and ref is None:
         print('No version increase required.')
         return False
@@ -503,7 +510,10 @@ def capture_submission_context(branch: str) -> SubmissionContext:
     """
     Pin source, production and destination revisions.
     """
-    base = CANDIDATE_BRANCH if branch == NOMINATION_BRANCH else PRODUCTION_BRANCH
+    if branch == NOMINATION_BRANCH:
+        base = CANDIDATE_BRANCH
+    else:
+        base = PRODUCTION_BRANCH
     context = SubmissionContext(
         head=git('rev-parse', 'HEAD'),
         production=remote_branch_tip(PRODUCTION_BRANCH),
@@ -526,11 +536,10 @@ def check_release_eligibility(branch: str) -> SubmissionEligibility:
             raise ValueError('Nomination revisions changed. Retry preparation.')
     else:
         revisions = check_hotfix_eligibility(branch)
-        status = (
-            ReleaseEligibilityStatus.READY
-            if revisions
-            else ReleaseEligibilityStatus.BLOCKED
-        )
+        if revisions:
+            status = ReleaseEligibilityStatus.READY
+        else:
+            status = ReleaseEligibilityStatus.BLOCKED
         if (
             revisions
             and context.target
@@ -591,9 +600,11 @@ def working_tree_fingerprint() -> str:
         subprocess.check_output(('git', 'diff', '--binary', 'HEAD', '--'))
     )
     for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH, CI_CHANGELOG_PATH):
-        digest.update(b'present' if path.exists() else b'missing')
         if path.exists():
+            digest.update(b'present')
             digest.update(hashlib.sha256(path.read_bytes()).digest())
+        else:
+            digest.update(b'missing')
     return digest.hexdigest()
 
 
@@ -692,11 +703,9 @@ def submit_candidate(branch: str) -> None:
     status, context = check_release_eligibility(branch)
     if status == ReleaseEligibilityStatus.BLOCKED:
         return
-    record = (
-        json.loads(PREPARATION_RECORD_PATH.read_text())
-        if PREPARATION_RECORD_PATH.exists()
-        else None
-    )
+    record = None
+    if PREPARATION_RECORD_PATH.exists():
+        record = json.loads(PREPARATION_RECORD_PATH.read_text())
     previous = context.target
     if record and record['context'] == asdict(context):
         verify_expected_revisions(context)
@@ -751,23 +760,21 @@ def submit_candidate(branch: str) -> None:
             f'{commit}:{target_ref}',
             remote=True,
         )
+    if branch == NOMINATION_BRANCH:
+        base = CANDIDATE_BRANCH
+        transition = ReleaseTransition.NOMINATE
+    else:
+        base = PRODUCTION_BRANCH
+        transition = ReleaseTransition.ESCALATE
     if (
         remote_branch_tip(branch) != commit
         or remote_branch_tip(PRODUCTION_BRANCH) != context.production
-        or remote_branch_tip(
-            CANDIDATE_BRANCH if branch == NOMINATION_BRANCH else PRODUCTION_BRANCH
-        )
-        != context.base
+        or remote_branch_tip(base) != context.base
     ):
         raise ValueError('Release revisions changed before pull request creation.')
-    transition = (
-        ReleaseTransition.NOMINATE
-        if branch == NOMINATION_BRANCH
-        else ReleaseTransition.ESCALATE
-    )
     ensure_pull_request(
         branch,
-        CANDIDATE_BRANCH if branch == NOMINATION_BRANCH else PRODUCTION_BRANCH,
+        base,
         release_pr_title(transition, commit),
         transition.capitalize(),
     )
@@ -957,7 +964,9 @@ def check_integration_pull_request(branch: str, name: str) -> dict | None:
         raise ValueError(
             f'Finish or close existing integration PRs into {branch}: {numbers}.'
         )
-    return existing[0] if existing else None
+    if existing:
+        return existing[0]
+    return None
 
 
 def is_generated_integration(revision: str) -> bool:
@@ -984,7 +993,12 @@ def integrate_production(production: str, target: str, branch: str) -> None:
     from release import reconcile_release_metadata
 
     require_clean_worktree()
-    name = SYNC_BRANCH if branch == CANDIDATE_BRANCH else RECONCILE_BRANCH
+    if branch == CANDIDATE_BRANCH:
+        name = SYNC_BRANCH
+        transition = ReleaseTransition.SYNCHRONIZE
+    else:
+        name = RECONCILE_BRANCH
+        transition = ReleaseTransition.RECONCILE
     check_integration_pull_request(branch, name)
     previous = remote_branch_tip(name)
     refresh = True
@@ -1032,11 +1046,6 @@ def integrate_production(production: str, target: str, branch: str) -> None:
                 str(CHANGELOG_PATH),
                 str(CI_CHANGELOG_PATH),
             )
-            transition = (
-                ReleaseTransition.SYNCHRONIZE
-                if branch == CANDIDATE_BRANCH
-                else ReleaseTransition.RECONCILE
-            )
             commit_automation_changes(
                 RELEASE_PR_TITLE_FORMAT.format(
                     transition=transition, version=working_tree_version()
@@ -1053,7 +1062,10 @@ def integrate_production(production: str, target: str, branch: str) -> None:
     if refresh:
         push_branch(name, previous)
     if branch == CANDIDATE_BRANCH:
-        revision = git('rev-parse', 'HEAD') if refresh else previous
+        if refresh:
+            revision = git('rev-parse', 'HEAD')
+        else:
+            revision = previous
         title = release_pr_title(ReleaseTransition.SYNCHRONIZE, revision)
         title += SYNC_PR_TITLE_SUFFIX_FORMAT.format(
             version=revision_version(production)
@@ -1180,7 +1192,7 @@ def prepare_merge(event: dict) -> None:
     with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
         output.write(
             f'eligible=true\nbase={base}\nhead={head}\nmerge={merge}\n'
-            f'reuse={"true" if matching else "false"}\n'
+            f'reuse={str(bool(matching)).lower()}\n'
             f'validate_release={str(validate_release).lower()}\n'
         )
 
@@ -1208,11 +1220,10 @@ def merge_pull_request(event: dict) -> None:
     )
     kind = classify_transition(pr)
     if kind is not ReleaseTransition.DEVELOPMENT:
-        revision = (
-            remote_branch_tip(PRODUCTION_BRANCH)
-            if kind is ReleaseTransition.RECONCILE
-            else merge
-        )
+        if kind is ReleaseTransition.RECONCILE:
+            revision = remote_branch_tip(PRODUCTION_BRANCH)
+        else:
+            revision = merge
         message = RELEASE_MERGE_MESSAGE_FORMAT.format(
             number=number,
             transition=kind,

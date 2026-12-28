@@ -246,17 +246,17 @@ class ReleaseTests(unittest.TestCase):
             ),
             (('publish-pypi',), 'publish_pypi', ('v1.2.3', '1')),
         ):
+            if function == 'prepare_candidate':
+                target = 'pull_request.prepare_candidate'
+            else:
+                target = f'release.{function}'
             with (
                 self.subTest(arguments=arguments),
                 patch('sys.argv', ['release.py', *arguments]),
                 patch.dict(
                     os.environ, {'RELEASE_TAG': 'v1.2.3', 'PUBLISH_CHECK_ONLY': '1'}
                 ),
-                patch(
-                    'pull_request.prepare_candidate'
-                    if function == 'prepare_candidate'
-                    else f'release.{function}'
-                ) as command,
+                patch(target) as command,
                 patch('builtins.print'),
             ):
                 release.main()
@@ -574,14 +574,17 @@ class ReleaseTests(unittest.TestCase):
                             (Path(args[4]) / 'package.whl').touch()
                             (Path(args[4]) / 'package.tar.gz').touch()
 
+                    def resolve_path(path: str) -> Path:
+                        """
+                        Redirect release artifacts to the temporary directory.
+                        """
+                        if path == 'var/release':
+                            return output
+                        return Path(path)
+
                     with (
                         patch('release.resolve_release_commit', return_value='commit'),
-                        patch(
-                            'release.Path',
-                            side_effect=lambda path: (
-                                output if path == 'var/release' else Path(path)
-                            ),
-                        ),
+                        patch('release.Path', side_effect=resolve_path),
                         patch('release.subprocess.run', side_effect=run) as command,
                         patch('builtins.print'),
                     ):
@@ -697,7 +700,14 @@ class VersionTests(unittest.TestCase):
             (False, ''),
             (True, notes),
         ):
-            heading = '1.2.0' if candidate else 'Unreleased'
+            if candidate:
+                heading = '1.2.0'
+                target_version = '1.2.0'
+                expected_version = '1.2.0'
+            else:
+                heading = 'Unreleased'
+                target_version = '1.0.0'
+                expected_version = '1.1.0'
             destination = f'{intro}## [{heading}]\n\n{pending}'
             ci_published = published.replace('Published.', 'Published CI.')
             ci_destination = destination.replace('Pending', 'Pending CI')
@@ -707,21 +717,25 @@ class VersionTests(unittest.TestCase):
                 f'production:{release.CI_CHANGELOG_PATH}': ci_published.encode(),
                 'target:.github/workflows/CHANGELOG.markdown': ci_destination.encode(),
             }
+
+            def run_git(command: str, *args: str) -> bytes:
+                """
+                Return the requested changelog snapshot for git show.
+                """
+                if command == 'show':
+                    return snapshots[args[0]]
+                return b''
+
             with (
                 self.subTest(candidate=candidate, pending=pending),
                 tempfile.TemporaryDirectory() as temporary,
                 chdir(temporary),
-                patch(
-                    'release.git',
-                    side_effect=lambda *args: (
-                        snapshots[args[1]] if args[0] == 'show' else b''
-                    ),
-                ),
+                patch('release.git', side_effect=run_git),
                 patch(
                     'release.revision_version',
                     side_effect=(
                         '1.1.0',
-                        '1.2.0' if candidate else '1.0.0',
+                        target_version,
                     ),
                 ),
                 patch('release.get_release_history', return_value=('1.1.0', [])),
@@ -743,9 +757,8 @@ class VersionTests(unittest.TestCase):
                 self.assertTrue(result.startswith(intro + '## [Unreleased]\n\n'))
                 self.assertIn(history, result)
                 self.assertTrue(result.endswith(link))
-                version = '1.2.0' if candidate else '1.1.0'
                 self.assertIn(
-                    f'[Unreleased]: https://example.com/repo/compare/v{version}...HEAD',
+                    f'[Unreleased]: https://example.com/repo/compare/v{expected_version}...HEAD',
                     result,
                 )
                 if pending:

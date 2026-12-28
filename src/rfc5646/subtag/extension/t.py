@@ -162,14 +162,18 @@ class TransformedExtension(BaseExtension):
             if not source.is_well_formed:
                 return None
         fields = self._parse_fields(parts[boundaries[0] :], _KEY, allow_empty=False)
-        return (source, fields) if fields is not None else None
+        if fields is not None:
+            return (source, fields)
+        return None
 
     @property
     def source(self) -> TransformedLanguageTag | None:
         """
         Return the parsed source language, when present.
         """
-        return self._parsed[0] if self._parsed else None
+        if self._parsed:
+            return self._parsed[0]
+        return None
 
     @staticmethod
     def _select_values(
@@ -178,8 +182,13 @@ class TransformedExtension(BaseExtension):
         selected = select_registered_value(key, value)
         if selected is None and key.value_type == ExtensionValueType.ANY:
             marker = key._allowed.get('PRIVATE_USE')
-            selected = replace(marker, code=value) if marker else ExtensionValue(value)
-        return (selected,) if selected is not None else None
+            if marker:
+                selected = replace(marker, code=value)
+            else:
+                selected = ExtensionValue(value)
+        if selected is not None:
+            return (selected,)
+        return None
 
     @property
     def is_valid(self) -> bool:

@@ -217,11 +217,17 @@ def index_iso6392_changes(
     Index changes by code in ascending effective date order.
     """
     changes = read_iso6392_changes(path)
-    width = 2 if alpha2 else 3
+    if alpha2:
+        width = 2
+    else:
+        width = 3
     pattern = re.compile(rf'(?<![a-z])[a-z]{{{width}}}(?![a-z])')
     history: dict[str, list[ISO6392CodeChange]] = defaultdict(list)
     for change in sorted(changes, key=lambda row: row.effective):
-        codes = pattern.findall(change.alpha2 if alpha2 else change.alpha3)
+        if alpha2:
+            codes = pattern.findall(change.alpha2)
+        else:
+            codes = pattern.findall(change.alpha3)
         for code in dict.fromkeys(codes):
             history[code].append(change)
     return {code: tuple(records) for code, records in history.items()}
@@ -291,7 +297,11 @@ def index_iso6392_addition_dates(*, alpha2: bool) -> dict[str, date]:
             continue
         if alpha2:
             code = change.alpha2.strip()
-            codes = [code] if re.fullmatch(r'[a-z]{2}', code) else []
+            if not re.fullmatch(r'[a-z]{2}', code):
+                continue
+            codes = [
+                code,
+            ]
         else:
             if 'alpha-2' in change._notes.lower():
                 continue
@@ -310,4 +320,6 @@ def iso6392_change_successor(codes: str, notes: str) -> str | None:
     if not current_codes:
         # Some replacements are named only in the notes, as for mol.
         current_codes = re.findall(r'\b([a-z]{3})\s*\(639-2/T\)', notes)
-    return current_codes[0] if len(set(current_codes)) == 1 else None
+    if len(set(current_codes)) == 1:
+        return current_codes[0]
+    return None
