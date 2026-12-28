@@ -39,6 +39,9 @@ In read-only mode, describe pending writes and leave the files unchanged.
 
 ## Execute one step
 
+For step selection, revisions or progress updates, read
+[Incremental execution and progress](references/execution.markdown).
+
 1. Use the repository's local issue directory, `var/issues/<issue-number>/`.
    Read `progress.toml` and the relevant portions of `plan.markdown` and
    `issue.markdown`. Load only the supporting guidance and evidence needed
