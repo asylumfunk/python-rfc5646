@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify that transformed sources and enclosing tags retain their original
+  primary languages across independent rendering preferences. Cover source
+  grammar restrictions, preferred values and script suppression.
 - Verify primary language extraction across every registered variant prefix.
   Cover incompatible combinations, preferred values and script suppression.
 - Verify that extended language replacements preserve the original primary

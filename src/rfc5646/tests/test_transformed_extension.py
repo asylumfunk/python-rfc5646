@@ -11,6 +11,124 @@ from rfc5646.subtag.extension import t
 from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.extension.t import TransformedLanguageTag
 from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.language import LANGUAGES
+
+
+class TransformedLanguageTests(TestCase):
+    """
+    Check primary language records within the restricted transformed source grammar.
+    """
+
+    def test_source_language_lengths_are_distinct_from_primary_syntax(self) -> None:
+        """
+        Exclude four-letter sources while retaining explicit language candidates.
+        """
+        for length in range(1, 10):
+            with self.subTest(length=length):
+                code = 'ABCDEFGHI'[:length]
+                source = TransformedLanguageTag(language=code)
+                self.assertEqual(source.language.is_well_formed, 2 <= length <= 8)
+                allowed = 2 <= length <= 3 or 5 <= length <= 8
+                self.assertEqual(source.is_well_formed, allowed)
+                self.assertEqual(TransformedLanguageTag(code).is_well_formed, allowed)
+                if code in LANGUAGES:
+                    self.assertIs(source.language, LANGUAGES[code])
+                    self.assertTrue(source.is_valid)
+                else:
+                    self.assertEqual(source.language.code, code)
+                    self.assertFalse(source.is_valid)
+
+    def test_excluded_source_components_do_not_supply_a_language(self) -> None:
+        """
+        Preserve recognizable primary records even when source syntax fails.
+        """
+        for value in (
+            'en-t-fr',
+            'en-u-ca-gregory',
+            'en-x-fr',
+            'x-fr',
+            'i-klingon',
+            'en-GB-oed',
+        ):
+            with self.subTest(value=value):
+                tag = LanguageTag(value)
+                self.assertTrue(tag.is_valid)
+                source = TransformedLanguageTag(value)
+                self.assertFalse(source.is_well_formed)
+                self.assertFalse(source.is_valid)
+                self.assertIs(source.language, tag.language)
+
+    def test_invalid_sources_preserve_both_primary_languages(self) -> None:
+        """
+        Distinguish parseable invalid sources from missing or malformed sources.
+        """
+        for value in (
+            'eng',
+            'en-cmn',
+            'art-lojban',
+        ):
+            with self.subTest(value=value):
+                tag = LanguageTag('iw-t-' + value)
+                source = tag.extensions.t.source
+                self.assertIsInstance(source, TransformedLanguageTag)
+                self.assertTrue(source.is_well_formed)
+                self.assertFalse(source.is_valid)
+                self.assertFalse(tag.is_valid)
+                self.assertIs(tag.language, LANGUAGES['iw'])
+                self.assertEqual(source.language.code, value.partition('-')[0])
+
+        malformed = LanguageTag('iw-t-abcd')
+        self.assertFalse(malformed.is_valid)
+        self.assertIsNone(malformed.extensions.t.source)
+        self.assertIs(malformed.language, LANGUAGES['iw'])
+        fields_only = LanguageTag('iw-t-x0-eng')
+        self.assertTrue(fields_only.is_valid)
+        self.assertIsNone(fields_only.extensions.t.source)
+        self.assertIs(fields_only.language, LANGUAGES['iw'])
+
+    def test_deprecated_languages_render_independently_of_original_records(
+        self,
+    ) -> None:
+        """
+        Replace both languages and suppress their scripts at each rendering level.
+        """
+        original = 'iw-Hebr-IL-t-in-latn-m0-ungegn'
+        tag = LanguageTag(original, canonicalize=False)
+        extension = tag.extensions.t
+        source = extension.source
+        self.assertIs(tag.language, LANGUAGES['iw'])
+        self.assertIs(source.language, LANGUAGES['in'])
+        self.assertEqual(str(tag), original)
+        self.assertEqual(str(extension), 't-id-m0-ungegn')
+        self.assertEqual(str(source), 'id')
+
+        source.canonicalize = False
+        self.assertEqual(str(extension), 't-id-m0-ungegn')
+        extension.canonicalize = False
+        tag.canonicalize = True
+        self.assertEqual(str(tag), 'he-IL-t-id-m0-ungegn')
+        self.assertEqual(str(extension), 't-in-latn-m0-ungegn')
+        self.assertEqual(str(source), 'in-Latn')
+        self.assertIs(tag.language, LANGUAGES['iw'])
+        self.assertIs(tag.extensions.t.source.language, LANGUAGES['in'])
+
+    def test_source_extended_language_replacement_preserves_the_prefix(self) -> None:
+        """
+        Follow ar-ajp through ajp to apc without replacing the stored Arabic record.
+        """
+        source = TransformedLanguageTag(language='AR', extlang='AJP')
+        tag = LanguageTag('en-t-ar-ajp')
+        self.assertEqual(str(tag), 'en-t-apc')
+        self.assertIs(tag.language, LANGUAGES['en'])
+        for item in (
+            source,
+            tag.extensions.t.source,
+        ):
+            self.assertTrue(item.is_valid)
+            self.assertEqual(str(item), 'apc')
+            item.canonicalize = False
+            self.assertEqual(str(item), 'ar-ajp')
+            self.assertIs(item.language, LANGUAGES['ar'])
 
 
 class TransformedExtensionTests(TestCase):
