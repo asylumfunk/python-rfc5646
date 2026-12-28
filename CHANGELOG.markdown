@@ -8,9 +8,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Add a Python style check that reports ternary expressions outside
+  comprehensions and generator expressions by file, line, and column.
 
 ### Changed
 
+- Use explicit conditionals throughout the library, data refresh tools,
+  release automation, and tests. Document the exceptions for comprehensions
+  and generator expressions in `AGENTS.md`.
 
 ### Fixed
 
