@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Verify primary language extraction across every registered variant prefix.
+  Cover incompatible combinations, preferred values and script suppression.
 - Verify that extended language replacements preserve the original primary
   language for every registered prefix. Cover chained replacements,
   incompatible prefixes and unregistered extended languages.

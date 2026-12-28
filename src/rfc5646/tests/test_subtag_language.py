@@ -640,6 +640,100 @@ class ExtendedLanguageTests(TestCase):
                         self.assertIs(tag.language, language.LANGUAGES[prefix])
 
 
+class VariantLanguageTests(TestCase):
+    """
+    Check variant compatibility and rendering against the original primary language.
+    """
+
+    def test_every_registered_variant_prefix_exposes_its_primary_language(self) -> None:
+        """
+        Exercise every prefix, including alternatives and preceding variants.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['variant']
+        for code, fields in records.items():
+            for prefix in fields.get('Prefix', ()):
+                source = prefix + '-' + code
+                with self.subTest(source=source):
+                    tag = iana.LanguageTag(source.swapcase(), canonicalize=False)
+                    primary = prefix.partition('-')[0]
+                    self.assertIs(tag.language, language.LANGUAGES[primary])
+                    self.assertIn(code, tag.variants)
+                    self.assertTrue(tag.variants.is_valid)
+                    self.assertTrue(tag.is_valid)
+                    self.assertEqual(str(tag), source)
+
+    def test_variant_prefix_uses_the_supplied_language_before_replacement(self) -> None:
+        """
+        Distinguish the original and preferred languages using disjoint prefixes.
+        """
+        original = replace(language.LANGUAGES['en'], preferred_value='sl')
+        records = {
+            'en': original,
+            'sl': language.LANGUAGES['sl'],
+        }
+        cases = {
+            'scouse': True,
+            'rozaj': False,
+        }
+        with patch.object(language, 'LANGUAGES', records):
+            self.assertEqual(original.canonical_code, 'sl')
+            for code, compatible in cases.items():
+                with self.subTest(variant=code):
+                    variants = [
+                        code,
+                    ]
+                    for tag in (
+                        iana.LanguageTag('en-' + code),
+                        iana.LanguageTag(language='en', variants=variants),
+                    ):
+                        self.assertEqual(tag.variants.is_valid, compatible)
+                        self.assertEqual(tag.is_valid, compatible)
+                        self.assertIs(tag.language, original)
+
+    def test_invalid_variant_combinations_preserve_the_primary_record(self) -> None:
+        """
+        Reject incompatible prefixes, out-of-order variants and duplicate codes.
+        """
+        for source in (
+            'en-rozaj',
+            'en-US-newfound',
+            'ja-Jpan-hepburn',
+            'ja-Latn-heploc',
+            'sl-IT-biske-rozaj',
+            'sl-rozaj-ROZAJ',
+            'ja-Latn-hepburn-heploc-alalc97',
+        ):
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                original = language.LANGUAGES[source.partition('-')[0]]
+                self.assertFalse(tag.variants.is_valid)
+                self.assertFalse(tag.is_valid)
+                with self.assertRaises(ValueError):
+                    str(tag)
+                self.assertIs(tag.language, original)
+
+    def test_canonical_rendering_preserves_original_language_and_variants(self) -> None:
+        """
+        Apply preferred values and omit default scripts while keeping valid prefixes.
+        """
+        cases = {
+            'iw-Hebr-fonipa': 'he-fonipa',
+            'sgn-ase-blasl': 'ase-blasl',
+            'en-Latn-CA-newfound': 'en-CA-newfound',
+            'sl-Latn-IT-rozaj-biske': 'sl-IT-rozaj-biske',
+            'ja-Latn-JP-hepburn-heploc': 'ja-Latn-JP-hepburn-alalc97',
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source)
+                original = language.LANGUAGES[source.partition('-')[0]]
+                self.assertTrue(tag.variants.is_valid)
+                self.assertEqual(str(tag), expected)
+                self.assertIs(tag.language, original)
+                tag.canonicalize = False
+                self.assertEqual(str(tag), source)
+
+
 class LanguageTagLanguageTests(TestCase):
     """
     Exercise primary language extraction separately from whole-tag validity.
