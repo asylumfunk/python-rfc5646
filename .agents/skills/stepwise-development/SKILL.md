@@ -28,7 +28,9 @@ In read-only mode, describe pending writes and leave the files unchanged.
   and [issue attribution](references/commit-messages.markdown#initialize-issue-attribution).
   For "implement step-by-step", establish the workflow,
   prompt the user to begin the first pending step and stop.
-- **Begin or continue** — Execute the first eligible pending step in plan order.
+- **Begin or continue** — On resumption or conflicting evidence, follow
+  [Recovery and continuation](references/recovery.markdown). Resume an
+  interrupted step first or execute one eligible pending step in plan order.
   For a numbered request, execute only the named step. Treat IDs such as
   `4.10` as strings. If a step groups separate review checkpoints, clarify
   which one to run.
