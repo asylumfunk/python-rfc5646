@@ -120,7 +120,7 @@ class TransformedLanguageTag(LanguageTag):
         """
         Require registered source subtags and a Unicode-compatible canonical source.
         """
-        if not self.is_well_formed or self._is_grandfathered or not super().is_valid:
+        if not self.is_well_formed or self.is_grandfathered or not super().is_valid:
             return False
         canonical = TransformedLanguageTag(str(LanguageTag(self._tag)))
         return (

@@ -98,10 +98,10 @@ assert LanguageTag('qaa').language.is_private_use
 ```
 
 Unparseable complete tags, private-use-only tags and grandfathered tags
-starting with `i-` have no primary language. Other grandfathered tags
-expose their first language. For example, `art-lojban` exposes `art` and
-renders as `jbo` under its whole-tag registration. Redundant registrations
-retain their ordinary components.
+have no separate primary language. Pass a grandfathered tag directly to
+`LanguageTag`. For example, `LanguageTag('art-lojban')` renders as `jbo`
+and exposes its original registration through `whole_tag`. Redundant
+registrations retain their ordinary components.
 
 ### Checking a language code
 
@@ -170,9 +170,11 @@ Variant registration and preferred values always use the bundled IANA registry.
 `VariantSubtag` records. It preserves input order and supports case-insensitive
 lookup. Use `variants.is_well_formed` to check syntax and uniqueness, and
 `variants.is_valid` to also check IANA registration and prefixes.
-`str(variants)` renders the canonical variant sequence. Grandfathered tags
-such as `art-lojban` have an empty variant collection even when constructed
-with `language='art'` and `variants=('lojban',)`.
+`str(variants)` renders the canonical variant sequence. A complete
+grandfathered tag such as `art-lojban` has an empty variant collection.
+Supplying `language='art'` and `variants=('lojban',)` separately produces
+an invalid tag because `lojban` is unregistered as a variant. The supplied
+variant remains available for inspection.
 
 ```python
 tag = LanguageTag('sl-ROZAJ-biske')

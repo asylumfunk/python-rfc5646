@@ -115,7 +115,6 @@ class LanguageTag:
         variants: tuple[str, ...] | list[str] | None = None,
         extensions: tuple[tuple[str, str], ...] | list[tuple[str, str]] | None = None,
         private_use: tuple[str, ...] | list[str] | None = None,
-        grandfathered: str | None = None,
         canonicalize: bool = True,
     ) -> None:
         """
@@ -123,7 +122,8 @@ class LanguageTag:
 
         Args:
             tag: Complete tag in any letter case, including the introducing
-                `x` if private use is present.
+                `x` if private use is present. Supply grandfathered tags here
+                to preserve their whole-tag meaning.
             language: Primary language code, omitted for private-use-only tags.
             extlang: Extended language code following the primary language.
             script: Explicit script code in any letter case.
@@ -134,7 +134,6 @@ class LanguageTag:
             private_use: Individual codes in order, without the introducing
                 singleton. An explicit `x` here is a code. An empty sequence
                 or `None` omits private use.
-            grandfathered: Complete grandfathered registration supplied alone.
             canonicalize: Whether `str()` applies canonicalization by default.
 
         Raises:
@@ -161,20 +160,10 @@ class LanguageTag:
         self._variant_prefix = tuple(filter(None, components[:4]))
         self._private_use_codes = tuple(private_use or ())
         if tag is not None:
-            if grandfathered is not None or any(
-                part is not None for part in components
-            ):
+            if any(part is not None for part in components):
                 raise TypeError('Supply either a complete tag or tag components.')
             self._tag = tag
             self._valid_shape = True
-        elif grandfathered is not None:
-            self._tag = grandfathered
-            self._valid_shape = (
-                all(part is None for part in components)
-                and grandfathered.isascii()
-                and grandfathered in whole_tag.GRANDFATHERED
-            )
-            self._has_complete_tag_input = self._valid_shape
         else:
             variant_suffix = ''.join(f'-{value}' for value in variants or ())
             extension_suffix = ''.join(
@@ -255,10 +244,10 @@ class LanguageTag:
         """
         if not self._valid_shape or self._is_private_use_only:
             return None
-        record = whole_tag.get_whole_tag(self._tag)
         if self._has_complete_tag_input:
-            return record
-        if not isinstance(record, whole_tag.RedundantTag):
+            return whole_tag.get_whole_tag(self._tag)
+        record = whole_tag.REDUNDANT.get(self._tag)
+        if record is None:
             return None
         if self._parts is not None and self._parts.is_valid:
             return record
@@ -269,7 +258,9 @@ class LanguageTag:
         """
         Return whether the original complete tag is registered as grandfathered.
         """
-        return isinstance(self.whole_tag, whole_tag.GrandfatheredTag)
+        return self._has_complete_tag_input and isinstance(
+            self.whole_tag, whole_tag.GrandfatheredTag
+        )
 
     @property
     def is_redundant(self) -> bool:
@@ -280,23 +271,12 @@ class LanguageTag:
         """
         return isinstance(self.whole_tag, whole_tag.RedundantTag)
 
-    @cached_property
-    def _is_grandfathered(self) -> bool:
-        """
-        Check for a whole registration without loading IANA for private use.
-        """
-        return (
-            not self._is_private_use_only
-            and self._tag.isascii()
-            and self._tag in whole_tag.GRANDFATHERED
-        )
-
     @property
     def _core_parts(self) -> _langtag.TagParts | None:
         """
         Exclude whole grandfathered tags from core component extraction.
         """
-        if self._is_private_use_only or self._is_grandfathered:
+        if self._is_private_use_only or self.is_grandfathered:
             return None
         return self._parts
 
@@ -317,9 +297,8 @@ class LanguageTag:
             The shared IANA record in registry casing, or a candidate retaining
                 the supplied spelling. An explicit `language=` value stays one
                 candidate even when malformed. Missing languages, private-use-only
-                tags, grandfathered tags starting with `i-` and unparseable complete
-                tags return `None`. Other grandfathered tags expose their first
-                language. An explicit `und` is a registered language.
+                tags, complete grandfathered tags and unparseable complete tags
+                return `None`. An explicit `und` is a registered language.
 
         Examples:
             >>> from rfc5646.subtag.iana import LanguageTag
@@ -330,7 +309,9 @@ class LanguageTag:
             'en'
             >>> LanguageTag('i-klingon').language is None
             True
-            >>> LanguageTag('art-lojban').language.code
+            >>> LanguageTag('art-lojban').language is None
+            True
+            >>> LanguageTag(language='art', variants=('lojban',)).language.code
             'art'
         """
         return self._language
@@ -341,12 +322,8 @@ class LanguageTag:
         Preserve explicit component boundaries and whole-tag registrations.
         """
         code = self._language_code
-        if code is None and self._is_grandfathered and self._valid_shape:
-            code = self._tag.partition('-')[0]
-            if code.lower() == 'i':
-                return None
-        elif self._has_complete_tag_input:
-            parts = self._parts
+        if self._has_complete_tag_input:
+            parts = self._core_parts
             if parts is None:
                 return None
             code = parts.language
@@ -459,8 +436,8 @@ class LanguageTag:
         """
         Return the tag's read-only variant collection indexed by lowercase code.
 
-        Grandfathered tags have no separate variants, even when assembled
-        from individual components.
+        Complete grandfathered tags have no separate variants. Explicit
+        variants remain available for inspection even when invalid.
         """
         return self._variants
 
@@ -470,8 +447,6 @@ class LanguageTag:
         Cache variants using the supplied prefix or the original core fields.
         """
         if not self._has_complete_tag_input:
-            if self._variant_codes and self._is_grandfathered:
-                return VariantCollection((), ())
             return VariantCollection(self._variant_codes or (), self._variant_prefix)
         parts = self._core_parts
         if parts is None:
@@ -558,7 +533,7 @@ class LanguageTag:
             return False
         if self._is_private_use_only:
             return bool(self.private_use) and self.private_use.is_valid
-        if self._is_grandfathered:
+        if self.is_grandfathered:
             return True
         parts = self._parts
         if parts is None or (parts.private_use and not self.private_use.is_valid):
