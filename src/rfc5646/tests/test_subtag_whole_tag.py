@@ -2,6 +2,8 @@
 Check whole-tag rendering and original components against the bundled IANA data.
 """
 
+import re
+from pathlib import Path
 from subprocess import run
 from sys import executable
 from textwrap import dedent
@@ -27,7 +29,10 @@ class WholeTagRegistryTests(TestCase):
             from rfc5646.subtag import _registry
             from rfc5646.subtag import whole_tag
 
-            whole_tag.GrandfatheredTag('I-Klingon')
+            assert whole_tag.GrandfatheredTag('I-Klingon').is_irregular
+            assert whole_tag.GrandfatheredTag('ART-lojban').is_regular
+            assert whole_tag.GrandfatheredTag('en-GB-oed').is_well_formed
+            assert not whole_tag.GrandfatheredTag('i-unknown').is_valid
             whole_tag.RedundantTag('ZH-hant')
             assert whole_tag.get_whole_tag('i-Klingon') is None
             assert 'rfc5646.subtag.iana' not in sys.modules
@@ -113,6 +118,72 @@ class WholeTagRegistryTests(TestCase):
                 self.assertEqual(whole_tag.GrandfatheredTag(code).tag, code)
                 self.assertEqual(whole_tag.RedundantTag(code).tag, code)
                 self.assertIsNone(whole_tag.get_whole_tag(code))
+
+
+class GrandfatheredTagTests(TestCase):
+    """
+    Compare syntax with the RFC grammar independently of registry membership.
+    """
+
+    def test_classification_matches_rfc_productions(self) -> None:
+        """
+        Read the quoted alternatives in section 2.1 across the page break.
+        """
+        root = Path(__file__).resolve().parents[3]
+        rfc = (root / 'docs/reference/rfc5646.txt').read_text(encoding='utf-8')
+        _, irregular, regular, _ = re.split(
+            r'^ +(?:irregular|regular|alphanum) +=', rfc, flags=re.MULTILINE
+        )
+        irregular_codes = re.findall(r'"([a-zA-Z-]+)"', irregular)
+        regular_codes = re.findall(r'"([a-zA-Z-]+)"', regular)
+        self.assertEqual(len(irregular_codes), 17)
+        self.assertEqual(len(regular_codes), 9)
+        self.assertEqual(
+            set(irregular_codes + regular_codes), set(whole_tag.GRANDFATHERED)
+        )
+        for code in irregular_codes + regular_codes:
+            for tag in (
+                whole_tag.GrandfatheredTag(code.swapcase()),
+                whole_tag.GRANDFATHERED[code],
+            ):
+                with self.subTest(code=tag.code):
+                    self.assertEqual(tag.is_regular, code in regular_codes)
+                    self.assertEqual(tag.is_irregular, code in irregular_codes)
+                    self.assertTrue(tag.is_well_formed)
+                    self.assertTrue(tag.is_valid)
+
+    def test_unknown_identifiers_match_neither_production(self) -> None:
+        """
+        Reject ordinary tags, partial matches and non-ASCII lookalikes.
+        """
+        for code in (
+            '',
+            'en-US',
+            'zh-Hant',
+            'i-unknown',
+            'i-Klingon',
+            'art-lojban-x-extra',
+            'en-GB-oed ',
+            'sgn-BE',
+        ):
+            with self.subTest(code=code):
+                tag = whole_tag.GrandfatheredTag(code)
+                self.assertFalse(tag.is_regular)
+                self.assertFalse(tag.is_irregular)
+                self.assertFalse(tag.is_well_formed)
+                self.assertFalse(tag.is_valid)
+
+    def test_validity_requires_grandfathered_membership(self) -> None:
+        """
+        Keep classification when a deprecated registration is missing.
+        """
+        tag = whole_tag.GRANDFATHERED['i-klingon']
+        self.assertIsNotNone(tag.deprecated)
+        self.assertTrue(tag.is_valid)
+        with patch.object(whole_tag, 'GRANDFATHERED', {}):
+            self.assertTrue(tag.is_irregular)
+            self.assertTrue(tag.is_well_formed)
+            self.assertFalse(tag.is_valid)
 
 
 class WholeTagBaselineTests(TestCase):

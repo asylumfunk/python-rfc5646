@@ -6,7 +6,13 @@ distinguishes grandfathered tags from redundant registrations that can
 also be interpreted as ordinary sequences of subtags. Both collections
 index complete identifiers without regard to ASCII case on first use.
 
+The grandfathered productions in
+[RFC 5646 §2.1](https://www.rfc-editor.org/rfc/rfc5646#section-2.1)
+are fixed. Checking them requires no registry access.
+
 Attributes:
+    _REGULAR_TAGS: Lowercase identifiers in the regular production.
+    _IRREGULAR_TAGS: Lowercase identifiers in the irregular production.
     GRANDFATHERED: Shared collection of grandfathered registrations.
     REDUNDANT: Shared collection of redundant registrations.
 """
@@ -17,6 +23,41 @@ from datetime import date
 from rfc5646.subtag._registry import RegistryCollection
 from rfc5646.subtag._registry import RegistryEntry
 from rfc5646.subtag._registry import _load_bundled_registry
+
+_REGULAR_TAGS = frozenset(
+    (
+        'art-lojban',
+        'cel-gaulish',
+        'no-bok',
+        'no-nyn',
+        'zh-guoyu',
+        'zh-hakka',
+        'zh-min',
+        'zh-min-nan',
+        'zh-xiang',
+    )
+)
+_IRREGULAR_TAGS = frozenset(
+    (
+        'en-gb-oed',
+        'i-ami',
+        'i-bnn',
+        'i-default',
+        'i-enochian',
+        'i-hak',
+        'i-klingon',
+        'i-lux',
+        'i-mingo',
+        'i-navajo',
+        'i-pwn',
+        'i-tao',
+        'i-tay',
+        'i-tsu',
+        'sgn-be-fr',
+        'sgn-be-nl',
+        'sgn-ch-de',
+    )
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +73,8 @@ class WholeTag(RegistryEntry):
         type: Either `'grandfathered'` or `'redundant'`.
         code: Complete identifier in its original or registered spelling.
         tag: Alias for `code` using the registry's field name.
+        is_well_formed: Whether the identifier matches its type's grammar.
+        is_valid: Whether the identifier satisfies syntax and registry rules.
         descriptions: Descriptions in registry order, empty if unspecified.
         added: Registration date, if recorded.
         deprecated: Deprecation date, if any.
@@ -65,14 +108,75 @@ class WholeTag(RegistryEntry):
         """
         return self.code
 
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Check the identifier against its grammar without registry access.
+
+        Returns:
+            True if the complete identifier matches the concrete tag syntax.
+        """
+        raise NotImplementedError
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Check the identifier against the rules for its registration type.
+
+        Returns:
+            True if the tag satisfies syntax, registration and any applicable
+                component requirements. Deprecation alone does not invalidate it.
+        """
+        raise NotImplementedError
+
 
 class GrandfatheredTag(WholeTag):
     """
     Represent a grandfathered language tag.
+
+    Attributes:
+        is_regular: Whether the identifier matches the regular production.
+        is_irregular: Whether the identifier matches the irregular production.
+
+    Examples:
+        >>> from rfc5646.subtag.whole_tag import GrandfatheredTag
+        >>> tag = GrandfatheredTag('ART-lojban')
+        >>> tag.is_regular, tag.is_irregular, tag.is_valid
+        (True, False, True)
+        >>> GrandfatheredTag('i-unknown').is_well_formed
+        False
     """
 
     __slots__ = ()
     type = 'grandfathered'
+
+    @property
+    def is_regular(self) -> bool:
+        """
+        Return whether the complete identifier is a regular grandfathered tag.
+        """
+        return self.code.isascii() and self.code.lower() in _REGULAR_TAGS
+
+    @property
+    def is_irregular(self) -> bool:
+        """
+        Return whether the complete identifier is an irregular grandfathered tag.
+        """
+        return self.code.isascii() and self.code.lower() in _IRREGULAR_TAGS
+
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Return whether either fixed grandfathered production matches.
+        """
+        return self.is_regular or self.is_irregular
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Return whether the well-formed tag has a grandfathered registration.
+        """
+        return self.is_well_formed and self.code in GRANDFATHERED
 
 
 class RedundantTag(WholeTag):
