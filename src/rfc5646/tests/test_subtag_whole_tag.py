@@ -538,10 +538,197 @@ class WholeTagBaselineTests(TestCase):
         self.assertFalse(assembled.variants['lojban'].is_valid)
 
 
+class WholeTagRenderingTests(TestCase):
+    """
+    Require the same canonical spelling from candidates, records and complete tags.
+    """
+
+    def test_canonical_rendering_matches_every_complete_tag(self) -> None:
+        """
+        Compare both concrete types with the independently checked tag baseline.
+        """
+        for records, entry_type in (
+            (whole_tag.GRANDFATHERED, whole_tag.GrandfatheredTag),
+            (whole_tag.REDUNDANT, whole_tag.RedundantTag),
+        ):
+            for code, record in records.items():
+                expected = str(iana.LanguageTag(code))
+                for tag in (
+                    record,
+                    entry_type(code.swapcase()),
+                ):
+                    with self.subTest(code=tag.code):
+                        original = tag.code
+                        self.assertEqual(str(tag), expected)
+                        self.assertEqual(tag.code, original)
+                        self.assertIs(whole_tag.get_whole_tag(original), record)
+
+    def test_rendering_uses_registered_metadata(self) -> None:
+        """
+        Ignore candidate overrides for replacements and unchanged registrations.
+        """
+        for entry_type, code, expected in (
+            (whole_tag.GrandfatheredTag, 'EN-gb-OED', 'en-GB-oxendict'),
+            (whole_tag.GrandfatheredTag, 'I-DEFAULT', 'i-default'),
+            (whole_tag.RedundantTag, 'SGN-us', 'ase'),
+            (whole_tag.RedundantTag, 'BS-lATN', 'bs'),
+        ):
+            with self.subTest(code=code):
+                candidate = entry_type(code, preferred_value='fr')
+                self.assertEqual(str(candidate), expected)
+                self.assertEqual(candidate.preferred_value, 'fr')
+
+    def test_invalid_candidates_cannot_render(self) -> None:
+        """
+        Reject malformed, unregistered and wrong-type candidates before replacement.
+        """
+        for candidate in (
+            whole_tag.GrandfatheredTag('i-unknown'),
+            whole_tag.GrandfatheredTag('i-Klingon'),
+            whole_tag.GrandfatheredTag('sgn-US'),
+            whole_tag.RedundantTag('en--US'),
+            whole_tag.RedundantTag('en-US'),
+            whole_tag.RedundantTag('art-lojban'),
+            whole_tag.RedundantTag('x-private'),
+        ):
+            with self.subTest(code=candidate.code), self.assertRaises(ValueError):
+                str(candidate)
+
+
 class WholeTagReplacementTests(TestCase):
     """
     Check component changes introduced by whole-tag preferred values.
     """
+
+    def _redundant_registry(
+        self, replacements: dict[str, str]
+    ) -> iana.RegistryCollection[whole_tag.RedundantTag]:
+        """
+        Keep normal case-insensitive lookup for synthetic replacement chains.
+
+        Args:
+            replacements: Registered identifiers and their immediate targets.
+
+        Returns:
+            A collection containing only the supplied redundant registrations.
+        """
+        registry: iana.Registry = {
+            'redundant': {},
+        }
+        for code, target in replacements.items():
+            registry['redundant'][code] = {
+                'Description': [
+                    code,
+                ],
+                'Preferred-Value': [
+                    target,
+                ],
+            }
+        return iana.RegistryCollection(lambda: registry, whole_tag.RedundantTag)
+
+    def test_longer_tags_do_not_inherit_whole_tag_replacements(self) -> None:
+        """
+        Keep the registered prefix when extra components prevent an exact match.
+        """
+        for code in (
+            'sgn-US-x-extra',
+            'sgn-US-u-kn',
+        ):
+            tag = iana.LanguageTag(code.swapcase())
+            for canonicalize in (
+                False,
+                True,
+            ):
+                with self.subTest(code=code, canonicalize=canonicalize):
+                    tag.canonicalize = canonicalize
+                    self.assertEqual(str(tag), code)
+                    self.assertIsNone(tag.whole_tag)
+                    self.assertIs(tag.region, iana.REGIONS['US'])
+
+    def test_whole_tag_chain_precedes_subtag_replacement(self) -> None:
+        """
+        Follow the whole-tag chain without first converting BU to MM.
+        """
+        replacements = {
+            'en-BU': 'sgn-US',
+            'sgn-US': 'i-klingon',
+        }
+        records = self._redundant_registry(replacements)
+        original = records['en-BU']
+        with patch.object(whole_tag, 'REDUNDANT', records):
+            tag = iana.LanguageTag('en-bu')
+            self.assertEqual(str(tag), 'tlh')
+            self.assertIs(tag.whole_tag, original)
+            self.assertIs(tag.region, iana.REGIONS['BU'])
+            tag.canonicalize = False
+            self.assertEqual(str(tag), 'en-BU')
+            self.assertIs(tag.whole_tag, original)
+            self.assertEqual(str(whole_tag.RedundantTag('en-bu')), 'tlh')
+
+    def test_cycles_affect_only_canonical_rendering(self) -> None:
+        """
+        Reject self-references and longer cycles regardless of casing.
+        """
+        for target in (
+            'SGN-US',
+            'i-klingon',
+        ):
+            replacements = {
+                'sgn-US': target,
+            }
+            grandfathered = {
+                'i-klingon': whole_tag.GrandfatheredTag(
+                    'i-klingon', preferred_value='Sgn-Us'
+                ),
+            }
+            with (
+                patch.object(
+                    whole_tag, 'REDUNDANT', self._redundant_registry(replacements)
+                ),
+                patch.object(whole_tag, 'GRANDFATHERED', grandfathered),
+            ):
+                tag = iana.LanguageTag('sgn-us', canonicalize=False)
+                self.assertEqual(str(tag), 'sgn-US')
+                tag.canonicalize = True
+                for candidate in (
+                    tag,
+                    whole_tag.RedundantTag('sgn-us'),
+                    whole_tag.GrandfatheredTag('i-klingon'),
+                ):
+                    with (
+                        self.subTest(target=target, kind=type(candidate).__name__),
+                        self.assertRaises(ValueError),
+                    ):
+                        str(candidate)
+
+    def test_invalid_replacements_cannot_be_normalized_into_valid_tags(self) -> None:
+        """
+        Validate targets before case folding, extlang promotion or another hop.
+        """
+        for target in (
+            'en--US',
+            'i-Klingon',
+            'en-yue',
+            'en-rozaj',
+        ):
+            replacements = {
+                'sgn-US': target,
+                'en-rozaj': 'fr',
+            }
+            records = self._redundant_registry(replacements)
+            with patch.object(whole_tag, 'REDUNDANT', records):
+                tag = iana.LanguageTag('sgn-us', canonicalize=False)
+                self.assertEqual(str(tag), 'sgn-US')
+                tag.canonicalize = True
+                for candidate in (
+                    tag,
+                    whole_tag.RedundantTag('sgn-us'),
+                ):
+                    with (
+                        self.subTest(target=target, kind=type(candidate).__name__),
+                        self.assertRaises(ValueError),
+                    ):
+                        str(candidate)
 
     def test_whole_tag_replacements_change_region(self) -> None:
         """
