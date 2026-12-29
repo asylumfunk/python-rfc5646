@@ -493,6 +493,9 @@ class PrivateUseTests(TestCase):
             )
             for tag in tags:
                 self.assertTrue(tag.is_valid)
+                self.assertIsNone(tag.whole_tag)
+                self.assertFalse(tag.is_grandfathered)
+                self.assertFalse(tag.is_redundant)
                 self.assertEqual(tuple(entry.code for entry in tag.private_use), codes)
                 self.assertIsNone(tag.language)
                 self.assertIsNone(tag.script)

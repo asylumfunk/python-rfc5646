@@ -80,6 +80,9 @@ class LanguageTag:
     Attributes:
         canonicalize: Whether `str()` canonicalizes the entire tag, including
             extensions, without changing the preferences of nested objects.
+        whole_tag: Shared registration for the original identifier, or `None`.
+        is_grandfathered: Whether the original tag is grandfathered.
+        is_redundant: Whether the original tag has a redundant registration.
         language: Original primary language record or candidate, if present.
         script: Original script or `None` when absent.
         region: Original region or `None` when absent.
@@ -171,6 +174,7 @@ class LanguageTag:
                 and grandfathered.isascii()
                 and grandfathered in whole_tag.GRANDFATHERED
             )
+            self._has_complete_tag_input = self._valid_shape
         else:
             variant_suffix = ''.join(f'-{value}' for value in variants or ())
             extension_suffix = ''.join(
@@ -223,6 +227,58 @@ class LanguageTag:
         if parts and '-' in parts.extlang:
             return None
         return parts
+
+    @property
+    def whole_tag(self) -> whole_tag.WholeTag | None:
+        """
+        Look up the original identifier before canonicalization.
+
+        Returns:
+            The shared grandfathered or redundant record for a complete tag,
+                or the redundant record for valid individual components.
+                Private-use-only tags and unmatched inputs return `None`.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('BS-latn')
+            >>> str(tag), tag.whole_tag.tag, tag.is_redundant
+            ('bs', 'bs-Latn', True)
+            >>> LanguageTag('en-Latn').whole_tag is None
+            True
+        """
+        return self._whole_tag
+
+    @cached_property
+    def _whole_tag(self) -> whole_tag.WholeTag | None:
+        """
+        Resolve the registration once while respecting explicit component roles.
+        """
+        if not self._valid_shape or self._is_private_use_only:
+            return None
+        record = whole_tag.get_whole_tag(self._tag)
+        if self._has_complete_tag_input:
+            return record
+        if not isinstance(record, whole_tag.RedundantTag):
+            return None
+        if self._parts is not None and self._parts.is_valid:
+            return record
+        return None
+
+    @property
+    def is_grandfathered(self) -> bool:
+        """
+        Return whether the original complete tag is registered as grandfathered.
+        """
+        return isinstance(self.whole_tag, whole_tag.GrandfatheredTag)
+
+    @property
+    def is_redundant(self) -> bool:
+        """
+        Return whether the original identifier has a redundant registration.
+
+        Script suppression alone does not imply redundant registration.
+        """
+        return isinstance(self.whole_tag, whole_tag.RedundantTag)
 
     @cached_property
     def _is_grandfathered(self) -> bool:

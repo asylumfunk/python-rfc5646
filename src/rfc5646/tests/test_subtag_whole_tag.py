@@ -309,6 +309,91 @@ class RedundantTagTests(TestCase):
             self.assertFalse(tag.is_valid)
 
 
+class LanguageTagRegistrationTests(TestCase):
+    """
+    Inspect original whole-tag registrations independently of rendering.
+    """
+
+    def test_registration_properties_are_read_only(self) -> None:
+        """
+        Prevent callers from replacing the record or its classification.
+        """
+        tag = iana.LanguageTag('i-klingon')
+        for name in (
+            'whole_tag',
+            'is_grandfathered',
+            'is_redundant',
+        ):
+            with self.subTest(name=name):
+                with self.assertRaises(AttributeError):
+                    setattr(tag, name, None)
+                with self.assertRaises(AttributeError):
+                    delattr(tag, name)
+
+    def test_unregistered_and_misplaced_inputs_have_no_record(self) -> None:
+        """
+        Exclude partial matches, script suppression and misplaced components.
+        """
+        for tag in (
+            iana.LanguageTag(''),
+            iana.LanguageTag('en-US'),
+            iana.LanguageTag('en-Latn'),
+            iana.LanguageTag('i-Klingon'),
+            iana.LanguageTag('art-lojban-x-extra'),
+            iana.LanguageTag('zh-Hant-x-extra'),
+            iana.LanguageTag(language='zh', region='Hant'),
+            iana.LanguageTag(language='sgn-US'),
+            iana.LanguageTag(language='art', variants=('lojban',)),
+        ):
+            with self.subTest(tag=tag):
+                self.assertIsNone(tag.whole_tag)
+                self.assertFalse(tag.is_grandfathered)
+                self.assertFalse(tag.is_redundant)
+
+    def test_assembled_registration_requires_valid_components(self) -> None:
+        """
+        Require an extended language to match its declared primary language.
+        """
+        records = {
+            'en-yue': whole_tag.RedundantTag('en-yue'),
+        }
+        with patch.object(whole_tag, 'REDUNDANT', records):
+            tag = iana.LanguageTag(language='en', extlang='yue')
+            self.assertFalse(tag.is_valid)
+            self.assertIsNone(tag.whole_tag)
+            self.assertFalse(tag.is_redundant)
+
+    def test_assembled_redundant_tags_share_the_original_record(self) -> None:
+        """
+        Resolve all redundant registrations assembled from their individual fields.
+        """
+        registry = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
+        for code in registry['redundant']:
+            primary, *parts = code.split('-')
+            tag = iana.LanguageTag(
+                language=primary.upper(),
+                extlang=next(
+                    (part for part in parts if part in registry['extlang']), None
+                ),
+                script=next(
+                    (part for part in parts if part in registry['script']), None
+                ),
+                region=next(
+                    (part for part in parts if part in registry['region']), None
+                ),
+                variants=[part for part in parts if part in registry['variant']],
+            )
+            with self.subTest(code=code):
+                self.assertTrue(tag.is_valid)
+                self.assertIs(tag.whole_tag, whole_tag.REDUNDANT[code])
+                self.assertTrue(tag.is_redundant)
+                self.assertFalse(tag.is_grandfathered)
+                self.assertEqual(str(tag), str(iana.LanguageTag(code)))
+                tag.canonicalize = False
+                self.assertEqual(str(tag), code)
+                self.assertIs(tag.whole_tag, whole_tag.REDUNDANT[code])
+
+
 class WholeTagBaselineTests(TestCase):
     """
     Exercise every whole registration before and after canonicalization.
@@ -342,6 +427,9 @@ class WholeTagBaselineTests(TestCase):
                         tag.canonicalize = canonicalize
                         self.assertTrue(tag.is_valid)
                         self.assertEqual(str(tag), expected)
+                        self.assertIs(tag.whole_tag, whole_tag.GRANDFATHERED[source])
+                        self.assertTrue(tag.is_grandfathered)
+                        self.assertFalse(tag.is_redundant)
                         self.assertIs(tag.language, language)
                         self.assertIsNone(tag.script)
                         self.assertIsNone(tag.region)
@@ -375,6 +463,9 @@ class WholeTagBaselineTests(TestCase):
                     tag.canonicalize = canonicalize
                     self.assertTrue(tag.is_valid)
                     self.assertEqual(str(tag), expected)
+                    self.assertIs(tag.whole_tag, whole_tag.REDUNDANT[source])
+                    self.assertFalse(tag.is_grandfathered)
+                    self.assertTrue(tag.is_redundant)
                     self.assertIs(tag.language, iana.LANGUAGES[primary])
                     self.assertIs(tag.script, iana.SCRIPTS.get(script))
                     self.assertIs(tag.region, iana.REGIONS.get(region))
