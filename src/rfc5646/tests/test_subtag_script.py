@@ -63,7 +63,6 @@ class ScriptSubtagTests(TestCase):
 
         self.enterContext(patch.object(script, 'BUNDLED_REGISTRY_PATH', path))
         self.enterContext(patch.object(script, '_load_bundled_registry', load))
-        self.enterContext(patch.object(iana, '_load_bundled_registry', load))
         scripts = iana.RegistryCollection(
             script._load_scripts, script.ScriptSubtag, validate=script._validate_script
         )

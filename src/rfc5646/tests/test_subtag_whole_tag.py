@@ -33,7 +33,9 @@ class WholeTagRegistryTests(TestCase):
             assert whole_tag.GrandfatheredTag('ART-lojban').is_regular
             assert whole_tag.GrandfatheredTag('en-GB-oed').is_well_formed
             assert not whole_tag.GrandfatheredTag('i-unknown').is_valid
-            whole_tag.RedundantTag('ZH-hant')
+            assert whole_tag.RedundantTag('ZH-hant').is_well_formed
+            assert whole_tag.RedundantTag('de-1901-u-kn-x-test').is_well_formed
+            assert not whole_tag.RedundantTag('x-private').is_valid
             assert whole_tag.get_whole_tag('i-Klingon') is None
             assert 'rfc5646.subtag.iana' not in sys.modules
             from rfc5646.subtag import iana
@@ -183,6 +185,127 @@ class GrandfatheredTagTests(TestCase):
         with patch.object(whole_tag, 'GRANDFATHERED', {}):
             self.assertTrue(tag.is_irregular)
             self.assertTrue(tag.is_well_formed)
+            self.assertFalse(tag.is_valid)
+
+
+class RedundantTagTests(TestCase):
+    """
+    Distinguish ordinary tag syntax, component validity and redundant registration.
+    """
+
+    def test_validation_does_not_import_language_tag(self) -> None:
+        """
+        Validate all bundled registrations before importing the registry facade.
+        """
+        program = dedent(
+            """
+            import sys
+            from rfc5646.subtag.whole_tag import REDUNDANT
+
+            assert all(record.is_valid for record in REDUNDANT.values())
+            assert 'rfc5646.subtag.iana' not in sys.modules
+            """
+        )
+        run(
+            [
+                executable,
+                '-B',
+                '-c',
+                program,
+            ],
+            check=True,
+        )
+
+    def test_all_redundant_registrations_have_valid_components(self) -> None:
+        """
+        Check original records and mixed-case candidates, including deprecated tags.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['redundant']
+        self.assertEqual(len(records), 67)
+        for code in records:
+            for tag in (
+                whole_tag.REDUNDANT[code],
+                whole_tag.RedundantTag(code.swapcase()),
+            ):
+                with self.subTest(code=tag.code):
+                    self.assertTrue(tag.is_well_formed)
+                    self.assertTrue(tag.is_valid)
+
+    def test_ordinary_validity_does_not_imply_redundant_registration(self) -> None:
+        """
+        Distinguish ordinary tags and suppressible scripts from redundant tags.
+        """
+        for code in (
+            'en-US',
+            'en-Latn',
+            'zh-Hant-x-extra',
+            'de-Latn-DE-1901-u-kn-x-test',
+        ):
+            with self.subTest(code=code):
+                self.assertTrue(iana.LanguageTag(code).is_valid)
+                candidate = whole_tag.RedundantTag(code)
+                self.assertTrue(candidate.is_well_formed)
+                self.assertFalse(candidate.is_valid)
+
+    def test_redundant_syntax_requires_a_complete_langtag(self) -> None:
+        """
+        Exclude other grammar branches and out-of-order or malformed fields.
+        """
+        for code in (
+            '',
+            'x-private',
+            'en-GB-oed',
+            'i-klingon',
+            'Ko-KR',
+            'en--US',
+            'en-US-Latn',
+            'abcd-abc',
+            'zh-aaa-bbb-ccc-ddd',
+            'en-u',
+            'en-x',
+            'en-x-123456789',
+        ):
+            with self.subTest(code=code):
+                tag = whole_tag.RedundantTag(code)
+                self.assertFalse(tag.is_well_formed)
+                self.assertFalse(tag.is_valid)
+
+    def test_registration_cannot_override_invalid_components(self) -> None:
+        """
+        Match the ABNF but fail registration, prefix, uniqueness or extension checks.
+        """
+        for code in (
+            'abcdefgh',
+            'en-yue',
+            'zh-aaa-bbb-ccc',
+            'en-Abcd',
+            'en-199',
+            'en-rozaj',
+            'sl-rozaj-ROZAJ',
+            'en-a-value',
+            'en-u-kn-U-kn',
+            'en-u-rg-000zzzz',
+        ):
+            tag = whole_tag.RedundantTag(code)
+            records = {
+                code: tag,
+            }
+            with self.subTest(code=code), patch.object(whole_tag, 'REDUNDANT', records):
+                self.assertTrue(tag.is_well_formed)
+                self.assertFalse(tag.is_valid)
+                self.assertFalse(iana.LanguageTag(code).is_valid)
+
+    def test_regular_grandfathered_syntax_has_no_validation_shortcut(self) -> None:
+        """
+        Require ordinary variant validity even for a grandfathered spelling.
+        """
+        tag = whole_tag.RedundantTag('art-lojban')
+        self.assertTrue(tag.is_well_formed)
+        self.assertTrue(iana.LanguageTag(tag.code).is_valid)
+        records = {
+            tag.code: tag,
+        }
+        with patch.object(whole_tag, 'REDUNDANT', records):
             self.assertFalse(tag.is_valid)
 
 

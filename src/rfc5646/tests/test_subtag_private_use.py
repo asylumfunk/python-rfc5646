@@ -14,6 +14,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from rfc5646.language.common import LanguageCollection
+from rfc5646.subtag import _langtag
 from rfc5646.subtag import iana
 from rfc5646.subtag.iana import LanguageTag
 from rfc5646.subtag.iana import RegistryCollection
@@ -269,7 +270,9 @@ class PrivateUseTests(TestCase):
         Parse the original spelling once across inspection and conventional output.
         """
         source = 'de-Latn-DE-1901-u-kn-X-Latn-DE-1901'
-        with patch.object(iana, '_TAG_PATTERN', wraps=iana._TAG_PATTERN) as pattern:
+        with patch.object(
+            _langtag, '_TAG_PATTERN', wraps=_langtag._TAG_PATTERN
+        ) as pattern:
             tag = LanguageTag(source, canonicalize=False)
             self.assertEqual(tag.private_use[0].code, 'Latn')
             self.assertIs(tag.language, iana.LANGUAGES['de'])

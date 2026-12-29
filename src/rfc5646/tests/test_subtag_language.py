@@ -724,6 +724,17 @@ class ExtendedLanguageTests(TestCase):
                             str(tag)
                         self.assertIs(tag.language, language.LANGUAGES[prefix])
 
+    def test_extended_language_inspection_preserves_component_boundaries(self) -> None:
+        """
+        Inspect a misplaced single code without merging reserved extlang slots.
+        """
+        misplaced = iana.LanguageTag('abcd-cmn')
+        self.assertFalse(misplaced.is_valid)
+        self.assertEqual(misplaced.language.code, 'abcd')
+        reserved = iana.LanguageTag('zh-cmn-yue')
+        self.assertFalse(reserved.is_valid)
+        self.assertIsNone(reserved.language)
+
 
 class VariantLanguageTests(TestCase):
     """

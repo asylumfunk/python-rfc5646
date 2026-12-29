@@ -6,57 +6,35 @@ from __future__ import annotations
 
 import re
 from collections import ChainMap
-from collections.abc import Iterator
-from collections.abc import Mapping
 from functools import cached_property
-from types import MappingProxyType
-from typing import TYPE_CHECKING
-from typing import NamedTuple
 
+from rfc5646.subtag import _langtag
 from rfc5646.subtag import language as language_subtags
 from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag import script as script_subtags
 from rfc5646.subtag import whole_tag
+from rfc5646.subtag._langtag import ExtensionCollection as ExtensionCollection
+from rfc5646.subtag._langtag import ExtlangSubtag as ExtlangSubtag
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH as BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
 from rfc5646.subtag._registry import RegistryCollection as RegistryCollection
 from rfc5646.subtag._registry import RegistryEntry as RegistryEntry
 from rfc5646.subtag._registry import RegistryRecord as RegistryRecord
-from rfc5646.subtag._registry import _load_bundled_registry
 from rfc5646.subtag._registry import _preferred_code
-from rfc5646.subtag._registry import _Subtag
 from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
-from rfc5646.subtag.language import LANGUAGE_SYNTAX
 from rfc5646.subtag.language import (
     ISO639SupplementalLanguage as ISO639SupplementalLanguage,
 )
 from rfc5646.subtag.language import LanguageSubtag as LanguageSubtag
-from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
 from rfc5646.subtag.private_use import PrivateUseCollection
 from rfc5646.subtag.private_use import build_private_use_suffix
-from rfc5646.subtag.region import REGION_SYNTAX
-from rfc5646.subtag.script import SCRIPT_SYNTAX
-from rfc5646.subtag.variant import VARIANT_SYNTAX
 from rfc5646.subtag.variant import VARIANTS as VARIANTS
 from rfc5646.subtag.variant import VariantCollection as VariantCollection
 from rfc5646.subtag.variant import VariantSubtag as VariantSubtag
-
-if TYPE_CHECKING:
-    from rfc5646.subtag.extension.t import TransformedExtension
-    from rfc5646.subtag.extension.u import LocaleExtension
-
-
-class ExtlangSubtag(_Subtag):
-    """
-    Represent an extended language subtag.
-    """
-
-    __slots__ = ()
-    type = 'extlang'
 
 
 class IanaSubtagRegistry:
@@ -69,7 +47,7 @@ class IanaSubtagRegistry:
         Set up lazy collections for the bundled registry.
         """
         self.languages = language_subtags.LANGUAGES
-        self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
+        self.extlangs = _langtag.EXTLANGS
         self.scripts = script_subtags.SCRIPTS
         self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
@@ -84,35 +62,6 @@ SCRIPTS = _registry.scripts
 REGIONS = _registry.regions
 GRANDFATHERED = _registry.grandfathered
 REDUNDANT = _registry.redundant
-
-
-_TAG_PATTERN = re.compile(
-    rf'({LANGUAGE_SYNTAX})'
-    r'(?:-([a-z]{3}))?'
-    rf'(?:-({SCRIPT_SYNTAX}))?'
-    rf'(?:-({REGION_SYNTAX}))?'
-    rf'((?:-{VARIANT_SYNTAX})*)'
-    r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
-    rf'(-{PRIVATE_USE_SYNTAX})?',
-)
-_EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
-
-
-class _TagParts(NamedTuple):
-    """
-    Preserve the original spelling of each regular tag capture in grammar order.
-
-    Absent fields are empty strings. The three sequences include their leading
-    hyphens so explicit component boundaries can be compared directly.
-    """
-
-    language: str
-    extlang: str
-    script: str
-    region: str
-    variants: str
-    extensions: str
-    private_use: str
 
 
 class LanguageTag:
@@ -253,7 +202,7 @@ class LanguageTag:
                     for key, value in extensions or ()
                 )
                 and self._parts
-                == _TagParts(
+                == _langtag.TagParts(
                     *fields,
                     variant_suffix,
                     extension_suffix,
@@ -262,20 +211,18 @@ class LanguageTag:
             )
 
     @cached_property
-    def _parts(self) -> _TagParts | None:
+    def _parts(self) -> _langtag.TagParts | None:
         """
         Parse regular tag boundaries once without consulting the registry.
 
         Returns:
             Original fields or `None` for private-use-only or unmatched input.
         """
-        match = _TAG_PATTERN.fullmatch(self._tag.lower())
-        if match is None:
+        parts = _langtag.extract_tag_parts(self._tag)
+        # LanguageTag exposes a single extended language, never reserved slots.
+        if parts and '-' in parts.extlang:
             return None
-        # Lowercasing can turn Unicode lookalikes into ASCII. Keep only the spans.
-        return _TagParts._make(
-            self._tag[start:end] if start >= 0 else '' for start, end in match.regs[1:]
-        )
+        return parts
 
     @cached_property
     def _is_grandfathered(self) -> bool:
@@ -289,7 +236,7 @@ class LanguageTag:
         )
 
     @property
-    def _core_parts(self) -> _TagParts | None:
+    def _core_parts(self) -> _langtag.TagParts | None:
         """
         Exclude whole grandfathered tags from core component extraction.
         """
@@ -473,8 +420,7 @@ class LanguageTag:
         parts = self._core_parts
         if parts is None:
             return VariantCollection((), ())
-        prefix = tuple(filter(None, parts[:4]))
-        return VariantCollection(tuple(parts.variants.split('-')[1:]), prefix)
+        return parts.variant_collection
 
     @cached_property
     def extensions(self) -> ExtensionCollection:
@@ -482,10 +428,9 @@ class LanguageTag:
         Return cached extension objects indexed by singleton.
         """
         parts = self._parts
-        blocks = []
-        if parts:
-            blocks = _EXTENSION_BLOCK.findall(parts.extensions.lower())
-        return ExtensionCollection(blocks)
+        if parts is None:
+            return ExtensionCollection([])
+        return parts.extension_collection
 
     @cached_property
     def _is_private_use_only(self) -> bool:
@@ -562,29 +507,7 @@ class LanguageTag:
         parts = self._parts
         if parts is None or (parts.private_use and not self.private_use.is_valid):
             return False
-        language = self.language
-        if language is None or not language.is_valid:
-            return False
-        extlang = parts.extlang.lower()
-        script = self.script
-        if script is not None and not script.is_valid:
-            return False
-        region = self.region
-        if region is not None and not region.is_valid:
-            return False
-        if extlang:
-            entry = EXTLANGS.get(extlang)
-            if entry is None or language.code.lower() not in entry.prefixes:
-                return False
-        if not self.variants.is_valid:
-            return False
-        singletons = [
-            key for key, _ in _EXTENSION_BLOCK.findall(parts.extensions.lower())
-        ]
-        return len(singletons) == len(set(singletons)) and all(
-            key in self.extensions and self.extensions[key].is_valid
-            for key in singletons
-        )
+        return parts.is_valid
 
     def __str__(self) -> str:
         """
@@ -673,7 +596,7 @@ class LanguageTag:
                 f'-{resolved.extensions[key]._render(canonicalize=canonicalize)}'
                 if key in resolved.extensions
                 else f'-{key}{payload}'
-                for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
+                for key, payload in sorted(parts.extension_blocks)
             )
         else:
             language = primary.code.lower()
@@ -705,58 +628,3 @@ class LanguageTag:
         if canonicalize and not LanguageTag(result).is_valid:
             raise ValueError(f'Invalid canonical language tag: {result!r}.')
         return result
-
-
-class ExtensionCollection(Mapping[str, 'TransformedExtension | LocaleExtension']):
-    """
-    Index present extensions and provide cached empty registered extensions.
-    """
-
-    __slots__ = ('_present', '_objects')
-
-    def __init__(
-        self, blocks: list[tuple[str, str]], *, canonicalize: bool = True
-    ) -> None:
-        """
-        Construct registered extension objects without loading their registries.
-        """
-        from rfc5646.subtag.extension.t import TransformedExtension
-        from rfc5646.subtag.extension.u import LocaleExtension
-
-        payloads = {}
-        for key, payload in blocks:
-            payloads.setdefault(key, payload)
-        self._objects = MappingProxyType(
-            {
-                extension.SINGLETON: extension(
-                    extension.SINGLETON + payloads[extension.SINGLETON]
-                    if extension.SINGLETON in payloads
-                    else None,
-                    canonicalize=canonicalize,
-                )
-                for extension in (
-                    TransformedExtension,
-                    LocaleExtension,
-                )
-            }
-        )
-        self._present = tuple(key for key in payloads if key in self._objects)
-
-    def __getitem__(self, key: str) -> TransformedExtension | LocaleExtension:
-        if not isinstance(key, str) or not key.isascii():
-            raise KeyError(key)
-        return self._objects[key.lower()]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._present)
-
-    def __len__(self) -> int:
-        return len(self._present)
-
-    def __contains__(self, key: object) -> bool:
-        return isinstance(key, str) and key.isascii() and key.lower() in self._present
-
-    def __getattr__(self, key: str) -> TransformedExtension | LocaleExtension:
-        if key in self._objects:
-            return self[key]
-        raise AttributeError(key)

@@ -9,6 +9,7 @@ from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
+from rfc5646.subtag import _langtag
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
 from rfc5646.subtag import region
@@ -31,7 +32,7 @@ class IanaSubtagRegistryTests(TestCase):
         def load() -> iana.Registry:
             return iana.read_registry(path, include_ranges=True)
 
-        self.enterContext(patch.object(iana, '_load_bundled_registry', load))
+        extlangs = iana.RegistryCollection(load, iana.ExtlangSubtag)
         languages = iana.RegistryCollection(load, language.LanguageSubtag)
         scripts = iana.RegistryCollection(load, script.ScriptSubtag)
         variants = iana.RegistryCollection(load, iana.VariantSubtag)
@@ -39,6 +40,7 @@ class IanaSubtagRegistryTests(TestCase):
         grandfathered = iana.RegistryCollection(load, whole_tag.GrandfatheredTag)
         redundant = iana.RegistryCollection(load, whole_tag.RedundantTag)
         with (
+            patch.object(_langtag, 'EXTLANGS', extlangs),
             patch.object(whole_tag, 'GRANDFATHERED', grandfathered),
             patch.object(whole_tag, 'REDUNDANT', redundant),
             patch.object(language, 'LANGUAGES', languages),

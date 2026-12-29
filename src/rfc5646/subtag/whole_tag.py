@@ -20,6 +20,7 @@ Attributes:
 from dataclasses import dataclass
 from datetime import date
 
+from rfc5646.subtag._langtag import parse_langtag
 from rfc5646.subtag._registry import RegistryCollection
 from rfc5646.subtag._registry import RegistryEntry
 from rfc5646.subtag._registry import _load_bundled_registry
@@ -181,11 +182,47 @@ class GrandfatheredTag(WholeTag):
 
 class RedundantTag(WholeTag):
     """
-    Represent a redundant language tag.
+    Represent a candidate for a redundant whole-tag registration.
+
+    An ordinary language tag can be valid without being registered as a
+    complete identifier. A redundant registration also requires valid
+    individual components. Deprecation and script suppression do not
+    determine whether an identifier is registered.
+
+    Examples:
+        >>> from rfc5646.subtag.whole_tag import RedundantTag
+        >>> tag = RedundantTag('en-US')
+        >>> tag.is_well_formed, tag.is_valid
+        (True, False)
+        >>> RedundantTag('zh-Hant').is_valid
+        True
     """
 
     __slots__ = ()
     type = 'redundant'
+
+    @property
+    def is_well_formed(self) -> bool:
+        """
+        Check only the ordinary `langtag` production of RFC 5646 §2.1.
+
+        Returns:
+            True for a complete ASCII match, without consulting any registry.
+                Private-use-only tags and irregular grandfathered tags fail.
+        """
+        return parse_langtag(self.code) is not None
+
+    @property
+    def is_valid(self) -> bool:
+        """
+        Require both an exact redundant registration and valid components.
+
+        Returns:
+            True if the original spelling identifies a registered redundant
+                tag whose components are valid in their respective positions.
+        """
+        parts = parse_langtag(self.code)
+        return parts is not None and self.code in REDUNDANT and parts.is_valid
 
 
 GRANDFATHERED = RegistryCollection(_load_bundled_registry, GrandfatheredTag)
