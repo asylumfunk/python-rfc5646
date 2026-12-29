@@ -27,6 +27,9 @@ class WholeTagRegistryTests(TestCase):
             from rfc5646.subtag import _registry
             from rfc5646.subtag import whole_tag
 
+            whole_tag.GrandfatheredTag('I-Klingon')
+            whole_tag.RedundantTag('ZH-hant')
+            assert whole_tag.get_whole_tag('i-Klingon') is None
             assert 'rfc5646.subtag.iana' not in sys.modules
             from rfc5646.subtag import iana
 
@@ -34,7 +37,7 @@ class WholeTagRegistryTests(TestCase):
             assert _registry._load_bundled_registry.cache_info().currsize == 0
             assert '_entries' not in vars(registry.grandfathered)
             assert '_entries' not in vars(registry.redundant)
-            assert registry.grandfathered['I-KLINGON'].tag == 'i-klingon'
+            assert whole_tag.get_whole_tag('I-KLINGON').tag == 'i-klingon'
             assert '_entries' not in vars(registry.redundant)
             assert registry.redundant['zh-hant'].tag == 'zh-Hant'
             """
@@ -69,6 +72,47 @@ class WholeTagRegistryTests(TestCase):
                     self.assertIsInstance(record, entry_type)
                     self.assertEqual(record.tag, code)
                     self.assertIs(records[code.swapcase()], record)
+                    self.assertIs(whole_tag.get_whole_tag(code.swapcase()), record)
+
+    def test_candidates_preserve_spelling_without_copying_metadata(self) -> None:
+        """
+        Keep each candidate separate from its authoritative registration.
+        """
+        for records, entry_type in (
+            (whole_tag.GRANDFATHERED, whole_tag.GrandfatheredTag),
+            (whole_tag.REDUNDANT, whole_tag.RedundantTag),
+        ):
+            for code, record in records.items():
+                with self.subTest(code=code):
+                    spelling = code.swapcase()
+                    candidate = entry_type(spelling)
+                    self.assertEqual(candidate.code, spelling)
+                    self.assertEqual(candidate.tag, spelling)
+                    self.assertEqual(candidate.descriptions, ())
+                    self.assertIsNone(candidate.added)
+                    self.assertIsNone(candidate.preferred_value)
+                    self.assertIsNot(candidate, record)
+                    self.assertIs(whole_tag.get_whole_tag(candidate.code), record)
+                    self.assertTrue(record.descriptions)
+
+    def test_candidates_without_exact_registrations(self) -> None:
+        """
+        Accept arbitrary spellings without normalizing them into matches.
+        """
+        for code in (
+            '',
+            'i--klingon',
+            'i-Klingon',
+            'i-klingon ',
+            'en-US',
+            'x-private',
+            'art-lojban-x-extra',
+            'zh-Hant-x-extra',
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(whole_tag.GrandfatheredTag(code).tag, code)
+                self.assertEqual(whole_tag.RedundantTag(code).tag, code)
+                self.assertIsNone(whole_tag.get_whole_tag(code))
 
 
 class WholeTagBaselineTests(TestCase):
