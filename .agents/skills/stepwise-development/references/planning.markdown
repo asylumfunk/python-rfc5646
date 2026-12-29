@@ -104,6 +104,11 @@ from Codex configuration or explicit overrides. Ask only for unresolved
 required values. For existing work, reconcile with Git and retain recorded
 progress, historical attribution and drafts. Leave legacy artifacts in place.
 
+For a new plan, set the issue and each executable step to `pending`. Set
+`next_step` to the first eligible ID and omit `current_step` until work starts.
+Follow the [progress transitions](execution.markdown#apply-transitions)
+when resuming existing plans.
+
 Before reporting readiness, parse the TOML, check that the next step exists
 in the plan and verify that no issue artifacts are tracked. Report unresolved
 prerequisites and the next review checkpoint.
