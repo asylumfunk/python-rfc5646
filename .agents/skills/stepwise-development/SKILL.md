@@ -37,8 +37,8 @@ In read-only mode, describe pending writes and leave the files unchanged.
 - **Status, review or verify** — Report progress, findings or check results.
   Keep status read-only. Leave implementation changes for an explicit request.
 - **Revise** — Correct and reverify the specified step without advancing.
-- **Finalize** — Check the entire issue against its acceptance criteria,
-  update documentation and changelogs, and run the full repository workflow.
+- **Finalize** — For a finalization request or the last planned checkpoint,
+  follow [Finalize an issue](references/completion.markdown).
 
 ## Execute one step
 
