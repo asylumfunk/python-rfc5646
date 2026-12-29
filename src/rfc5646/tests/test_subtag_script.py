@@ -376,7 +376,6 @@ class LanguageTagScriptTests(TestCase):
             ('extlang', iana.LanguageTag(language='en', extlang='Latn')),
             ('region', iana.LanguageTag(language='en', region='Latn')),
             ('variants', iana.LanguageTag(language='en', variants=variants)),
-            ('grandfathered', iana.LanguageTag(grandfathered='en-Latn')),
             ('after region', iana.LanguageTag('en-US-Latn')),
             ('duplicate', iana.LanguageTag('en-Latn-Latn')),
         ):

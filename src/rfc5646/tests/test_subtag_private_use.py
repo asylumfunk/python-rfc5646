@@ -398,7 +398,6 @@ class PrivateUseTests(TestCase):
             LanguageTag(language='en', variants=variants),
             LanguageTag(language='en', extensions=singleton),
             LanguageTag(language='en', extensions=embedded),
-            LanguageTag(grandfathered='en-x-one'),
         )
         for index, tag in enumerate(tags):
             with self.subTest(index=index):
@@ -417,7 +416,7 @@ class PrivateUseTests(TestCase):
             LanguageTag(language='en-x-one', private_use=codes),
             LanguageTag(language='en', region='US-x-one', private_use=codes),
             LanguageTag(script='Latn', private_use=codes),
-            LanguageTag(grandfathered='i-klingon', private_use=codes),
+            LanguageTag(language='i-klingon', private_use=codes),
         )
         for tag in tags:
             self.assertFalse(tag.is_valid)

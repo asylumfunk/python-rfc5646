@@ -401,21 +401,16 @@ class WholeTagBaselineTests(TestCase):
 
     def test_grandfathered_registrations(self) -> None:
         """
-        Preserve current primary language access except for the i- registrations.
+        Render complete grandfathered tags without changing their registrations.
         """
         records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['grandfathered']
         self.assertEqual(len(records), 26)
         self.assertEqual(set(whole_tag.GRANDFATHERED), set(records))
         for source, fields in records.items():
-            primary = source.partition('-')[0]
-            language = None
-            if primary != 'i':
-                language = iana.LANGUAGES[primary]
             canonical = iana.registry_value(fields, 'Preferred-Value') or source
             for form, tag in (
                 ('uppercase', iana.LanguageTag(source.upper())),
                 ('mixed case', iana.LanguageTag(source.swapcase())),
-                ('keyword', iana.LanguageTag(grandfathered=source.swapcase())),
             ):
                 for canonicalize, expected in (
                     (False, source),
@@ -430,12 +425,32 @@ class WholeTagBaselineTests(TestCase):
                         self.assertIs(tag.whole_tag, whole_tag.GRANDFATHERED[source])
                         self.assertTrue(tag.is_grandfathered)
                         self.assertFalse(tag.is_redundant)
-                        self.assertIs(tag.language, language)
                         self.assertIsNone(tag.script)
                         self.assertIsNone(tag.region)
                         self.assertFalse(tag.variants)
                         self.assertFalse(tag.extensions)
                         self.assertFalse(tag.private_use)
+
+    def test_grandfathered_tags_have_no_primary_language(self) -> None:
+        """
+        Keep every complete grandfathered tag atomic in both rendering modes.
+        """
+        for code in whole_tag.GRANDFATHERED:
+            tag = iana.LanguageTag(code.swapcase())
+            for canonicalize in (
+                False,
+                True,
+            ):
+                with self.subTest(code=code, canonicalize=canonicalize):
+                    tag.canonicalize = canonicalize
+                    self.assertIsNone(tag.language)
+
+    def test_rejects_grandfathered_keyword(self) -> None:
+        """
+        Require the ordinary complete-tag constructor for grandfathered tags.
+        """
+        with self.assertRaises(TypeError):
+            iana.LanguageTag(grandfathered='i-klingon')
 
     def test_redundant_registrations(self) -> None:
         """
@@ -475,36 +490,52 @@ class WholeTagBaselineTests(TestCase):
                     self.assertFalse(tag.extensions)
                     self.assertFalse(tag.private_use)
 
-    def test_grandfathered_tag_assembled_from_separate_components(self) -> None:
+    def test_explicit_components_cannot_claim_grandfathered_validity(self) -> None:
         """
-        Preserve an explicit language when the assembled tag is grandfathered.
+        Validate variant and extended language codes in their declared roles.
         """
         variants = [
             'lojban',
         ]
-        tag = iana.LanguageTag(language='ART', variants=variants)
-        self.assertTrue(tag.is_valid)
-        self.assertEqual(str(tag), 'jbo')
-        self.assertIs(tag.language, iana.LANGUAGES['art'])
+        for code, tag in (
+            ('art-lojban', iana.LanguageTag(language='art', variants=variants)),
+            ('no-bok', iana.LanguageTag(language='no', extlang='bok')),
+        ):
+            with self.subTest(code=code):
+                self.assertTrue(iana.LanguageTag(code).is_valid)
+                self.assertIsNone(tag.whole_tag)
+                self.assertFalse(tag.is_grandfathered)
+                self.assertIs(tag.language, iana.LANGUAGES[code.partition('-')[0]])
+                self.assertFalse(tag.is_valid)
+            for canonicalize in (
+                False,
+                True,
+            ):
+                with self.subTest(code=code, canonicalize=canonicalize):
+                    tag.canonicalize = canonicalize
+                    with self.assertRaises(ValueError):
+                        str(tag)
 
-    def test_grandfathered_tags_exclude_variants_in_both_constructors(self) -> None:
+    def test_explicit_variant_remains_inspectable(self) -> None:
         """
-        Treat art-lojban as a whole registration even with an explicit variant.
+        Expose lojban only when explicitly supplied as a variant.
         """
-        codes = [
+        complete = iana.LanguageTag('art-lojban')
+        self.assertTrue(complete.is_valid)
+        self.assertFalse(complete.variants)
+        self.assertTrue(complete.variants.is_well_formed)
+        self.assertTrue(complete.variants.is_valid)
+        self.assertEqual(str(complete.variants), '')
+        self.assertEqual(str(complete), 'jbo')
+
+        variants = [
             'lojban',
         ]
-        tags = (
-            iana.LanguageTag('art-lojban'),
-            iana.LanguageTag(language='art', variants=codes),
-        )
-        for tag in tags:
-            self.assertTrue(tag.is_valid)
-            self.assertEqual(len(tag.variants), 0)
-            self.assertTrue(tag.variants.is_well_formed)
-            self.assertTrue(tag.variants.is_valid)
-            self.assertEqual(str(tag.variants), '')
-            self.assertEqual(str(tag), 'jbo')
+        assembled = iana.LanguageTag(language='art', variants=variants)
+        self.assertEqual(list(assembled.variants), variants)
+        self.assertTrue(assembled.variants.is_well_formed)
+        self.assertFalse(assembled.variants.is_valid)
+        self.assertFalse(assembled.variants['lojban'].is_valid)
 
 
 class WholeTagReplacementTests(TestCase):

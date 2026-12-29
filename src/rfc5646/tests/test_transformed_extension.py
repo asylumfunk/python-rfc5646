@@ -79,7 +79,6 @@ class TransformedLanguageTests(TestCase):
         for value in (
             'eng',
             'en-cmn',
-            'art-lojban',
         ):
             with self.subTest(value=value):
                 tag = LanguageTag('iw-t-' + value)
@@ -99,6 +98,19 @@ class TransformedLanguageTests(TestCase):
         self.assertTrue(fields_only.is_valid)
         self.assertIsNone(fields_only.extensions.t.source)
         self.assertIs(fields_only.language, LANGUAGES['iw'])
+
+    def test_grandfathered_source_has_no_primary_language(self) -> None:
+        """
+        Keep the outer language while treating the excluded source as a whole.
+        """
+        tag = LanguageTag('iw-t-art-lojban')
+        source = tag.extensions.t.source
+        self.assertIsInstance(source, TransformedLanguageTag)
+        self.assertTrue(source.is_well_formed)
+        self.assertFalse(source.is_valid)
+        self.assertFalse(tag.is_valid)
+        self.assertIs(tag.language, LANGUAGES['iw'])
+        self.assertIsNone(source.language)
 
     def test_deprecated_languages_render_independently_of_original_records(
         self,

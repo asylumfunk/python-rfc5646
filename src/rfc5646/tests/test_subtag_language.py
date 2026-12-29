@@ -966,7 +966,6 @@ class LanguageTagLanguageTests(TestCase):
             iana.LanguageTag(region='US'),
             iana.LanguageTag(variants=variants),
             iana.LanguageTag(extensions=extensions),
-            iana.LanguageTag(grandfathered='en-US'),
         ):
             self.assertFalse(tag.is_valid)
             self.assertIsNone(tag.language)

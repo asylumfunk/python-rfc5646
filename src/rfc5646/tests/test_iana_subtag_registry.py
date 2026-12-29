@@ -284,14 +284,13 @@ class LanguageTagTests(TestCase):
 
     def test_constructs_from_components(self) -> None:
         """
-        Render structured and grandfathered keyword forms.
+        Render a structured tag and reject mixed constructor forms.
         """
         tag = iana.LanguageTag(
             language='SR', script='latn', region='rs', private_use=['EXAMPLE']
         )
         self.assertTrue(tag.is_valid)
         self.assertEqual(str(tag), 'sr-Latn-RS-x-example')
-        self.assertEqual(str(iana.LanguageTag(grandfathered='i-klingon')), 'tlh')
         with self.assertRaises(TypeError):
             iana.LanguageTag('en', region='US')
 

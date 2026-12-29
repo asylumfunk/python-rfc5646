@@ -516,7 +516,6 @@ class RegionSubtagTests(TestCase):
             ('extlang', iana.LanguageTag(language='en', extlang='US')),
             ('script', iana.LanguageTag(language='en', script='US')),
             ('variants', iana.LanguageTag(language='en', variants=variants)),
-            ('grandfathered', iana.LanguageTag(grandfathered='en-US')),
         ):
             with self.subTest(field=field):
                 self.assertFalse(tag.is_valid)
@@ -541,7 +540,7 @@ class RegionSubtagTests(TestCase):
             iana.LanguageTag('en-u-ca-gregory'),
             iana.LanguageTag('en-t-de-DE'),
             iana.LanguageTag('sgn-BE-FR'),
-            iana.LanguageTag(grandfathered='en-GB-oed'),
+            iana.LanguageTag('en-GB-oed'),
         ):
             self.assertIsNone(tag.region)
 
