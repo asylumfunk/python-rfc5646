@@ -41,12 +41,22 @@ class WholeTagRegistryTests(TestCase):
             from rfc5646.subtag import iana
 
             registry = iana.IanaSubtagRegistry()
+            tag = iana.LanguageTag('I-KLINGON')
+            assembled = iana.LanguageTag(language='zh', script='Hant')
             assert _registry._load_bundled_registry.cache_info().currsize == 0
             assert '_entries' not in vars(registry.grandfathered)
             assert '_entries' not in vars(registry.redundant)
-            assert whole_tag.get_whole_tag('I-KLINGON').tag == 'i-klingon'
+            original = tag.whole_tag
+            assert original.tag == 'i-klingon'
+            assert whole_tag.get_whole_tag('i-Klingon') is original
+            assert registry.grandfathered['i-klingon'] is original
             assert '_entries' not in vars(registry.redundant)
-            assert registry.redundant['zh-hant'].tag == 'zh-Hant'
+            redundant = assembled.whole_tag
+            assert registry.redundant['zh-hant'] is redundant
+            assert iana.LanguageTag('ZH-hant').whole_tag is redundant
+            assert tag.whole_tag is original
+            assert assembled.whole_tag is redundant
+            assert _registry._load_bundled_registry.cache_info().misses == 1
             """
         )
         run(
@@ -58,6 +68,29 @@ class WholeTagRegistryTests(TestCase):
             ],
             check=True,
         )
+
+    def test_private_use_skips_whole_tag_lookup(self) -> None:
+        """
+        Reject private-use-only inputs without consulting either collection.
+        """
+        with patch.object(
+            iana.RegistryCollection, '__getitem__', side_effect=AssertionError
+        ):
+            for code in (
+                'x',
+                'X-private',
+                'x-i-klingon',
+                'X-zh-Hant',
+            ):
+                with self.subTest(code=code):
+                    self.assertIsNone(whole_tag.get_whole_tag(code))
+                    for candidate in (
+                        whole_tag.GrandfatheredTag(code),
+                        whole_tag.RedundantTag(code),
+                    ):
+                        self.assertFalse(candidate.is_valid)
+                        with self.assertRaises(ValueError):
+                            str(candidate)
 
     def test_registries_share_whole_tag_records(self) -> None:
         """
@@ -193,17 +226,25 @@ class RedundantTagTests(TestCase):
     Distinguish ordinary tag syntax, component validity and redundant registration.
     """
 
-    def test_validation_does_not_import_language_tag(self) -> None:
+    def test_redundant_rendering_before_language_tag_import(self) -> None:
         """
-        Validate all bundled registrations before importing the registry facade.
+        Resolve redundant records first without building the grandfathered index.
         """
         program = dedent(
             """
             import sys
-            from rfc5646.subtag.whole_tag import REDUNDANT
+            from rfc5646.subtag import whole_tag
 
-            assert all(record.is_valid for record in REDUNDANT.values())
+            record = whole_tag.get_whole_tag('BS-latn')
+            assert str(record) == 'bs'
+            assert '_entries' not in vars(whole_tag.GRANDFATHERED)
+            for code, entry in whole_tag.REDUNDANT.items():
+                assert entry.is_valid
+                assert str(whole_tag.RedundantTag(code.swapcase())) == str(entry)
             assert 'rfc5646.subtag.iana' not in sys.modules
+            from rfc5646.subtag.iana import LanguageTag
+
+            assert LanguageTag('bs-Latn').whole_tag is record
             """
         )
         run(

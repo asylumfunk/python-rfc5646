@@ -252,6 +252,9 @@ def get_whole_tag(code: str) -> GrandfatheredTag | RedundantTag | None:
     """
     Look up a complete identifier without following preferred values.
 
+    Private-use-only identifiers skip both indexes. The fixed grandfathered
+    grammar determines which index to consult for other identifiers.
+
     Args:
         code: Complete tag in any ASCII letter case.
 
@@ -269,7 +272,11 @@ def get_whole_tag(code: str) -> GrandfatheredTag | RedundantTag | None:
     if not code.isascii():
         return None
     key = code.lower()
-    return GRANDFATHERED.get(key) or REDUNDANT.get(key)
+    if key == 'x' or key.startswith('x-'):
+        return None
+    if key in _REGULAR_TAGS or key in _IRREGULAR_TAGS:
+        return GRANDFATHERED.get(key)
+    return REDUNDANT.get(key)
 
 
 def _render_canonical(record: WholeTag) -> str:

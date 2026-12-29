@@ -12,12 +12,59 @@ from rfc5646.subtag.extension.common import ExtensionValueType
 from rfc5646.subtag.extension.t import TransformedLanguageTag
 from rfc5646.subtag.iana import LanguageTag
 from rfc5646.subtag.language import LANGUAGES
+from rfc5646.subtag.whole_tag import GRANDFATHERED
+from rfc5646.subtag.whole_tag import REDUNDANT
 
 
 class TransformedLanguageTests(TestCase):
     """
     Check primary language records within the restricted transformed source grammar.
     """
+
+    def test_all_grandfathered_sources_are_invalid(self) -> None:
+        """
+        Reject every grandfathered source even when its replacement is permitted.
+        """
+        for code, record in GRANDFATHERED.items():
+            with self.subTest(code=code):
+                source = TransformedLanguageTag(code.swapcase())
+                self.assertIs(source.whole_tag, record)
+                self.assertTrue(source.is_grandfathered)
+                self.assertIsNone(source.language)
+                self.assertFalse(source.is_valid)
+                self.assertFalse(t.TransformedExtension('t-' + code).is_valid)
+                tag = LanguageTag('en-t-' + code)
+                self.assertFalse(tag.is_valid)
+                for item in (
+                    source,
+                    tag,
+                ):
+                    with self.assertRaises(ValueError):
+                        str(item)
+
+    def test_redundant_sources_round_trip_with_locale_extensions(self) -> None:
+        """
+        Preserve original source records while canonicalizing nested extensions.
+        """
+        for code, record in REDUNDANT.items():
+            with self.subTest(code=code):
+                original = 'en-u-kn-t-' + code.lower() + '-m0-ungegn'
+                tag = LanguageTag(original.upper(), canonicalize=False)
+                source = tag.extensions.t.source
+                self.assertIsInstance(source, TransformedLanguageTag)
+                self.assertIs(source.whole_tag, record)
+                self.assertTrue(source.is_redundant)
+                self.assertTrue(source.is_valid)
+                self.assertIsNone(tag.whole_tag)
+                self.assertEqual(str(tag), original)
+                tag.canonicalize = True
+                canonical = 'en-t-' + str(record).lower() + '-m0-ungegn-u-kn'
+                self.assertEqual(str(tag), canonical)
+                self.assertEqual(str(LanguageTag(canonical)), canonical)
+                self.assertIs(tag.extensions.t.source, source)
+                self.assertIs(source.whole_tag, record)
+                tag.canonicalize = False
+                self.assertEqual(str(tag), original)
 
     def test_source_language_lengths_are_distinct_from_primary_syntax(self) -> None:
         """
