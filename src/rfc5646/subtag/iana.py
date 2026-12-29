@@ -16,6 +16,7 @@ from typing import NamedTuple
 from rfc5646.subtag import language as language_subtags
 from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag import script as script_subtags
+from rfc5646.subtag import whole_tag
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH as BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
@@ -25,7 +26,6 @@ from rfc5646.subtag._registry import RegistryRecord as RegistryRecord
 from rfc5646.subtag._registry import _load_bundled_registry
 from rfc5646.subtag._registry import _preferred_code
 from rfc5646.subtag._registry import _Subtag
-from rfc5646.subtag._registry import _WholeTag
 from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
@@ -59,24 +59,6 @@ class ExtlangSubtag(_Subtag):
     type = 'extlang'
 
 
-class GrandfatheredTag(_WholeTag):
-    """
-    Represent a grandfathered language tag.
-    """
-
-    __slots__ = ()
-    type = 'grandfathered'
-
-
-class RedundantTag(_WholeTag):
-    """
-    Represent a redundant language tag.
-    """
-
-    __slots__ = ()
-    type = 'redundant'
-
-
 class IanaSubtagRegistry:
     """
     Expose the seven record collections from the bundled IANA snapshot.
@@ -91,10 +73,8 @@ class IanaSubtagRegistry:
         self.scripts = script_subtags.SCRIPTS
         self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
-        self.grandfathered = RegistryCollection(
-            _load_bundled_registry, GrandfatheredTag
-        )
-        self.redundant = RegistryCollection(_load_bundled_registry, RedundantTag)
+        self.grandfathered = whole_tag.GRANDFATHERED
+        self.redundant = whole_tag.REDUNDANT
 
 
 _registry = IanaSubtagRegistry()
@@ -240,7 +220,7 @@ class LanguageTag:
             self._valid_shape = (
                 all(part is None for part in components)
                 and grandfathered.isascii()
-                and grandfathered in GRANDFATHERED
+                and grandfathered in whole_tag.GRANDFATHERED
             )
         else:
             variant_suffix = ''.join(f'-{value}' for value in variants or ())
@@ -305,7 +285,7 @@ class LanguageTag:
         return (
             not self._is_private_use_only
             and self._tag.isascii()
-            and self._tag in GRANDFATHERED
+            and self._tag in whole_tag.GRANDFATHERED
         )
 
     @property
@@ -651,8 +631,10 @@ class LanguageTag:
             return str(self.private_use)
         tag = self._tag
         if canonicalize:
-            tag = _preferred_code(tag, ChainMap(GRANDFATHERED, REDUNDANT))
-        if (whole := GRANDFATHERED.get(tag)) is not None:
+            tag = _preferred_code(
+                tag, ChainMap(whole_tag.GRANDFATHERED, whole_tag.REDUNDANT)
+            )
+        if (whole := whole_tag.GRANDFATHERED.get(tag)) is not None:
             return whole.code
         if tag == self._tag:
             resolved = self

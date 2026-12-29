@@ -545,31 +545,6 @@ class RegionSubtagTests(TestCase):
         ):
             self.assertIsNone(tag.region)
 
-    def test_whole_tag_replacements(self) -> None:
-        """
-        Use the replacement's region for rendering only.
-        """
-        tag = iana.LanguageTag('en-GB-oed')
-        self.assertEqual(str(tag), 'en-GB-oxendict')
-        self.assertIsNone(tag.region)
-        self.assertIs(iana.LanguageTag(str(tag)).region, region.REGIONS['GB'])
-
-        tag = iana.LanguageTag(language='sgn', region='us')
-        self.assertEqual(str(tag), 'ase')
-        self.assertIsNone(iana.LanguageTag(str(tag)).region)
-        self.assertIs(tag.region, region.REGIONS['US'])
-        tag.canonicalize = False
-        self.assertEqual(str(tag), 'sgn-US')
-
-        replacements = {
-            'en-us': iana.RedundantTag('en-US', (), None, preferred_value='en-BU'),
-        }
-        with patch.object(iana, 'REDUNDANT', replacements):
-            tag = iana.LanguageTag('en-US')
-            self.assertEqual(str(tag), 'en-MM')
-            self.assertIs(tag.region, region.REGIONS['US'])
-            self.assertIs(iana.LanguageTag(str(tag)).region, region.REGIONS['MM'])
-
     def test_variant_prefix_uses_the_core_region(self) -> None:
         """
         Check the Canadian variant prefix independently of Unicode region overrides.

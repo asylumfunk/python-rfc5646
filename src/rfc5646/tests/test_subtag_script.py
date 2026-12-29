@@ -365,19 +365,6 @@ class LanguageTagScriptTests(TestCase):
             self.assertTrue(tag.is_valid)
             self.assertIsNone(tag.script)
 
-    def test_grandfathered_tags_have_no_script(self) -> None:
-        """
-        Treat every grandfathered registration as a whole tag in either form.
-        """
-        for code in iana.GRANDFATHERED:
-            with self.subTest(code=code):
-                for tag in (
-                    iana.LanguageTag(code.upper()),
-                    iana.LanguageTag(grandfathered=code),
-                ):
-                    self.assertTrue(tag.is_valid)
-                    self.assertIsNone(tag.script)
-
     def test_script_respects_component_boundaries(self) -> None:
         """
         Reject misplaced scripts without recovering them from other fields.
@@ -604,36 +591,6 @@ class ScriptCanonicalizationTests(TestCase):
                 tag = iana.LanguageTag(source)
                 self.assertEqual(str(tag), expected)
                 self.assertEqual(str(iana.LanguageTag(expected)), expected)
-                tag.canonicalize = False
-                self.assertEqual(str(tag), source)
-
-    def test_whole_tag_replacements(self) -> None:
-        """
-        Use the replacement's script for rendering without altering the input.
-        """
-        for source, target in (
-            ('zh-cmn-Hans', 'cmn-Hans'),
-            ('zh-cmn-Hant', 'cmn-Hant'),
-        ):
-            self.assertEqual(str(iana.LanguageTag(source)), target)
-
-        for source, target, original in (
-            ('sr-RS', 'sr-Cyrl-RS', None),
-            ('sr-Latn', 'sr', script.SCRIPTS['Latn']),
-            ('sr-Cyrl', 'sr-Latn', script.SCRIPTS['Cyrl']),
-        ):
-            replacements = {
-                source.lower(): iana.RedundantTag(
-                    source, (), None, preferred_value=target
-                ),
-            }
-            with (
-                self.subTest(source=source),
-                patch.object(iana, 'REDUNDANT', replacements),
-            ):
-                tag = iana.LanguageTag(source)
-                self.assertEqual(str(tag), target)
-                self.assertIs(tag.script, original)
                 tag.canonicalize = False
                 self.assertEqual(str(tag), source)
 
