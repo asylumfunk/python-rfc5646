@@ -8,6 +8,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Add the [stepwise-development Codex skill](.agents/skills/stepwise-development/SKILL.md)
+  to plan GitHub issues, verify one step at a time and pause for review.
+  Local progress records, verification logs and commit drafts let contributors
+  resume work in a new conversation.
 - Add a Python style check that reports ternary expressions outside
   comprehensions and generator expressions by file, line, and column.
 
