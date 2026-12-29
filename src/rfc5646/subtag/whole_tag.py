@@ -24,6 +24,7 @@ from rfc5646.subtag._langtag import parse_langtag
 from rfc5646.subtag._registry import RegistryCollection
 from rfc5646.subtag._registry import RegistryEntry
 from rfc5646.subtag._registry import _load_bundled_registry
+from rfc5646.subtag.private_use import PrivateUseCollection
 
 _REGULAR_TAGS = frozenset(
     (
@@ -94,10 +95,28 @@ class WholeTag(RegistryEntry):
         >>> record = whole_tag.get_whole_tag(candidate.code)
         >>> record.tag, record.preferred_value
         ('i-klingon', 'tlh')
+        >>> str(candidate), str(record)
+        ('tlh', 'tlh')
     """
 
     descriptions: tuple[str, ...] = ()
     added: date | None = None
+
+    def __str__(self) -> str:
+        """
+        Render the canonical tag using the registered preferred values.
+
+        Returns:
+            The canonical identifier without changing the candidate's spelling.
+
+        Raises:
+            ValueError: The candidate or a replacement is invalid, or the
+                preferred values form a cycle.
+        """
+        record = get_whole_tag(self.code)
+        if record is None or not self.is_valid:
+            raise ValueError(f"Invalid {self.type} tag: '{self.code}'.")
+        return _render_canonical(record)
 
     @property
     def tag(self) -> str:
@@ -249,4 +268,49 @@ def get_whole_tag(code: str) -> GrandfatheredTag | RedundantTag | None:
     """
     if not code.isascii():
         return None
-    return GRANDFATHERED.get(code) or REDUNDANT.get(code)
+    key = code.lower()
+    return GRANDFATHERED.get(key) or REDUNDANT.get(key)
+
+
+def _render_canonical(record: WholeTag) -> str:
+    """
+    Resolve complete registrations before canonicalizing individual components.
+
+    Each replacement must be valid before another replacement can supersede it.
+    See [RFC 5646 §4.5](https://www.rfc-editor.org/rfc/rfc5646#section-4.5).
+
+    Args:
+        record: Shared registration for the validated original identifier.
+
+    Returns:
+        The final grandfathered spelling, private-use sequence or canonical
+            ordinary tag.
+
+    Raises:
+        ValueError: A preferred value is invalid or the chain revisits a tag.
+    """
+    seen: set[str] = set()
+    while record.preferred_value is not None:
+        key = record.code.lower()
+        if key in seen:
+            raise ValueError('IANA Preferred-Value cycle.')
+        seen.add(key)
+        target = record.preferred_value
+        if target.startswith('x-') or target.startswith('X-'):
+            return str(PrivateUseCollection._from_sequence(target))
+        replacement = get_whole_tag(target)
+        if replacement is None:
+            parts = parse_langtag(target)
+            if parts is None or not parts.is_valid:
+                raise ValueError(f"Invalid preferred language tag: '{target}'.")
+            return parts.render_canonical()
+        if not replacement.is_valid:
+            raise ValueError(f"Invalid preferred language tag: '{target}'.")
+        record = replacement
+
+    if isinstance(record, GrandfatheredTag):
+        return record.code
+    parts = parse_langtag(record.code)
+    if parts is None:
+        raise ValueError(f"Invalid redundant tag: '{record.code}'.")
+    return parts.render_canonical()

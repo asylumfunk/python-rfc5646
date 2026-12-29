@@ -40,6 +40,21 @@ assert str(tag) == 'en-t-de-de'
 assert str(source) == 'de-Latn-DE'
 ```
 
+The `GrandfatheredTag` and `RedundantTag` classes in
+`rfc5646.subtag.whole_tag` render canonical strings directly. Rendering uses
+the complete registration before replacing individual subtags. Invalid
+candidates, invalid replacements and replacement cycles raise `ValueError`.
+
+```python
+from rfc5646.subtag.whole_tag import GrandfatheredTag
+from rfc5646.subtag.whole_tag import RedundantTag
+
+assert str(GrandfatheredTag('en-GB-oed')) == 'en-GB-oxendict'
+assert str(RedundantTag('bs-Latn')) == 'bs'
+assert str(LanguageTag('bs-Latn', canonicalize=False)) == 'bs-Latn'
+assert str(LanguageTag('sgn-US-x-extra')) == 'sgn-US-x-extra'
+```
+
 ## Primary language subtags
 
 Use [`LanguageTag.language`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.language)

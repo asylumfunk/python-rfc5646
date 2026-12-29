@@ -1,5 +1,5 @@
 """
-Parse ordinary language tags independently of whole-tag registrations.
+Parse and render ordinary language tags independently of whole-tag registrations.
 
 The [langtag production](https://www.rfc-editor.org/rfc/rfc5646#section-2.1)
 defines syntax. Component validation separately checks registrations, prefixes,
@@ -22,6 +22,7 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from rfc5646.subtag import language as language_subtags
 from rfc5646.subtag._registry import RegistryCollection
 from rfc5646.subtag._registry import _load_bundled_registry
 from rfc5646.subtag._registry import _Subtag
@@ -154,6 +155,78 @@ class TagParts:
         return len(self.extension_blocks) == len(extensions) and all(
             extension.is_valid for extension in extensions.values()
         )
+
+    def render_conventional(self) -> str:
+        """
+        Apply conventional casing to a validated tag without replacing subtags.
+
+        Returns:
+            The original components in input order, including all suffixes.
+        """
+        core = (
+            self.language.lower(),
+            self.extlang.lower(),
+            self.script.title(),
+            self.region.upper(),
+        )
+        suffix = self.variants + self.extensions + self.private_use
+        return '-'.join(filter(None, core)) + suffix.lower()
+
+    def render_canonical(self) -> str:
+        """
+        Canonicalize valid ordinary components after whole-tag replacement.
+
+        Returns:
+            The canonical tag, omitting a suppressed script only when the
+                remaining components still form a valid tag.
+
+        Raises:
+            ValueError: A replacement is circular or produces an invalid tag.
+        """
+        primary = self.language
+        extlang = self.extlang.lower()
+        if extlang and (preferred := EXTLANGS[extlang].preferred_value):
+            primary = preferred
+            extlang = ''
+        language = LanguageSubtag(primary).canonical_code
+        script = ''
+        if self.script:
+            script = str(ScriptSubtag._from_code(self.script))
+        region = ''
+        if self.region:
+            region = str(RegionSubtag._from_code(self.region))
+        variants = str(self.variant_collection)
+        extensions = ''.join(
+            '-' + self.extension_collection[key]._render(canonicalize=True)
+            for key, _ in sorted(self.extension_blocks)
+        )
+        suffix = extensions + self.private_use.lower()
+        prefix = (
+            language,
+            extlang,
+        )
+        trailing = (
+            region,
+            variants,
+        )
+        if script:
+            entry = language_subtags.LANGUAGES.get(language)
+            if entry is not None and entry.suppresses_script(script):
+                # A variant prefix can require the language's default script.
+                without_script = '-'.join(filter(None, prefix + trailing)) + suffix
+                parts = parse_langtag(without_script)
+                if parts is not None and parts.is_valid:
+                    return without_script
+        core = (
+            *prefix,
+            script,
+            *trailing,
+        )
+        result = '-'.join(filter(None, core)) + suffix
+        parts = parse_langtag(result)
+        if parts is None or not parts.is_valid:
+            raise ValueError(f"Invalid canonical language tag: '{result}'.")
+        return result
 
 
 def extract_tag_parts(code: str) -> TagParts | None:

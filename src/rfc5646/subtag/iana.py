@@ -5,7 +5,6 @@ Expose typed records from the local IANA Language Subtag Registry.
 from __future__ import annotations
 
 import re
-from collections import ChainMap
 from functools import cached_property
 
 from rfc5646.subtag import _langtag
@@ -21,7 +20,6 @@ from rfc5646.subtag._registry import Registry as Registry
 from rfc5646.subtag._registry import RegistryCollection as RegistryCollection
 from rfc5646.subtag._registry import RegistryEntry as RegistryEntry
 from rfc5646.subtag._registry import RegistryRecord as RegistryRecord
-from rfc5646.subtag._registry import _preferred_code
 from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
@@ -583,79 +581,14 @@ class LanguageTag:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
         if self._is_private_use_only:
             return str(self.private_use)
-        tag = self._tag
+        record = self.whole_tag
+        if canonicalize and record is not None and record.preferred_value is not None:
+            return whole_tag._render_canonical(record)
+        if isinstance(record, whole_tag.GrandfatheredTag):
+            return record.code
+        parts = self._parts
+        if parts is None:
+            raise ValueError('Missing language tag components.')
         if canonicalize:
-            tag = _preferred_code(
-                tag, ChainMap(whole_tag.GRANDFATHERED, whole_tag.REDUNDANT)
-            )
-        if (whole := whole_tag.GRANDFATHERED.get(tag)) is not None:
-            return whole.code
-        if tag == self._tag:
-            resolved = self
-        else:
-            resolved = LanguageTag(tag)
-        if resolved._is_private_use_only:
-            return str(resolved)
-        parts = resolved._parts
-        primary = resolved.language
-        if parts is None or primary is None:
-            raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        extlang = parts.extlang.lower()
-        extensions = parts.extensions.lower()
-        script = resolved.script
-        script_part = ''
-        if script is not None:
-            if canonicalize:
-                script_part = str(script)
-            else:
-                script_part = script.code.title()
-        region = resolved.region
-        region_part = ''
-        if region is not None:
-            if canonicalize:
-                region_part = str(region)
-            else:
-                region_part = region.code.upper()
-        variants = resolved.variants
-        if canonicalize:
-            if extlang and (preferred := EXTLANGS[extlang].preferred_value):
-                primary = LanguageSubtag._from_code(preferred)
-                extlang = ''
-            language = primary.canonical_code
-            variant_part = str(variants)
-            extensions = ''.join(
-                f'-{resolved.extensions[key]._render(canonicalize=canonicalize)}'
-                if key in resolved.extensions
-                else f'-{key}{payload}'
-                for key, payload in sorted(parts.extension_blocks)
-            )
-        else:
-            language = primary.code.lower()
-            variant_part = '-'.join(variants)
-        suffix = extensions
-        if parts.private_use:
-            suffix += f'-{resolved.private_use}'
-        prefix = (
-            language,
-            extlang,
-        )
-        trailing = (
-            region_part,
-            variant_part,
-        )
-        if canonicalize and script_part:
-            entry = language_subtags.LANGUAGES.get(language)
-            if entry is not None and entry.suppresses_script(script_part):
-                # A variant prefix can require the language's default script.
-                without_script = '-'.join(filter(None, prefix + trailing)) + suffix
-                if LanguageTag(without_script).is_valid:
-                    return without_script
-        core = (
-            *prefix,
-            script_part,
-            *trailing,
-        )
-        result = '-'.join(filter(None, core)) + suffix
-        if canonicalize and not LanguageTag(result).is_valid:
-            raise ValueError(f'Invalid canonical language tag: {result!r}.')
-        return result
+            return parts.render_canonical()
+        return parts.render_conventional()
