@@ -32,6 +32,7 @@ nav:
           - Variants: api/subtag-variant.markdown
           - Extensions: api/subtag-extension.markdown
           - Private use: api/subtag-private-use.markdown
+          - Whole tags: api/subtag-whole-tag.markdown
       - Languages: api/language.markdown
       - Scripts: api/script.markdown
       - Geography: api/geography.markdown

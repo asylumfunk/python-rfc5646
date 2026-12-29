@@ -8,13 +8,24 @@ index complete identifiers without regard to ASCII case on first use.
 
 The grandfathered productions in
 [RFC 5646 §2.1](https://www.rfc-editor.org/rfc/rfc5646#section-2.1)
-are fixed. Checking them requires no registry access.
+are fixed. Checking them requires no registry access. Use
+[`GrandfatheredTag`][GrandfatheredTag] or [`RedundantTag`][RedundantTag]
+to check a candidate against a particular grammar. Use
+[`get_whole_tag`][get_whole_tag] to find either kind of registration.
+[`LanguageTag.whole_tag`][rfc5646.subtag.iana.LanguageTag.whole_tag]
+exposes the same shared record.
+
+[Canonicalization](https://www.rfc-editor.org/rfc/rfc5646#section-4.5)
+follows the complete tag's preferred values before processing individual
+subtags. Each replacement is parsed afresh and can change the components.
+Rendering raises `ValueError` for invalid input, invalid replacements and
+cycles. A deprecated registration can still be valid.
 
 Attributes:
     _REGULAR_TAGS: Lowercase identifiers in the regular production.
     _IRREGULAR_TAGS: Lowercase identifiers in the irregular production.
-    GRANDFATHERED: Shared collection of grandfathered registrations.
-    REDUNDANT: Shared collection of redundant registrations.
+    GRANDFATHERED: Read-only mapping of complete codes to grandfathered records.
+    REDUNDANT: Read-only mapping of complete codes to redundant records.
 """
 
 from dataclasses import dataclass
@@ -67,9 +78,11 @@ class WholeTag(RegistryEntry):
     """
     Represent an immutable whole-tag candidate or registry record.
 
-    Construct `GrandfatheredTag(code)` or `RedundantTag(code)` to preserve
-    the supplied spelling without validation or registry access. Use
-    `get_whole_tag(code)` for the shared record and its metadata.
+    Construct a [`GrandfatheredTag`][GrandfatheredTag] or a
+    [`RedundantTag`][RedundantTag] to preserve the supplied spelling
+    without validation or registry access. Even malformed strings are
+    accepted. Rendering uses the metadata from the shared record returned
+    by [`get_whole_tag`][get_whole_tag].
 
     Attributes:
         type: Either `'grandfathered'` or `'redundant'`.
@@ -154,7 +167,19 @@ class GrandfatheredTag(WholeTag):
     """
     Represent a grandfathered language tag.
 
+    The grammar lists nine regular and seventeen irregular identifiers.
+    Unknown identifiers match neither production. Both kinds are treated
+    as a unit by [`LanguageTag`][rfc5646.subtag.iana.LanguageTag], even
+    when a regular identifier also matches the ordinary tag grammar.
+    Without a preferred value, rendering preserves the registered spelling.
+
+    Args:
+        code: Complete identifier in the caller's original spelling.
+
     Attributes:
+        code: Original identifier, also available as `tag`.
+        is_well_formed: Whether either grandfathered production matches.
+        is_valid: Whether the well-formed identifier appears in `GRANDFATHERED`.
         is_regular: Whether the identifier matches the regular production.
         is_irregular: Whether the identifier matches the irregular production.
 
@@ -163,6 +188,11 @@ class GrandfatheredTag(WholeTag):
         >>> tag = GrandfatheredTag('ART-lojban')
         >>> tag.is_regular, tag.is_irregular, tag.is_valid
         (True, False, True)
+        >>> old = GrandfatheredTag('en-GB-oed')
+        >>> old.is_irregular, str(old)
+        (True, 'en-GB-oxendict')
+        >>> str(GrandfatheredTag('I-DEFAULT'))
+        'i-default'
         >>> GrandfatheredTag('i-unknown').is_well_formed
         False
     """
@@ -208,13 +238,26 @@ class RedundantTag(WholeTag):
     individual components. Deprecation and script suppression do not
     determine whether an identifier is registered.
 
+    Args:
+        code: Complete identifier in the caller's original spelling.
+
+    Attributes:
+        code: Original identifier, also available as `tag`.
+        is_well_formed: Whether the identifier matches the `langtag` production.
+        is_valid: Whether the tag is in `REDUNDANT` and its components are valid.
+
     Examples:
+        >>> from rfc5646.subtag.iana import LanguageTag
         >>> from rfc5646.subtag.whole_tag import RedundantTag
         >>> tag = RedundantTag('en-US')
         >>> tag.is_well_formed, tag.is_valid
         (True, False)
+        >>> LanguageTag(tag.code).is_valid
+        True
         >>> RedundantTag('zh-Hant').is_valid
         True
+        >>> str(RedundantTag('bs-Latn'))
+        'bs'
     """
 
     __slots__ = ()
@@ -267,6 +310,8 @@ def get_whole_tag(code: str) -> GrandfatheredTag | RedundantTag | None:
         >>> get_whole_tag('zH-hANT').tag
         'zh-Hant'
         >>> get_whole_tag('zh-Hant-x-example') is None
+        True
+        >>> get_whole_tag('i-Klingon') is None
         True
     """
     if not code.isascii():

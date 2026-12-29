@@ -1,5 +1,10 @@
 """
 Expose typed records from the local IANA Language Subtag Registry.
+
+[`IanaSubtagRegistry`][IanaSubtagRegistry] shares its lazy collections with
+the individual subtag modules. For a complete identifier, inspect
+[`LanguageTag.whole_tag`][LanguageTag.whole_tag] or call
+[`get_whole_tag`][rfc5646.subtag.whole_tag.get_whole_tag] directly.
 """
 
 from __future__ import annotations
@@ -38,6 +43,15 @@ from rfc5646.subtag.variant import VariantSubtag as VariantSubtag
 class IanaSubtagRegistry:
     """
     Expose the seven record collections from the bundled IANA snapshot.
+
+    Attributes:
+        languages: Primary language records.
+        extlangs: Extended language records.
+        scripts: Script records.
+        regions: Region records.
+        variants: Variant records.
+        grandfathered: Shared mapping of complete grandfathered identifiers.
+        redundant: Shared mapping of redundant registrations.
     """
 
     def __init__(self) -> None:
@@ -70,6 +84,13 @@ class LanguageTag:
     spelling. Inspect [`is_valid`][LanguageTag.is_valid] before rendering
     untrusted input. Rendering leaves the original components available.
 
+    A complete grandfathered tag is a single unit, including regular
+    forms such as `art-lojban`. Its language, script and region are `None`
+    and its collections are empty. Explicit components must validate in
+    their declared roles. A redundant registration retains its individual
+    components in either constructor form. See
+    [RFC 5646 §2.2.8](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.8).
+
     A private-use sequence can follow the core tag and its extensions or
     constitute the entire tag. Validation and rendering of private-use-only
     tags require no registry data. See
@@ -92,6 +113,11 @@ class LanguageTag:
 
     Examples:
         >>> from rfc5646.subtag.iana import LanguageTag
+        >>> tag = LanguageTag('art-lojban')
+        >>> tag.is_grandfathered, tag.language is None, str(tag)
+        (True, True, 'jbo')
+        >>> LanguageTag(language='art', variants=('lojban',)).is_valid
+        False
         >>> tag = LanguageTag('en-Latn-US-x-Lab7')
         >>> tag.is_valid, str(tag), tag.private_use[0].code
         (True, 'en-US-x-lab7', 'Lab7')
@@ -220,9 +246,14 @@ class LanguageTag:
         """
         Look up the original identifier before canonicalization.
 
+        This property and the mutually exclusive predicates
+        [`is_grandfathered`][LanguageTag.is_grandfathered] and
+        [`is_redundant`][LanguageTag.is_redundant] are read-only.
+        Changing `canonicalize` leaves all three unchanged.
+
         Returns:
-            The shared grandfathered or redundant record for a complete tag,
-                or the redundant record for valid individual components.
+            The shared [`WholeTag`][rfc5646.subtag.whole_tag.WholeTag] record
+                for the complete input or valid assembled redundant tag.
                 Private-use-only tags and unmatched inputs return `None`.
 
         Examples:
@@ -230,6 +261,12 @@ class LanguageTag:
             >>> tag = LanguageTag('BS-latn')
             >>> str(tag), tag.whole_tag.tag, tag.is_redundant
             ('bs', 'bs-Latn', True)
+            >>> tag.canonicalize = False
+            >>> str(tag), tag.script.code
+            ('bs-Latn', 'Latn')
+            >>> assembled = LanguageTag(language='bs', script='Latn')
+            >>> assembled.whole_tag is tag.whole_tag
+            True
             >>> LanguageTag('en-Latn').whole_tag is None
             True
         """
