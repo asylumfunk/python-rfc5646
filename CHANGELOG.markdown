@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Run selected unittest files, modules, classes or methods with
+  `make test.python TEST_TARGETS=...`.
 - Limit `make test.format` and `make test.lint` to selected files or
   directories with `TEST_FILES`. Paths are literal, including `@list`, `-`
   and names containing dollar signs.

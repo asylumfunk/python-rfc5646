@@ -52,9 +52,17 @@ test.format: venv.ensure
 test.lint: venv.ensure
 	set -f; "$(PYTHON)" -m ruff check --no-cache --no-fix --no-fix-only -- $$RUFF_PATHS
 
+# Capture selectors literally before Make evaluates or exports them.
+override TEST_TARGETS := $(strip $(value TEST_TARGETS))
+ifneq ($(TEST_TARGETS),)
+export TEST_TARGETS
+test.python: venv.ensure
+	set -f; PYTHONPATH=src "$(PYTHON)" -B -m unittest -v -- $$TEST_TARGETS
+else
 test.python:
 	$(MAKE) test.python.distribution
 	$(MAKE) test.python.automation
+endif
 
 test.python.distribution: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src

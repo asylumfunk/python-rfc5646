@@ -259,3 +259,194 @@ class RuffTargetTests(TestCase):
         for target in ('test.format', 'test.lint'):
             with self.subTest(target=target):
                 self.assertNotEqual(self.run_target(target, 'TEST_FILES=absent.py'), 0)
+
+
+class PythonTargetTests(TestCase):
+    """
+    Exercise native unittest selection and discovery through Make.
+
+    Attributes:
+        root: Temporary checkout containing two independent test suites.
+    """
+
+    def setUp(self) -> None:
+        """
+        Provide importable test files and a current installation stamp.
+        """
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        repository = Path(__file__).resolve().parents[2]
+        shutil.copyfile(repository / 'Makefile', self.root / 'Makefile')
+        for name in ('requirements.txt', 'requirements-dev.txt', 'pyproject.toml'):
+            (self.root / name).touch()
+        (self.root / 'installed').touch()
+        package = self.root / 'src/rfc5646/tests'
+        package.mkdir(parents=True)
+        (package.parent / '__init__.py').touch()
+        (package / '__init__.py').touch()
+        (package / 'test_example.py').write_text(
+            'import sys\n'
+            'import unittest\n'
+            'class Example(unittest.TestCase):\n'
+            '    def test_first(self): self.assertTrue(sys.dont_write_bytecode)\n'
+            '    def test_second(self): pass\n'
+            'class Other(unittest.TestCase):\n'
+            '    def test_other(self): pass\n'
+        )
+        automation = self.root / 'src/tests'
+        automation.mkdir()
+        (automation / 'test_build.py').write_text(
+            'import unittest\n'
+            'class Build(unittest.TestCase):\n'
+            '    def test_build(self): pass\n'
+        )
+        (automation / 'failure.py').write_text(
+            'import unittest\n'
+            'class Failure(unittest.TestCase):\n'
+            '    def test_failure(self): self.fail("expected failure")\n'
+        )
+
+    def run_python_target(
+        self, selectors: str | None, target: str = 'test.python'
+    ) -> subprocess.CompletedProcess[str]:
+        """
+        Run the chosen target independently of the parent Make invocation.
+
+        Args:
+            selectors: Space-separated selectors or None to omit TEST_TARGETS.
+            target: Aggregate Python target or a suite-specific target.
+
+        Returns:
+            Make's exit status and captured command and unittest output.
+        """
+        environment = os.environ.copy()
+        for name in ('MAKEFLAGS', 'TEST_TARGETS', 'PYTHONDONTWRITEBYTECODE'):
+            environment.pop(name, None)
+        command = [
+            'make',
+            '--no-print-directory',
+            target,
+            'PYTHON=' + sys.executable,
+            'VENV_INSTALL_STAMP=installed',
+            'TEST_FILES=missing.py',
+        ]
+        if selectors is not None:
+            command.append('TEST_TARGETS=' + selectors)
+        return subprocess.run(
+            command,
+            cwd=self.root,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_selectors_run_once_with_native_overlap(self) -> None:
+        """
+        Compare verbose test names and counts for each selector form.
+        """
+        module = 'rfc5646.tests.test_example'
+        case = module + '.Example'
+        method = case + '.test_first'
+        path = 'src/rfc5646/tests/test_example.py'
+        mixed = path + ' src/tests/test_build.py'
+        selections = {
+            module: 'test_first test_second test_other',
+            path: 'test_first test_second test_other',
+            case: 'test_first test_second',
+            method: 'test_first',
+            mixed: 'test_first test_second test_other test_build',
+            case + ' ' + method: 'test_first test_second test_first',
+        }
+        for selectors, expected in selections.items():
+            with self.subTest(selectors=selectors):
+                result = self.run_python_target(selectors)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr.count('Ran '), 1)
+                names = [
+                    line.split()[0]
+                    for line in result.stderr.splitlines()
+                    if line.startswith('test_')
+                ]
+                self.assertEqual(names, expected.split())
+
+    def test_file_selectors_preserve_literal_module_names(self) -> None:
+        """
+        Verify the selected module even when a different file would also pass.
+        """
+        source = self.root / 'src/tests/test_build.py'
+        shutil.copyfile(source, self.root / 'src/test_irst.py')
+        for filename in (
+            'src/test_$first.py',
+            'src/test_$(first.py',
+            'src/test_$$pair.py',
+            '@sample.py',
+            '-sample.py',
+            'test_*.py',
+        ):
+            with self.subTest(filename=filename):
+                shutil.copyfile(source, self.root / filename)
+                result = self.run_python_target(filename)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                module = filename.removesuffix('.py').replace('/', '.')
+                self.assertIn(module + '.Build.test_build', result.stderr)
+                self.assertIn('Ran 1 test', result.stderr)
+
+    def test_invalid_imports_and_test_failures_propagate(self) -> None:
+        """
+        Require a failing command and the corresponding unittest diagnostic.
+        """
+        errors = {
+            'rfc5646.tests.missing': 'ModuleNotFoundError',
+            'src/tests/failure.py': 'AssertionError: expected failure',
+        }
+        for selector, message in errors.items():
+            with self.subTest(selector=selector):
+                result = self.run_python_target(selector)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+
+    def test_empty_module_uses_native_unittest_result(self) -> None:
+        """
+        Preserve the installed Python version's behavior for zero tests.
+        """
+        selector = 'rfc5646.tests'
+        native = subprocess.run(
+            (sys.executable, '-B', '-m', 'unittest', '-v', selector),
+            cwd=self.root,
+            env=dict(os.environ, PYTHONPATH='src'),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        result = self.run_python_target(selector)
+        self.assertIn('Ran 0 tests', native.stderr)
+        self.assertIn('Ran 0 tests', result.stderr)
+        self.assertEqual(result.returncode == 0, native.returncode == 0)
+
+    def test_discovery_runs_both_suites_in_order(self) -> None:
+        """
+        Retain full distribution and automation discovery for blank selections.
+        """
+        for selectors in (None, '', '   '):
+            with self.subTest(selectors=selectors):
+                result = self.run_python_target(selectors)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertLess(
+                    result.stderr.index('Ran 3 tests'),
+                    result.stderr.index('Ran 1 test'),
+                )
+
+    def test_suite_targets_ignore_selectors(self) -> None:
+        """
+        Run only the requested full suite even with an invalid selector.
+        """
+        suites = {
+            'test.python.distribution': 'Ran 3 tests',
+            'test.python.automation': 'Ran 1 test',
+        }
+        for target, expected in suites.items():
+            with self.subTest(target=target):
+                result = self.run_python_target('missing', target)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr.count('Ran '), 1)
+                self.assertIn(expected, result.stderr)

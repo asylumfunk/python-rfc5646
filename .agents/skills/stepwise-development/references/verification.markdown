@@ -61,6 +61,13 @@ repository, distinguish checks from commands that can modify source files.
 - `make test.python` runs distribution tests followed by automation tests.
   If the first suite fails, run `make test.python.automation` separately
   when that evidence is needed.
+- Use `make test.python TEST_TARGETS="..."` for specific files, dotted
+  modules, classes or methods. Use repository-relative file paths for
+  automation tests. Before accepting evidence, compare the verbose test
+  names and count with the expected selection. Account for repeated tests
+  from overlapping selectors and check skips. Reject zero tests or missing
+  names even if the command succeeds. Both suite-specific targets always
+  run full discovery.
 - `make test` runs formatting, linting and both Python suites. For a
   non-rewriting check use `make test FORMAT_CHECK_ONLY=1`. Review any
   formatter changes and verify the resulting diff before reporting success.

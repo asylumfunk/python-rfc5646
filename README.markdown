@@ -85,6 +85,33 @@ make test.format FORMAT_CHECK_ONLY=1 \
     TEST_FILES="src/rfc5646/subtag/variant.py src/rfc5646/tests/test_subtag_variant.py"
 ```
 
+### Select Python tests
+
+Pass `TEST_TARGETS` to `make test.python` to run one verbose unittest
+invocation. Use an importable Python file, dotted module, class or method.
+Make passes each selector literally to unittest. Single-quote a
+whitespace-separated list to combine selectors from either suite.
+Individual selectors cannot contain whitespace. Directory discovery is
+available through the suite targets.
+For automation tests, use paths from the repository root because bare
+module names such as `test_workflows` may be unavailable on `PYTHONPATH=src`.
+
+```sh
+make test.python TEST_TARGETS=src/tests/test_workflows.py
+make test.python TEST_TARGETS=rfc5646.tests.test_subtag_variant
+make test.python TEST_TARGETS=rfc5646.tests.test_subtag_variant.VariantSubtagTests
+make test.python TEST_TARGETS=rfc5646.tests.test_subtag_variant.VariantSubtagTests.test_renders_variant_preferred_value
+make test.python TEST_TARGETS="src/rfc5646/tests/test_subtag_variant.py src/tests/test_workflows.py"
+```
+
+Check the reported names and count. Overlapping selectors can run the
+same test more than once. An importable module can contain zero tests,
+and the exit status for an empty run varies by Python version.
+
+Omit `TEST_TARGETS` or leave it empty to discover both suites in order.
+`test.python.distribution` and `test.python.automation` always discover
+their entire suite. `TEST_FILES` affects only Ruff.
+
 ## Updates
 
 - Run `make refresh` to update packaged data.
