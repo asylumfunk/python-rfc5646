@@ -32,13 +32,16 @@ venv.ensure: venv requirements-dev.txt requirements.txt pyproject.toml
 	fi
 
 # Testing
-.PHONY: test test.format test.lint test.python \
+.PHONY: test test.check test.format test.lint test.python \
         test.python.distribution test.python.automation
 
 test:
 	$(MAKE) test.format
 	$(MAKE) test.lint
 	$(MAKE) test.python
+
+test.check:
+	$(MAKE) test FORMAT_CHECK_ONLY=1
 
 # Capture literal selectors before Make exports command-line variables.
 override TEST_FILES := $(or $(strip $(value TEST_FILES)),src/)

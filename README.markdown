@@ -53,15 +53,32 @@ for usage guides and an API reference.
 - Development commands reuse the editable installation in `.venv` and install
   dependencies automatically when the requirements or `pyproject.toml` change.
 - Run `make venv.install` to explicitly reinstall development dependencies.
-- Run `make test` for formatting, lint, and tests.
-    - Run `make test.python` for both Python test suites.
-        - Run `make test.python.distribution` for the distribution tests.
-        - Run `make test.python.automation` for the automation tests.
-    - Run `make test.format` for just the syntax formatting.
-    - Run `make test.format FORMAT_CHECK_ONLY=1` to check formatting without
-      changing files, or `make test FORMAT_CHECK_ONLY=1` to run all checks
-      in the same mode as CI.
-    - Run `make test.lint` for just the syntax linting.
+
+### Development checks
+
+`make test` formats source, runs lint, then runs the distribution and
+automation suites in order. `make test.check` runs the same checks without
+rewriting source, equivalent to `make test FORMAT_CHECK_ONLY=1` in CI.
+Both commands stop at the first failed stage.
+
+| Make target | Checks | Optional selectors |
+|---|---|---|
+| `test`, `test.check` | Formatting, lint and Python tests | `TEST_FILES`, `TEST_TARGETS` |
+| `test.format` | Format files or check with `FORMAT_CHECK_ONLY=1` | `TEST_FILES` |
+| `test.lint` | Ruff lint | `TEST_FILES` |
+| `test.python` | Both suites or selected tests | `TEST_TARGETS` |
+| `test.python.distribution` | Full distribution suite | None |
+| `test.python.automation` | Full automation suite | None |
+
+The selectors work independently. Omit `TEST_FILES` to check all of
+`src/` with Ruff. Omit `TEST_TARGETS` to run both Python suites.
+To narrow both checks in one command, combine the selectors.
+
+```sh
+make test.check \
+    TEST_FILES="src/rfc5646/subtag/variant.py src/rfc5646/tests/test_subtag_variant.py" \
+    TEST_TARGETS=rfc5646.tests.test_subtag_variant
+```
 
 ### Select files for Ruff
 

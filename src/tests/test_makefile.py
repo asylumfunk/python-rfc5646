@@ -450,3 +450,192 @@ class PythonTargetTests(TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr.count('Ran '), 1)
                 self.assertIn(expected, result.stderr)
+
+
+class AggregateTargetTests(TestCase):
+    """
+    Check the aggregate targets with real Ruff and unittest commands.
+
+    Attributes:
+        root: Temporary project with one test in each suite.
+        source: Extra source file used to exercise Ruff selection and errors.
+    """
+
+    def setUp(self) -> None:
+        """
+        Create formatted suites and a file named after the phony target.
+        """
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        repository = Path(__file__).resolve().parents[2]
+        shutil.copyfile(repository / 'Makefile', self.root / 'Makefile')
+        _write_ruff_config(self.root)
+        for name in ('requirements.txt', 'requirements-dev.txt'):
+            (self.root / name).touch()
+        (self.root / 'installed').touch()
+        (self.root / 'test.check').touch()
+        distribution = self.root / 'src/rfc5646/tests'
+        automation = self.root / 'src/tests'
+        distribution.mkdir(parents=True)
+        automation.mkdir()
+        (distribution.parent / '__init__.py').touch()
+        (distribution / '__init__.py').touch()
+        for directory in (distribution, automation):
+            (directory / 'test_sample.py').write_text(
+                'import unittest\n\n\n'
+                'class Sample(unittest.TestCase):\n'
+                '    def test_sample(self):\n'
+                '        pass\n'
+            )
+        self.source = self.root / 'src/example.py'
+
+    def run_check(
+        self, *arguments: str, selectors: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        """
+        Run Make and verify that the source tree retains its original bytes.
+
+        Args:
+            *arguments: Aggregate target and optional variable assignments.
+            selectors: Optional selector values supplied through the environment.
+
+        Returns:
+            The command result with captured output for order and error checks.
+        """
+        environment = os.environ.copy()
+        for name in ('MAKEFLAGS', 'TEST_TARGETS', 'TEST_FILES', 'FORMAT_CHECK_ONLY'):
+            environment.pop(name, None)
+        if selectors is not None:
+            environment.update(selectors)
+        command = (
+            'make',
+            '--no-print-directory',
+            'PYTHON=' + sys.executable,
+            'VENV_INSTALL_STAMP=installed',
+            *arguments,
+        )
+        before = {path: path.read_bytes() for path in self.root.rglob('*.py')}
+        result = subprocess.run(
+            command,
+            cwd=self.root,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        after = {path: path.read_bytes() for path in self.root.rglob('*.py')}
+        self.assertEqual(after, before)
+        return result
+
+    def test_check_matches_check_only_with_independent_selectors(self) -> None:
+        """
+        Compare all four combinations with the original check-only invocation.
+        """
+        for select_files in (False, True):
+            for select_tests in (False, True):
+                with self.subTest(files=select_files, tests=select_tests):
+                    options = []
+                    self.source.write_text('value = 1\n')
+                    if select_files:
+                        self.source.write_text('value=missing\n')
+                        options.append('TEST_FILES=src/tests/test_sample.py')
+                    if select_tests:
+                        options.append('TEST_TARGETS=src/tests/test_sample.py')
+                    reference = self.run_check('test', 'FORMAT_CHECK_ONLY=1', *options)
+                    result = self.run_check('test.check', *options)
+                    self.assertEqual(reference.returncode, 0, reference.stderr)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        result.stdout.splitlines()[1:], reference.stdout.splitlines()
+                    )
+                    output = result.stdout
+                    self.assertLess(
+                        output.index('ruff format'), output.index('ruff check')
+                    )
+                    self.assertLess(
+                        output.index('ruff check'), output.index('unittest')
+                    )
+                    if select_tests:
+                        self.assertIn(
+                            'src.tests.test_sample.Sample.test_sample', result.stderr
+                        )
+                        self.assertEqual(result.stderr.count('Ran 1 test'), 1)
+                    else:
+                        self.assertLess(
+                            output.index('test.python.distribution'),
+                            output.index('test.python.automation'),
+                        )
+                        self.assertEqual(result.stderr.count('Ran 1 test'), 2)
+
+    def test_aggregate_targets_forward_literal_selectors(self) -> None:
+        """
+        Preserve both selections from the command line and the environment.
+        """
+        self.source.write_text('value=missing\n')
+        (self.root / 'list').write_text('src/example.py\n')
+        (self.root / '@list').write_text('value = 1\n')
+        (self.root / '$(first.py').write_text('value = 2\n')
+        shutil.copyfile(
+            self.root / 'src/tests/test_sample.py', self.root / 'test_$first.py'
+        )
+        selectors = {
+            'TEST_FILES': '@list $(first.py',
+            'TEST_TARGETS': 'test_$first.py',
+        }
+        for target in ('test', 'test.check'):
+            for origin in ('command', 'environment'):
+                with self.subTest(target=target, origin=origin):
+                    if origin == 'command':
+                        result = self.run_check(
+                            target,
+                            'FORMAT_CHECK_ONLY=1',
+                            'TEST_FILES=' + selectors['TEST_FILES'],
+                            'TEST_TARGETS=' + selectors['TEST_TARGETS'],
+                        )
+                    else:
+                        result = self.run_check(
+                            target, 'FORMAT_CHECK_ONLY=1', selectors=selectors
+                        )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('test_$first.Sample.test_sample', result.stderr)
+                    self.assertEqual(result.stderr.count('Ran 1 test'), 1)
+
+    def test_invalid_literal_paths_stop_before_lint(self) -> None:
+        """
+        Detect missing and unformatted paths without following a response file.
+        """
+        (self.root / 'list').write_text('src/example.py\n')
+        self.source.write_text('value = 1\n')
+        (self.root / '$first.py').write_text('value=1\n')
+        (self.root / 'irst.py').write_text('value = 1\n')
+        for target in ('test', 'test.check'):
+            for path in ('@list', '$first.py'):
+                with self.subTest(target=target, path=path):
+                    result = self.run_check(
+                        target, 'FORMAT_CHECK_ONLY=1', 'TEST_FILES=' + path
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(path, result.stdout + result.stderr)
+                    self.assertNotIn('ruff check', result.stdout)
+
+    def test_check_stops_at_each_failure_without_rewriting(self) -> None:
+        """
+        Propagate format, lint and unittest errors even with a conflicting flag.
+        """
+        failures = {
+            'value=1\n': 'ruff format',
+            'value = missing\n': 'ruff check',
+            'value = 1\n': 'unittest',
+        }
+        for source, stage in failures.items():
+            with self.subTest(stage=stage):
+                self.source.write_text(source)
+                result = self.run_check(
+                    'test.check',
+                    'FORMAT_CHECK_ONLY=0',
+                    'TEST_TARGETS=rfc5646.tests.missing',
+                )
+                self.assertNotEqual(result.returncode, 0)
+                commands = [
+                    line for line in result.stdout.splitlines() if ' -m ' in line
+                ]
+                self.assertIn(stage, commands[-1])
