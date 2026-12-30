@@ -248,7 +248,8 @@ class RegistryEntry:
         ('English',)
         >>> english.deprecated is None
         True
-        >>> iana.GRANDFATHERED['i-klingon'].preferred_value
+        >>> from rfc5646.subtag import whole_tag
+        >>> whole_tag.GRANDFATHERED['i-klingon'].preferred_value
         'tlh'
     """
 
@@ -301,46 +302,6 @@ class _Subtag(RegistryEntry):
 
         Returns:
             The individual code with its stored casing.
-        """
-        return self.code
-
-
-class _WholeTag(RegistryEntry):
-    """
-    Represent a grandfathered or redundant tag as a single registry record.
-
-    The identifier covers the entire tag. Fields specific to individual
-    subtags retain their empty defaults.
-
-    Attributes:
-        type: Either `'grandfathered'` or `'redundant'`.
-        code: Complete registered tag.
-        tag: Alias for `code` using the registry's field name.
-        descriptions: Descriptions in registry order.
-        added: Registration date, if recorded.
-        deprecated: Deprecation date, if any.
-        preferred_value: Recommended replacement tag, if any.
-        prefixes: Empty tuple for whole tags.
-        suppress_script: Normally `None` for whole tags.
-        macrolanguage: Normally `None` for whole tags.
-        scope: Normally `None` for whole tags.
-        comments: Additional registry notes.
-
-    Examples:
-        >>> from rfc5646.subtag import iana
-        >>> iana.GRANDFATHERED['I-KLINGON'].tag
-        'i-klingon'
-    """
-
-    __slots__ = ()
-
-    @property
-    def tag(self) -> str:
-        """
-        Return the record's `Tag` value.
-
-        Returns:
-            The complete identifier with its stored casing and separators.
         """
         return self.code
 

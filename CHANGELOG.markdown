@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Inspect the original registration through `LanguageTag.whole_tag`,
+  `is_grandfathered` and `is_redundant`. The [whole tags API](docs/api/subtag-whole-tag.markdown)
+  also supports exact lookup, independent validation and canonical rendering.
 - Add the [stepwise-development Codex skill](.agents/skills/stepwise-development/SKILL.md)
   to plan GitHub issues, verify one step at a time and pause for review.
   Local progress records, verification logs and commit drafts let contributors
@@ -22,6 +25,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and generator expressions in `AGENTS.md`.
 
 ### Fixed
+
+- Treat complete grandfathered tags as a unit, even when they resemble
+  ordinary subtags. Validate explicitly supplied components in their
+  declared roles so they cannot acquire grandfathered status.
 
 ## [0.8.0] - 2026-12-28
 

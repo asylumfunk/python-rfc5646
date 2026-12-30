@@ -14,8 +14,8 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from rfc5646.language.common import LanguageCollection
+from rfc5646.subtag import _langtag
 from rfc5646.subtag import iana
-from rfc5646.subtag.iana import GRANDFATHERED
 from rfc5646.subtag.iana import LanguageTag
 from rfc5646.subtag.iana import RegistryCollection
 from rfc5646.subtag.private_use import PrivateUseCollection
@@ -270,7 +270,9 @@ class PrivateUseTests(TestCase):
         Parse the original spelling once across inspection and conventional output.
         """
         source = 'de-Latn-DE-1901-u-kn-X-Latn-DE-1901'
-        with patch.object(iana, '_TAG_PATTERN', wraps=iana._TAG_PATTERN) as pattern:
+        with patch.object(
+            _langtag, '_TAG_PATTERN', wraps=_langtag._TAG_PATTERN
+        ) as pattern:
             tag = LanguageTag(source, canonicalize=False)
             self.assertEqual(tag.private_use[0].code, 'Latn')
             self.assertIs(tag.language, iana.LANGUAGES['de'])
@@ -339,15 +341,6 @@ class PrivateUseTests(TestCase):
             self.assertEqual(tag.region.code, 'QM')
             self.assertEqual(tuple(item.code for item in tag.private_use), codes)
 
-    def test_grandfathered_tags_have_no_private_use(self) -> None:
-        """
-        Keep whole registrations intact in both constructor forms.
-        """
-        for code in GRANDFATHERED:
-            with self.subTest(code=code):
-                self.assertFalse(LanguageTag(code.upper()).private_use)
-                self.assertFalse(LanguageTag(grandfathered=code).private_use)
-
     def test_rejects_malformed_sequences_with_and_without_language(self) -> None:
         """
         Require a nonempty sequence of complete ASCII codes after the singleton.
@@ -405,7 +398,6 @@ class PrivateUseTests(TestCase):
             LanguageTag(language='en', variants=variants),
             LanguageTag(language='en', extensions=singleton),
             LanguageTag(language='en', extensions=embedded),
-            LanguageTag(grandfathered='en-x-one'),
         )
         for index, tag in enumerate(tags):
             with self.subTest(index=index):
@@ -424,7 +416,7 @@ class PrivateUseTests(TestCase):
             LanguageTag(language='en-x-one', private_use=codes),
             LanguageTag(language='en', region='US-x-one', private_use=codes),
             LanguageTag(script='Latn', private_use=codes),
-            LanguageTag(grandfathered='i-klingon', private_use=codes),
+            LanguageTag(language='i-klingon', private_use=codes),
         )
         for tag in tags:
             self.assertFalse(tag.is_valid)
@@ -500,6 +492,9 @@ class PrivateUseTests(TestCase):
             )
             for tag in tags:
                 self.assertTrue(tag.is_valid)
+                self.assertIsNone(tag.whole_tag)
+                self.assertFalse(tag.is_grandfathered)
+                self.assertFalse(tag.is_redundant)
                 self.assertEqual(tuple(entry.code for entry in tag.private_use), codes)
                 self.assertIsNone(tag.language)
                 self.assertIsNone(tag.script)
@@ -687,52 +682,6 @@ class PrivateUseRenderingTests(TestCase):
                     self.assertEqual(
                         [item.code for item in tag.private_use], payload.split('-')
                     )
-
-    def test_whole_tag_replacement_uses_the_replacement_private_use(self) -> None:
-        """
-        Render a replacement suffix or private-use-only target without caching it
-        on the original tag.
-        """
-        for target in (
-            'en-X-New-X-New',
-            'X-New-X-New',
-        ):
-            replacements = {
-                'sr-rs': iana.RedundantTag('sr-RS', (), None, preferred_value=target),
-            }
-            with (
-                self.subTest(target=target),
-                patch.object(iana, 'REDUNDANT', replacements),
-            ):
-                tag = LanguageTag('sr-RS')
-                original = tag.private_use
-                self.assertEqual(str(tag), target.lower())
-                self.assertIs(tag.private_use, original)
-                self.assertFalse(original)
-                tag.canonicalize = False
-                self.assertEqual(str(tag), 'sr-RS')
-
-    def test_rejects_invalid_private_use_only_replacements(self) -> None:
-        """
-        Validate a preferred private-use tag before rendering its collection.
-        """
-        for target in (
-            'x',
-            'X-one--two',
-            'x-123456789',
-        ):
-            replacements = {
-                'sr-rs': iana.RedundantTag('sr-RS', (), None, preferred_value=target),
-            }
-            with (
-                self.subTest(target=target),
-                patch.object(iana, 'REDUNDANT', replacements),
-            ):
-                tag = LanguageTag('sr-RS')
-                with self.assertRaises(ValueError):
-                    str(tag)
-                tag.canonicalize = False
-                self.assertEqual(str(tag), 'sr-RS')
 
     def test_invalid_components_prevent_rendering_in_both_modes(self) -> None:
         """

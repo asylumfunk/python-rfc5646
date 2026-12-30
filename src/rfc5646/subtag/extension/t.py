@@ -95,6 +95,17 @@ def allowed_keys() -> ExtensionKeyCollection:
 class TransformedLanguageTag(LanguageTag):
     """
     Represent the source language of a transformation.
+
+    Grandfathered tags cannot serve as sources, even when they have a
+    valid preferred value. Redundant registrations must satisfy the
+    source grammar and ordinary component checks.
+
+    Examples:
+        >>> from rfc5646.subtag.extension.t import TransformedLanguageTag
+        >>> TransformedLanguageTag('art-lojban').is_valid
+        False
+        >>> TransformedLanguageTag('bs-Latn').is_valid
+        True
     """
 
     @property
@@ -120,7 +131,7 @@ class TransformedLanguageTag(LanguageTag):
         """
         Require registered source subtags and a Unicode-compatible canonical source.
         """
-        if not self.is_well_formed or self._is_grandfathered or not super().is_valid:
+        if not self.is_well_formed or self.is_grandfathered or not super().is_valid:
             return False
         canonical = TransformedLanguageTag(str(LanguageTag(self._tag)))
         return (

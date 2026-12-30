@@ -724,6 +724,17 @@ class ExtendedLanguageTests(TestCase):
                             str(tag)
                         self.assertIs(tag.language, language.LANGUAGES[prefix])
 
+    def test_extended_language_inspection_preserves_component_boundaries(self) -> None:
+        """
+        Inspect a misplaced single code without merging reserved extlang slots.
+        """
+        misplaced = iana.LanguageTag('abcd-cmn')
+        self.assertFalse(misplaced.is_valid)
+        self.assertEqual(misplaced.language.code, 'abcd')
+        reserved = iana.LanguageTag('zh-cmn-yue')
+        self.assertFalse(reserved.is_valid)
+        self.assertIsNone(reserved.language)
+
 
 class VariantLanguageTests(TestCase):
     """
@@ -955,7 +966,6 @@ class LanguageTagLanguageTests(TestCase):
             iana.LanguageTag(region='US'),
             iana.LanguageTag(variants=variants),
             iana.LanguageTag(extensions=extensions),
-            iana.LanguageTag(grandfathered='en-US'),
         ):
             self.assertFalse(tag.is_valid)
             self.assertIsNone(tag.language)
@@ -973,59 +983,3 @@ class LanguageTagLanguageTests(TestCase):
         ):
             self.assertIsNone(tag.language)
         self.assertIs(iana.LanguageTag('UND').language, language.LANGUAGES['und'])
-
-    def test_grandfathered_tags_preserve_whole_tag_rules(self) -> None:
-        """
-        Expose the initial language while rendering the whole registration.
-        """
-        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['grandfathered']
-        for source, fields in records.items():
-            code = source.partition('-')[0]
-            if code == 'i':
-                expected = None
-            else:
-                expected = language.LANGUAGES[code]
-            target = iana.registry_value(fields, 'Preferred-Value') or source
-            for tag in (
-                iana.LanguageTag(source.upper()),
-                iana.LanguageTag(grandfathered=source.swapcase()),
-            ):
-                with self.subTest(source=source):
-                    self.assertTrue(tag.is_valid)
-                    self.assertEqual(str(tag), target)
-                    tag.canonicalize = False
-                    self.assertEqual(str(tag), source)
-                    self.assertIs(tag.language, expected)
-
-    def test_grandfathered_tag_assembled_from_separate_components(self) -> None:
-        """
-        Preserve an explicit language when the assembled tag is grandfathered.
-        """
-        variants = [
-            'lojban',
-        ]
-        tag = iana.LanguageTag(language='ART', variants=variants)
-        self.assertTrue(tag.is_valid)
-        self.assertEqual(str(tag), 'jbo')
-        self.assertIs(tag.language, language.LANGUAGES['art'])
-
-    def test_redundant_tags_retain_the_original_primary_language(self) -> None:
-        """
-        Keep the registered prefix even when rendering replaces the whole tag.
-        """
-        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['redundant']
-        for source, fields in records.items():
-            with self.subTest(source=source):
-                tag = iana.LanguageTag(source.swapcase(), canonicalize=False)
-                self.assertTrue(tag.is_valid)
-                self.assertEqual(str(tag), source)
-                expected = language.LANGUAGES[source.partition('-')[0]]
-                self.assertIs(tag.language, expected)
-                tag.canonicalize = True
-                rendered = str(tag)
-                preferred = iana.registry_value(fields, 'Preferred-Value')
-                if preferred:
-                    self.assertEqual(rendered, preferred)
-                else:
-                    self.assertIs(iana.LanguageTag(rendered).language, expected)
-                self.assertIs(tag.language, expected)

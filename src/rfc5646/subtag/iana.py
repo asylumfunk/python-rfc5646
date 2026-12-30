@@ -1,85 +1,57 @@
 """
 Expose typed records from the local IANA Language Subtag Registry.
+
+[`IanaSubtagRegistry`][IanaSubtagRegistry] shares its lazy collections with
+the individual subtag modules. For a complete identifier, inspect
+[`LanguageTag.whole_tag`][LanguageTag.whole_tag] or call
+[`get_whole_tag`][rfc5646.subtag.whole_tag.get_whole_tag] directly.
 """
 
 from __future__ import annotations
 
 import re
-from collections import ChainMap
-from collections.abc import Iterator
-from collections.abc import Mapping
 from functools import cached_property
-from types import MappingProxyType
-from typing import TYPE_CHECKING
-from typing import NamedTuple
 
+from rfc5646.subtag import _langtag
 from rfc5646.subtag import language as language_subtags
 from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag import script as script_subtags
+from rfc5646.subtag import whole_tag
+from rfc5646.subtag._langtag import ExtensionCollection as ExtensionCollection
+from rfc5646.subtag._langtag import ExtlangSubtag as ExtlangSubtag
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH as BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
 from rfc5646.subtag._registry import RegistryCollection as RegistryCollection
 from rfc5646.subtag._registry import RegistryEntry as RegistryEntry
 from rfc5646.subtag._registry import RegistryRecord as RegistryRecord
-from rfc5646.subtag._registry import _load_bundled_registry
-from rfc5646.subtag._registry import _preferred_code
-from rfc5646.subtag._registry import _Subtag
-from rfc5646.subtag._registry import _WholeTag
 from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
-from rfc5646.subtag.language import LANGUAGE_SYNTAX
 from rfc5646.subtag.language import (
     ISO639SupplementalLanguage as ISO639SupplementalLanguage,
 )
 from rfc5646.subtag.language import LanguageSubtag as LanguageSubtag
-from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
 from rfc5646.subtag.private_use import PrivateUseCollection
 from rfc5646.subtag.private_use import build_private_use_suffix
-from rfc5646.subtag.region import REGION_SYNTAX
-from rfc5646.subtag.script import SCRIPT_SYNTAX
-from rfc5646.subtag.variant import VARIANT_SYNTAX
 from rfc5646.subtag.variant import VARIANTS as VARIANTS
 from rfc5646.subtag.variant import VariantCollection as VariantCollection
 from rfc5646.subtag.variant import VariantSubtag as VariantSubtag
-
-if TYPE_CHECKING:
-    from rfc5646.subtag.extension.t import TransformedExtension
-    from rfc5646.subtag.extension.u import LocaleExtension
-
-
-class ExtlangSubtag(_Subtag):
-    """
-    Represent an extended language subtag.
-    """
-
-    __slots__ = ()
-    type = 'extlang'
-
-
-class GrandfatheredTag(_WholeTag):
-    """
-    Represent a grandfathered language tag.
-    """
-
-    __slots__ = ()
-    type = 'grandfathered'
-
-
-class RedundantTag(_WholeTag):
-    """
-    Represent a redundant language tag.
-    """
-
-    __slots__ = ()
-    type = 'redundant'
 
 
 class IanaSubtagRegistry:
     """
     Expose the seven record collections from the bundled IANA snapshot.
+
+    Attributes:
+        languages: Primary language records.
+        extlangs: Extended language records.
+        scripts: Script records.
+        regions: Region records.
+        variants: Variant records.
+        grandfathered: Shared mapping of complete grandfathered identifiers.
+        redundant: Shared mapping of redundant registrations.
     """
 
     def __init__(self) -> None:
@@ -87,14 +59,12 @@ class IanaSubtagRegistry:
         Set up lazy collections for the bundled registry.
         """
         self.languages = language_subtags.LANGUAGES
-        self.extlangs = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
+        self.extlangs = _langtag.EXTLANGS
         self.scripts = script_subtags.SCRIPTS
         self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
-        self.grandfathered = RegistryCollection(
-            _load_bundled_registry, GrandfatheredTag
-        )
-        self.redundant = RegistryCollection(_load_bundled_registry, RedundantTag)
+        self.grandfathered = whole_tag.GRANDFATHERED
+        self.redundant = whole_tag.REDUNDANT
 
 
 _registry = IanaSubtagRegistry()
@@ -106,35 +76,6 @@ GRANDFATHERED = _registry.grandfathered
 REDUNDANT = _registry.redundant
 
 
-_TAG_PATTERN = re.compile(
-    rf'({LANGUAGE_SYNTAX})'
-    r'(?:-([a-z]{3}))?'
-    rf'(?:-({SCRIPT_SYNTAX}))?'
-    rf'(?:-({REGION_SYNTAX}))?'
-    rf'((?:-{VARIANT_SYNTAX})*)'
-    r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
-    rf'(-{PRIVATE_USE_SYNTAX})?',
-)
-_EXTENSION_BLOCK = re.compile(r'-([0-9a-wy-z])((?:-[a-z0-9]{2,8})+)')
-
-
-class _TagParts(NamedTuple):
-    """
-    Preserve the original spelling of each regular tag capture in grammar order.
-
-    Absent fields are empty strings. The three sequences include their leading
-    hyphens so explicit component boundaries can be compared directly.
-    """
-
-    language: str
-    extlang: str
-    script: str
-    region: str
-    variants: str
-    extensions: str
-    private_use: str
-
-
 class LanguageTag:
     """
     Inspect, validate and render an RFC 5646 language tag.
@@ -142,6 +83,13 @@ class LanguageTag:
     Supply a complete string or individual components in their original
     spelling. Inspect [`is_valid`][LanguageTag.is_valid] before rendering
     untrusted input. Rendering leaves the original components available.
+
+    A complete grandfathered tag is a single unit, including regular
+    forms such as `art-lojban`. Its language, script and region are `None`
+    and its collections are empty. Explicit components must validate in
+    their declared roles. A redundant registration retains its individual
+    components in either constructor form. See
+    [RFC 5646 §2.2.8](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.8).
 
     A private-use sequence can follow the core tag and its extensions or
     constitute the entire tag. Validation and rendering of private-use-only
@@ -151,6 +99,9 @@ class LanguageTag:
     Attributes:
         canonicalize: Whether `str()` canonicalizes the entire tag, including
             extensions, without changing the preferences of nested objects.
+        whole_tag: Shared registration for the original identifier, or `None`.
+        is_grandfathered: Whether the original tag is grandfathered.
+        is_redundant: Whether the original tag has a redundant registration.
         language: Original primary language record or candidate, if present.
         script: Original script or `None` when absent.
         region: Original region or `None` when absent.
@@ -162,6 +113,11 @@ class LanguageTag:
 
     Examples:
         >>> from rfc5646.subtag.iana import LanguageTag
+        >>> tag = LanguageTag('art-lojban')
+        >>> tag.is_grandfathered, tag.language is None, str(tag)
+        (True, True, 'jbo')
+        >>> LanguageTag(language='art', variants=('lojban',)).is_valid
+        False
         >>> tag = LanguageTag('en-Latn-US-x-Lab7')
         >>> tag.is_valid, str(tag), tag.private_use[0].code
         (True, 'en-US-x-lab7', 'Lab7')
@@ -183,7 +139,6 @@ class LanguageTag:
         variants: tuple[str, ...] | list[str] | None = None,
         extensions: tuple[tuple[str, str], ...] | list[tuple[str, str]] | None = None,
         private_use: tuple[str, ...] | list[str] | None = None,
-        grandfathered: str | None = None,
         canonicalize: bool = True,
     ) -> None:
         """
@@ -191,7 +146,8 @@ class LanguageTag:
 
         Args:
             tag: Complete tag in any letter case, including the introducing
-                `x` if private use is present.
+                `x` if private use is present. Supply grandfathered tags here
+                to preserve their whole-tag meaning.
             language: Primary language code, omitted for private-use-only tags.
             extlang: Extended language code following the primary language.
             script: Explicit script code in any letter case.
@@ -202,7 +158,6 @@ class LanguageTag:
             private_use: Individual codes in order, without the introducing
                 singleton. An explicit `x` here is a code. An empty sequence
                 or `None` omits private use.
-            grandfathered: Complete grandfathered registration supplied alone.
             canonicalize: Whether `str()` applies canonicalization by default.
 
         Raises:
@@ -229,19 +184,10 @@ class LanguageTag:
         self._variant_prefix = tuple(filter(None, components[:4]))
         self._private_use_codes = tuple(private_use or ())
         if tag is not None:
-            if grandfathered is not None or any(
-                part is not None for part in components
-            ):
+            if any(part is not None for part in components):
                 raise TypeError('Supply either a complete tag or tag components.')
             self._tag = tag
             self._valid_shape = True
-        elif grandfathered is not None:
-            self._tag = grandfathered
-            self._valid_shape = (
-                all(part is None for part in components)
-                and grandfathered.isascii()
-                and grandfathered in GRANDFATHERED
-            )
         else:
             variant_suffix = ''.join(f'-{value}' for value in variants or ())
             extension_suffix = ''.join(
@@ -273,7 +219,7 @@ class LanguageTag:
                     for key, value in extensions or ()
                 )
                 and self._parts
-                == _TagParts(
+                == _langtag.TagParts(
                     *fields,
                     variant_suffix,
                     extension_suffix,
@@ -282,38 +228,90 @@ class LanguageTag:
             )
 
     @cached_property
-    def _parts(self) -> _TagParts | None:
+    def _parts(self) -> _langtag.TagParts | None:
         """
         Parse regular tag boundaries once without consulting the registry.
 
         Returns:
             Original fields or `None` for private-use-only or unmatched input.
         """
-        match = _TAG_PATTERN.fullmatch(self._tag.lower())
-        if match is None:
+        parts = _langtag.extract_tag_parts(self._tag)
+        # LanguageTag exposes a single extended language, never reserved slots.
+        if parts and '-' in parts.extlang:
             return None
-        # Lowercasing can turn Unicode lookalikes into ASCII. Keep only the spans.
-        return _TagParts._make(
-            self._tag[start:end] if start >= 0 else '' for start, end in match.regs[1:]
-        )
+        return parts
+
+    @property
+    def whole_tag(self) -> whole_tag.WholeTag | None:
+        """
+        Look up the original identifier before canonicalization.
+
+        This property and the mutually exclusive predicates
+        [`is_grandfathered`][LanguageTag.is_grandfathered] and
+        [`is_redundant`][LanguageTag.is_redundant] are read-only.
+        Changing `canonicalize` leaves all three unchanged.
+
+        Returns:
+            The shared [`WholeTag`][rfc5646.subtag.whole_tag.WholeTag] record
+                for the complete input or valid assembled redundant tag.
+                Private-use-only tags and unmatched inputs return `None`.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('BS-latn')
+            >>> str(tag), tag.whole_tag.tag, tag.is_redundant
+            ('bs', 'bs-Latn', True)
+            >>> tag.canonicalize = False
+            >>> str(tag), tag.script.code
+            ('bs-Latn', 'Latn')
+            >>> assembled = LanguageTag(language='bs', script='Latn')
+            >>> assembled.whole_tag is tag.whole_tag
+            True
+            >>> LanguageTag('en-Latn').whole_tag is None
+            True
+        """
+        return self._whole_tag
 
     @cached_property
-    def _is_grandfathered(self) -> bool:
+    def _whole_tag(self) -> whole_tag.WholeTag | None:
         """
-        Check for a whole registration without loading IANA for private use.
+        Resolve the registration once while respecting explicit component roles.
         """
-        return (
-            not self._is_private_use_only
-            and self._tag.isascii()
-            and self._tag in GRANDFATHERED
+        if not self._valid_shape or self._is_private_use_only:
+            return None
+        if self._has_complete_tag_input:
+            return whole_tag.get_whole_tag(self._tag)
+        record = whole_tag.REDUNDANT.get(self._tag)
+        if record is None:
+            return None
+        if self._parts is not None and self._parts.is_valid:
+            return record
+        return None
+
+    @property
+    def is_grandfathered(self) -> bool:
+        """
+        Return whether the original complete tag is registered as grandfathered.
+        """
+        return self._has_complete_tag_input and isinstance(
+            self.whole_tag, whole_tag.GrandfatheredTag
         )
 
     @property
-    def _core_parts(self) -> _TagParts | None:
+    def is_redundant(self) -> bool:
+        """
+        Return whether the original identifier has a redundant registration.
+
+        Script suppression alone does not imply redundant registration.
+        """
+        return isinstance(self.whole_tag, whole_tag.RedundantTag)
+
+    @property
+    def _core_parts(self) -> _langtag.TagParts | None:
         """
         Exclude whole grandfathered tags from core component extraction.
         """
-        if self._is_private_use_only or self._is_grandfathered:
+        if self._is_private_use_only or self.is_grandfathered:
             return None
         return self._parts
 
@@ -334,9 +332,8 @@ class LanguageTag:
             The shared IANA record in registry casing, or a candidate retaining
                 the supplied spelling. An explicit `language=` value stays one
                 candidate even when malformed. Missing languages, private-use-only
-                tags, grandfathered tags starting with `i-` and unparseable complete
-                tags return `None`. Other grandfathered tags expose their first
-                language. An explicit `und` is a registered language.
+                tags, complete grandfathered tags and unparseable complete tags
+                return `None`. An explicit `und` is a registered language.
 
         Examples:
             >>> from rfc5646.subtag.iana import LanguageTag
@@ -347,7 +344,9 @@ class LanguageTag:
             'en'
             >>> LanguageTag('i-klingon').language is None
             True
-            >>> LanguageTag('art-lojban').language.code
+            >>> LanguageTag('art-lojban').language is None
+            True
+            >>> LanguageTag(language='art', variants=('lojban',)).language.code
             'art'
         """
         return self._language
@@ -358,12 +357,8 @@ class LanguageTag:
         Preserve explicit component boundaries and whole-tag registrations.
         """
         code = self._language_code
-        if code is None and self._is_grandfathered and self._valid_shape:
-            code = self._tag.partition('-')[0]
-            if code.lower() == 'i':
-                return None
-        elif self._has_complete_tag_input:
-            parts = self._parts
+        if self._has_complete_tag_input:
+            parts = self._core_parts
             if parts is None:
                 return None
             code = parts.language
@@ -476,8 +471,8 @@ class LanguageTag:
         """
         Return the tag's read-only variant collection indexed by lowercase code.
 
-        Grandfathered tags have no separate variants, even when assembled
-        from individual components.
+        Complete grandfathered tags have no separate variants. Explicit
+        variants remain available for inspection even when invalid.
         """
         return self._variants
 
@@ -487,14 +482,11 @@ class LanguageTag:
         Cache variants using the supplied prefix or the original core fields.
         """
         if not self._has_complete_tag_input:
-            if self._variant_codes and self._is_grandfathered:
-                return VariantCollection((), ())
             return VariantCollection(self._variant_codes or (), self._variant_prefix)
         parts = self._core_parts
         if parts is None:
             return VariantCollection((), ())
-        prefix = tuple(filter(None, parts[:4]))
-        return VariantCollection(tuple(parts.variants.split('-')[1:]), prefix)
+        return parts.variant_collection
 
     @cached_property
     def extensions(self) -> ExtensionCollection:
@@ -502,10 +494,9 @@ class LanguageTag:
         Return cached extension objects indexed by singleton.
         """
         parts = self._parts
-        blocks = []
-        if parts:
-            blocks = _EXTENSION_BLOCK.findall(parts.extensions.lower())
-        return ExtensionCollection(blocks)
+        if parts is None:
+            return ExtensionCollection([])
+        return parts.extension_collection
 
     @cached_property
     def _is_private_use_only(self) -> bool:
@@ -577,34 +568,12 @@ class LanguageTag:
             return False
         if self._is_private_use_only:
             return bool(self.private_use) and self.private_use.is_valid
-        if self._is_grandfathered:
+        if self.is_grandfathered:
             return True
         parts = self._parts
         if parts is None or (parts.private_use and not self.private_use.is_valid):
             return False
-        language = self.language
-        if language is None or not language.is_valid:
-            return False
-        extlang = parts.extlang.lower()
-        script = self.script
-        if script is not None and not script.is_valid:
-            return False
-        region = self.region
-        if region is not None and not region.is_valid:
-            return False
-        if extlang:
-            entry = EXTLANGS.get(extlang)
-            if entry is None or language.code.lower() not in entry.prefixes:
-                return False
-        if not self.variants.is_valid:
-            return False
-        singletons = [
-            key for key, _ in _EXTENSION_BLOCK.findall(parts.extensions.lower())
-        ]
-        return len(singletons) == len(set(singletons)) and all(
-            key in self.extensions and self.extensions[key].is_valid
-            for key in singletons
-        )
+        return parts.is_valid
 
     def __str__(self) -> str:
         """
@@ -649,132 +618,14 @@ class LanguageTag:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
         if self._is_private_use_only:
             return str(self.private_use)
-        tag = self._tag
+        record = self.whole_tag
+        if canonicalize and record is not None and record.preferred_value is not None:
+            return whole_tag._render_canonical(record)
+        if isinstance(record, whole_tag.GrandfatheredTag):
+            return record.code
+        parts = self._parts
+        if parts is None:
+            raise ValueError('Missing language tag components.')
         if canonicalize:
-            tag = _preferred_code(tag, ChainMap(GRANDFATHERED, REDUNDANT))
-        if (whole := GRANDFATHERED.get(tag)) is not None:
-            return whole.code
-        if tag == self._tag:
-            resolved = self
-        else:
-            resolved = LanguageTag(tag)
-        if resolved._is_private_use_only:
-            return str(resolved)
-        parts = resolved._parts
-        primary = resolved.language
-        if parts is None or primary is None:
-            raise ValueError(f'Invalid preferred language tag: {tag!r}.')
-        extlang = parts.extlang.lower()
-        extensions = parts.extensions.lower()
-        script = resolved.script
-        script_part = ''
-        if script is not None:
-            if canonicalize:
-                script_part = str(script)
-            else:
-                script_part = script.code.title()
-        region = resolved.region
-        region_part = ''
-        if region is not None:
-            if canonicalize:
-                region_part = str(region)
-            else:
-                region_part = region.code.upper()
-        variants = resolved.variants
-        if canonicalize:
-            if extlang and (preferred := EXTLANGS[extlang].preferred_value):
-                primary = LanguageSubtag._from_code(preferred)
-                extlang = ''
-            language = primary.canonical_code
-            variant_part = str(variants)
-            extensions = ''.join(
-                f'-{resolved.extensions[key]._render(canonicalize=canonicalize)}'
-                if key in resolved.extensions
-                else f'-{key}{payload}'
-                for key, payload in sorted(_EXTENSION_BLOCK.findall(extensions))
-            )
-        else:
-            language = primary.code.lower()
-            variant_part = '-'.join(variants)
-        suffix = extensions
-        if parts.private_use:
-            suffix += f'-{resolved.private_use}'
-        prefix = (
-            language,
-            extlang,
-        )
-        trailing = (
-            region_part,
-            variant_part,
-        )
-        if canonicalize and script_part:
-            entry = language_subtags.LANGUAGES.get(language)
-            if entry is not None and entry.suppresses_script(script_part):
-                # A variant prefix can require the language's default script.
-                without_script = '-'.join(filter(None, prefix + trailing)) + suffix
-                if LanguageTag(without_script).is_valid:
-                    return without_script
-        core = (
-            *prefix,
-            script_part,
-            *trailing,
-        )
-        result = '-'.join(filter(None, core)) + suffix
-        if canonicalize and not LanguageTag(result).is_valid:
-            raise ValueError(f'Invalid canonical language tag: {result!r}.')
-        return result
-
-
-class ExtensionCollection(Mapping[str, 'TransformedExtension | LocaleExtension']):
-    """
-    Index present extensions and provide cached empty registered extensions.
-    """
-
-    __slots__ = ('_present', '_objects')
-
-    def __init__(
-        self, blocks: list[tuple[str, str]], *, canonicalize: bool = True
-    ) -> None:
-        """
-        Construct registered extension objects without loading their registries.
-        """
-        from rfc5646.subtag.extension.t import TransformedExtension
-        from rfc5646.subtag.extension.u import LocaleExtension
-
-        payloads = {}
-        for key, payload in blocks:
-            payloads.setdefault(key, payload)
-        self._objects = MappingProxyType(
-            {
-                extension.SINGLETON: extension(
-                    extension.SINGLETON + payloads[extension.SINGLETON]
-                    if extension.SINGLETON in payloads
-                    else None,
-                    canonicalize=canonicalize,
-                )
-                for extension in (
-                    TransformedExtension,
-                    LocaleExtension,
-                )
-            }
-        )
-        self._present = tuple(key for key in payloads if key in self._objects)
-
-    def __getitem__(self, key: str) -> TransformedExtension | LocaleExtension:
-        if not isinstance(key, str) or not key.isascii():
-            raise KeyError(key)
-        return self._objects[key.lower()]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._present)
-
-    def __len__(self) -> int:
-        return len(self._present)
-
-    def __contains__(self, key: object) -> bool:
-        return isinstance(key, str) and key.isascii() and key.lower() in self._present
-
-    def __getattr__(self, key: str) -> TransformedExtension | LocaleExtension:
-        if key in self._objects:
-            return self[key]
-        raise AttributeError(key)
+            return parts.render_canonical()
+        return parts.render_conventional()
