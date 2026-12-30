@@ -63,6 +63,28 @@ for usage guides and an API reference.
       in the same mode as CI.
     - Run `make test.lint` for just the syntax linting.
 
+### Select files for Ruff
+
+`test.format` and `test.lint` check all of `src/` when `TEST_FILES` is
+omitted or blank. Pass one file or directory, or a whitespace-separated
+list of paths. Relative paths start at the repository root. Absolute paths
+also work. Each path is literal, including `@list`, `-` and glob characters.
+Paths containing whitespace are unsupported.
+
+`make test.lint` reports violations without applying fixes, even when
+Ruff's `fix` or `fix-only` setting is enabled.
+
+Single-quote the assignment to keep the shell from expanding special
+characters, as in `make test.lint 'TEST_FILES=src/$first.py'`. The selection
+leaves Python test discovery unchanged.
+
+```sh
+make test.format TEST_FILES=src/rfc5646/subtag/variant.py
+make test.lint TEST_FILES=src/rfc5646/subtag/
+make test.format FORMAT_CHECK_ONLY=1 \
+    TEST_FILES="src/rfc5646/subtag/variant.py src/rfc5646/tests/test_subtag_variant.py"
+```
+
 ## Updates
 
 - Run `make refresh` to update packaged data.

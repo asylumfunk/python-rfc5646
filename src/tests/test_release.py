@@ -1048,6 +1048,7 @@ class VersionTests(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         repository = Path(__file__).resolve().parents[2]
         shutil.copyfile(repository / 'Makefile', root / 'Makefile')
+        (root / 'pyproject.toml').write_text('[tool.ruff]\n')
         source = root / 'src' / 'example.py'
         source.parent.mkdir()
         original = 'value=1\n'
@@ -1058,6 +1059,7 @@ class VersionTests(unittest.TestCase):
             '-o',
             'venv.ensure',
             'test.format',
+            'TEST_FILES=',
             f'PYTHON={sys.executable}',
         )
         result = subprocess.run(

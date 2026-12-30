@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Limit `make test.format` and `make test.lint` to selected files or
+  directories with `TEST_FILES`. Paths are literal, including `@list`, `-`
+  and names containing dollar signs.
 - Inspect the original registration through `LanguageTag.whole_tag`,
   `is_grandfathered` and `is_redundant`. The [whole tags API](docs/api/subtag-whole-tag.markdown)
   also supports exact lookup, independent validation and canonical rendering.
@@ -20,6 +23,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Keep `make test.lint` from rewriting source when Ruff autofixes are enabled.
 - Use explicit conditionals throughout the library, data refresh tools,
   release automation, and tests. Document the exceptions for comprehensions
   and generator expressions in `AGENTS.md`.
