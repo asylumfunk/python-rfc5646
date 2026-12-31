@@ -15,6 +15,7 @@ including all breaking changes.
 
 ### Added
 
+- Add the checkout-only `automation` package for repository development tools.
 - Run formatting checks, lint and Python tests without rewriting source
   with `make test.check`. Combine `TEST_FILES` and `TEST_TARGETS` or use
   either selector independently.
@@ -32,6 +33,10 @@ including all breaking changes.
 
 ### Changed
 
+- Move automation tests from `src/tests/` to `src/automation/tests/`.
+  Select them by their new paths or by dotted names under `automation.tests`.
+- Run release and pull request commands as `automation.release` and
+  `automation.pull_request` modules through the existing Make targets.
 - Reuse successful stepwise checks when inputs, environment and required
   coverage match. Cite the original evidence and run final checks afresh.
 - Group related edits and checks around one review decision in stepwise

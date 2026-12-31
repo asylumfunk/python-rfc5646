@@ -48,7 +48,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           if ! gh release view "$RELEASE_TAG" >/dev/null; then
-            PYTHONPATH=src python -B -c 'import os; from release import release_notes; print(release_notes(os.environ["RELEASE_TAG"]))' > "$RUNNER_TEMP/release-notes.md"
+            PYTHONPATH=src python -B -c 'import os; from automation.release import release_notes; print(release_notes(os.environ["RELEASE_TAG"]))' > "$RUNNER_TEMP/release-notes.md"
             gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
 

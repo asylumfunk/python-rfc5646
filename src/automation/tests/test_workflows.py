@@ -12,11 +12,23 @@ class WorkflowTests(TestCase):
     Check publication job configuration.
     """
 
+    def test_github_release_notes_use_checkout_automation(self) -> None:
+        """
+        Load the release notes helper from the checkout during publication.
+        """
+        workflows = Path(__file__).resolve().parents[3] / '.github/workflows'
+        workflow = (workflows / 'publish.yml').read_text()
+        self.assertIn(
+            "PYTHONPATH=src python -B -c 'import os; "
+            'from automation.release import release_notes',
+            workflow,
+        )
+
     def test_github_release_title_uses_version_tag(self) -> None:
         """
         Set the release title explicitly while publishing changelog notes.
         """
-        workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
+        workflows = Path(__file__).resolve().parents[3] / '.github/workflows'
         workflow = (workflows / 'publish.yml').read_text()
         self.assertIn(
             'gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" '
@@ -28,7 +40,7 @@ class WorkflowTests(TestCase):
         """
         Require MERGE_TOKEN and read-only built-in permissions in both jobs.
         """
-        workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
+        workflows = Path(__file__).resolve().parents[3] / '.github/workflows'
         for filename, job, step in (
             ('publish.yml', 'release', 'Create GitHub Release'),
             ('refresh-data.yml', 'refresh', 'Publish snapshot changes'),

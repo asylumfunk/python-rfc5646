@@ -18,48 +18,48 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
-from release import BRANCH_REF_FORMAT
-from release import CANDIDATE_BRANCH
-from release import CHANGELOG_PATH
-from release import CI_CHANGELOG_PATH
-from release import COMMIT_IDENTITY_LOG_FORMAT
-from release import DATA_REFRESH_BODY
-from release import DATA_REFRESH_BRANCH
-from release import DATA_REFRESH_MESSAGE
-from release import DEVELOPMENT_MERGE_MESSAGE_FORMAT
-from release import HOTFIX_BRANCH_PREFIX
-from release import MAIN_BRANCH
-from release import MERGE_COMMIT_SUBJECT_FORMAT
-from release import NOMINATION_BRANCH
-from release import PREPARATION_MESSAGE_FORMAT
-from release import PRODUCTION_BRANCH
-from release import PROJECT_METADATA_PATH
-from release import PULL_REQUEST_MERGE_REF_FORMAT
-from release import RECONCILE_BRANCH
-from release import RECONCILE_BRANCH_PREFIX
-from release import RECONCILE_PR_BODY
-from release import RELEASE_MERGE_MESSAGE_FORMAT
-from release import RELEASE_PR_TITLE_FORMAT
-from release import SYNC_BRANCH
-from release import SYNC_BRANCH_PREFIX
-from release import SYNC_PR_BODY
-from release import SYNC_PR_TITLE_SUFFIX_FORMAT
-from release import TAG_REF_FORMAT
-from release import TEST_WORKFLOW_TITLE_FORMAT
-from release import VERSION_TAG_FORMAT
-from release import ReleaseTransition
-from release import VersionBumpMode
-from release import classify_transition
-from release import format_tag_message
-from release import git_succeeds
-from release import git_text as git
-from release import is_release_published
-from release import parse_version
-from release import prepare_release_metadata
-from release import revision_version
-from release import validate_changelogs
-from release import validate_distributions
-from release import working_tree_version
+from automation.release import BRANCH_REF_FORMAT
+from automation.release import CANDIDATE_BRANCH
+from automation.release import CHANGELOG_PATH
+from automation.release import CI_CHANGELOG_PATH
+from automation.release import COMMIT_IDENTITY_LOG_FORMAT
+from automation.release import DATA_REFRESH_BODY
+from automation.release import DATA_REFRESH_BRANCH
+from automation.release import DATA_REFRESH_MESSAGE
+from automation.release import DEVELOPMENT_MERGE_MESSAGE_FORMAT
+from automation.release import HOTFIX_BRANCH_PREFIX
+from automation.release import MAIN_BRANCH
+from automation.release import MERGE_COMMIT_SUBJECT_FORMAT
+from automation.release import NOMINATION_BRANCH
+from automation.release import PREPARATION_MESSAGE_FORMAT
+from automation.release import PRODUCTION_BRANCH
+from automation.release import PROJECT_METADATA_PATH
+from automation.release import PULL_REQUEST_MERGE_REF_FORMAT
+from automation.release import RECONCILE_BRANCH
+from automation.release import RECONCILE_BRANCH_PREFIX
+from automation.release import RECONCILE_PR_BODY
+from automation.release import RELEASE_MERGE_MESSAGE_FORMAT
+from automation.release import RELEASE_PR_TITLE_FORMAT
+from automation.release import SYNC_BRANCH
+from automation.release import SYNC_BRANCH_PREFIX
+from automation.release import SYNC_PR_BODY
+from automation.release import SYNC_PR_TITLE_SUFFIX_FORMAT
+from automation.release import TAG_REF_FORMAT
+from automation.release import TEST_WORKFLOW_TITLE_FORMAT
+from automation.release import VERSION_TAG_FORMAT
+from automation.release import ReleaseTransition
+from automation.release import VersionBumpMode
+from automation.release import classify_transition
+from automation.release import format_tag_message
+from automation.release import git_succeeds
+from automation.release import git_text as git
+from automation.release import is_release_published
+from automation.release import parse_version
+from automation.release import prepare_release_metadata
+from automation.release import revision_version
+from automation.release import validate_changelogs
+from automation.release import validate_distributions
+from automation.release import working_tree_version
 
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
 DATA_REFRESH_PATHS = ('src/rfc5646/data/', 'LICENSES/README.markdown')
@@ -990,7 +990,7 @@ def integrate_production(production: str, target: str, branch: str) -> None:
     """
     Reuse the destination's integration PR and preserve manual changes.
     """
-    from release import reconcile_release_metadata
+    from automation.release import reconcile_release_metadata
 
     require_clean_worktree()
     if branch == CANDIDATE_BRANCH:

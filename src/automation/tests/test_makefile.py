@@ -39,7 +39,7 @@ class RuffTargetTests(TestCase):
         Create three files that need formatting and fail lint.
         """
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        repository = Path(__file__).resolve().parents[2]
+        repository = Path(__file__).resolve().parents[3]
         shutil.copyfile(repository / 'Makefile', self.root / 'Makefile')
         _write_ruff_config(self.root)
         self.first = self.root / 'src/group/first.py'
@@ -274,7 +274,7 @@ class PythonTargetTests(TestCase):
         Provide importable test files and a current installation stamp.
         """
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        repository = Path(__file__).resolve().parents[2]
+        repository = Path(__file__).resolve().parents[3]
         shutil.copyfile(repository / 'Makefile', self.root / 'Makefile')
         for name in ('requirements.txt', 'requirements-dev.txt', 'pyproject.toml'):
             (self.root / name).touch()
@@ -292,8 +292,10 @@ class PythonTargetTests(TestCase):
             'class Other(unittest.TestCase):\n'
             '    def test_other(self): pass\n'
         )
-        automation = self.root / 'src/tests'
-        automation.mkdir()
+        automation = self.root / 'src/automation/tests'
+        automation.mkdir(parents=True)
+        (automation.parent / '__init__.py').touch()
+        (automation / '__init__.py').touch()
         (automation / 'test_build.py').write_text(
             'import unittest\n'
             'class Build(unittest.TestCase):\n'
@@ -348,12 +350,16 @@ class PythonTargetTests(TestCase):
         case = module + '.Example'
         method = case + '.test_first'
         path = 'src/rfc5646/tests/test_example.py'
-        mixed = path + ' src/tests/test_build.py'
+        automation = 'automation.tests.test_build'
+        mixed = path + ' src/automation/tests/test_build.py'
         selections = {
             module: 'test_first test_second test_other',
             path: 'test_first test_second test_other',
             case: 'test_first test_second',
             method: 'test_first',
+            automation: 'test_build',
+            automation + '.Build': 'test_build',
+            automation + '.Build.test_build': 'test_build',
             mixed: 'test_first test_second test_other test_build',
             case + ' ' + method: 'test_first test_second test_first',
         }
@@ -373,7 +379,7 @@ class PythonTargetTests(TestCase):
         """
         Verify the selected module even when a different file would also pass.
         """
-        source = self.root / 'src/tests/test_build.py'
+        source = self.root / 'src/automation/tests/test_build.py'
         shutil.copyfile(source, self.root / 'src/test_irst.py')
         for filename in (
             'src/test_$first.py',
@@ -397,7 +403,8 @@ class PythonTargetTests(TestCase):
         """
         errors = {
             'rfc5646.tests.missing': 'ModuleNotFoundError',
-            'src/tests/failure.py': 'AssertionError: expected failure',
+            'automation.tests.missing': 'ModuleNotFoundError',
+            'src/automation/tests/failure.py': 'AssertionError: expected failure',
         }
         for selector, message in errors.items():
             with self.subTest(selector=selector):
@@ -466,7 +473,7 @@ class AggregateTargetTests(TestCase):
         Create formatted suites and a file named after the phony target.
         """
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        repository = Path(__file__).resolve().parents[2]
+        repository = Path(__file__).resolve().parents[3]
         shutil.copyfile(repository / 'Makefile', self.root / 'Makefile')
         _write_ruff_config(self.root)
         for name in ('requirements.txt', 'requirements-dev.txt'):
@@ -474,12 +481,11 @@ class AggregateTargetTests(TestCase):
         (self.root / 'installed').touch()
         (self.root / 'test.check').touch()
         distribution = self.root / 'src/rfc5646/tests'
-        automation = self.root / 'src/tests'
-        distribution.mkdir(parents=True)
-        automation.mkdir()
-        (distribution.parent / '__init__.py').touch()
-        (distribution / '__init__.py').touch()
+        automation = self.root / 'src/automation/tests'
         for directory in (distribution, automation):
+            directory.mkdir(parents=True)
+            (directory.parent / '__init__.py').touch()
+            (directory / '__init__.py').touch()
             (directory / 'test_sample.py').write_text(
                 'import unittest\n\n\n'
                 'class Sample(unittest.TestCase):\n'
@@ -537,9 +543,11 @@ class AggregateTargetTests(TestCase):
                     self.source.write_text('value = 1\n')
                     if select_files:
                         self.source.write_text('value=missing\n')
-                        options.append('TEST_FILES=src/tests/test_sample.py')
+                        options.append('TEST_FILES=src/automation/tests/test_sample.py')
                     if select_tests:
-                        options.append('TEST_TARGETS=src/tests/test_sample.py')
+                        options.append(
+                            'TEST_TARGETS=src/automation/tests/test_sample.py'
+                        )
                     reference = self.run_check('test', 'FORMAT_CHECK_ONLY=1', *options)
                     result = self.run_check('test.check', *options)
                     self.assertEqual(reference.returncode, 0, reference.stderr)
@@ -556,7 +564,8 @@ class AggregateTargetTests(TestCase):
                     )
                     if select_tests:
                         self.assertIn(
-                            'src.tests.test_sample.Sample.test_sample', result.stderr
+                            'src.automation.tests.test_sample.Sample.test_sample',
+                            result.stderr,
                         )
                         self.assertEqual(result.stderr.count('Ran 1 test'), 1)
                     else:
@@ -575,7 +584,8 @@ class AggregateTargetTests(TestCase):
         (self.root / '@list').write_text('value = 1\n')
         (self.root / '$(first.py').write_text('value = 2\n')
         shutil.copyfile(
-            self.root / 'src/tests/test_sample.py', self.root / 'test_$first.py'
+            self.root / 'src/automation/tests/test_sample.py',
+            self.root / 'test_$first.py',
         )
         selectors = {
             'TEST_FILES': '@list $(first.py',

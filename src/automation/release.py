@@ -922,7 +922,7 @@ def main() -> None:
         elif command == ReleaseCommand.UPDATE_CHANGELOG:
             update_changelog(arguments.version)
         elif command == ReleaseCommand.PREPARE_CANDIDATE:
-            from pull_request import prepare_candidate
+            from automation.pull_request import prepare_candidate
 
             prepare_candidate(arguments.mode, arguments.minimum_version)
         elif command == ReleaseCommand.VALIDATE_REVISION:

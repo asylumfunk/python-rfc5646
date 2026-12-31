@@ -178,6 +178,18 @@ concurrent changes.
     make venv.install
     ```
 
+- **Repository automation**
+
+    The `src/automation/` package is available from the checkout and excluded
+    from the published distributions. The Make targets below run the release
+    and pull request modules. From the repository root, you can also calculate
+    the next version or list the available pull request commands directly.
+
+    ```sh
+    PYTHONPATH=src .venv/bin/python -B -m automation.release next-version auto
+    PYTHONPATH=src .venv/bin/python -B -m automation.pull_request --help
+    ```
+
 - Develop and submit a feature PR.
 
     ```sh

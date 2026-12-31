@@ -18,7 +18,7 @@ class DocsHooksTests(unittest.TestCase):
     """
 
     def test_registers_repository_guides_at_site_paths(self) -> None:
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         config = load_config(config_file=str(root / 'mkdocs.yml'))
         files = Files([])
         self.assertIs(config.plugins.on_files(files, config=config), files)
@@ -52,7 +52,7 @@ class DocsHooksTests(unittest.TestCase):
         )
 
     def test_resolves_file_links_for_published_guides(self) -> None:
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         config = load_config(config_file=str(root / 'mkdocs.yml'))
         files = config.plugins.on_files(get_files(config), config=config)
         github = f'{config.repo_url}/blob/main/'
@@ -136,8 +136,24 @@ class DocsHooksTests(unittest.TestCase):
                 )
                 self.assertEqual(markdown, f'[Link]({expected})')
 
+    def test_preserves_repository_links_on_regular_pages(self) -> None:
+        """
+        Leave links to published guides unchanged on ordinary API pages.
+        """
+        root = Path(__file__).resolve().parents[3]
+        config = load_config(config_file=str(root / 'mkdocs.yml'))
+        files = config.plugins.on_files(get_files(config), config=config)
+        page = Page(None, files.get_file_from_path('api/subtag.markdown'), config)
+        link = f'[Changes]({config.repo_url}/blob/main/CHANGELOG.markdown#unreleased)'
+        self.assertEqual(
+            config.plugins.on_page_markdown(
+                link, page=page, config=config, files=files
+            ),
+            link,
+        )
+
     def test_validates_rendered_repository_links(self) -> None:
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         config = load_config(config_file=str(root / 'mkdocs.yml'))
         files = config.plugins.on_files(get_files(config), config=config)
         page = Page(None, files.get_file_from_path('api/subtag.markdown'), config)
