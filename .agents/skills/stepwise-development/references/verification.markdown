@@ -1,8 +1,8 @@
 # Verify one development step
 
-Read the step's acceptance criteria before choosing checks. Use the smallest
-profile that covers the change and satisfies repository requirements. Combine
-profiles when needed. See the
+Read the step's acceptance criteria and planned checks. A profile explains
+why a check runs. Its scope describes how much it covers. Combine profiles
+when needed. See the
 [action rules](../SKILL.md#identify-the-requested-action).
 
 ## Choose the evidence
@@ -17,20 +17,64 @@ profiles when needed. See the
 | `green` | Repeat the failing checks on the changed code. Confirm the intended behavior and run relevant regression tests. |
 | `final` | Run the complete repository workflow, review the full diff against the acceptance criteria and account for every earlier failure. |
 
+## Choose the scope
+
+Choose the smallest scope that covers the affected behavior, its consumers
+and the acceptance criteria. Plan each check separately. For example, a
+`green` step can repeat a focused regression and run component checks.
+
+| Scope | Default use | Coverage |
+|---|---|---|
+| `focused` | Reproduce or iterate | Selected methods or classes |
+| `component` | Complete a localized change | Affected modules |
+| `integration` | Change a shared contract | Related components and consumers |
+| `distribution` | Change widely shared library behavior | `make test.python.distribution` |
+| `automation` | Change tooling | `make test.python.automation` |
+| `full` | Finalize or run CI | Unfiltered `make test` |
+
+Trace shared dependencies before narrowing coverage. Expand the planned
+checks if other consumers surface, acceptance criteria change or results
+are unexpected. Explain the change in the evidence. If the affected set
+is uncertain, run the relevant suites in full. Keep required unaffected
+checks and use full scope for CI and finalization.
+
+[Focused, component and integration examples](examples.markdown#verification-scopes)
+
+## Reuse evidence
+
+Reuse a successful run for a planned check only when the evidence
+establishes all three conditions.
+
+- Relevant inputs match, including working tree edits, tests, data and
+  shared dependencies.
+- The environment and check behavior match, including interpreter, tools,
+  configuration and options.
+- The run covered the same acceptance criteria and every required case
+  with the expected outcome. A broader run qualifies when its output
+  confirms that coverage, including any required isolation or ordering.
+
+Investigate missing cases, skips and incomplete runs. If equivalence is
+uncertain, run the check. After corrections or formatter edits, rerun
+affected checks. Always perform required fresh runs, including CI and
+final verification.
+
+Label reused evidence in the current log. Cite the original log and
+specific attempt, identify the covered checks and explain the match.
+Report new runs separately.
+
 ## Establish and compare results
 
 1. **Baseline.** Record the revision, relevant local edits, commands and
-   measurements before changing behavior. Reuse earlier evidence only if
-   the inputs and scope still match. Identify pre-existing failures.
-2. **Red.** Compare the failing test names, assertions and observed values
-   with the expected failure. Check for unrelated errors, skipped tests and
-   suites that never ran. Run unaffected checks separately when necessary.
-   An unexpected pass also needs investigation. A verified red checkpoint
-   requires evidence that the intended behavior caused the failure.
-3. **Green.** Repeat the same measurement after each planned change. Compare
-   results with the baseline, including cases that must remain unchanged.
-   Check that the tests still run and that exclusions or suppressions have
-   not hidden failures. Recheck after any corrections.
+   measurements before changing behavior. Identify pre-existing failures.
+2. **Red.** Save the failing test IDs, assertions and expected and observed
+   values. Verify the intended behavior caused each failure. Reject an
+   unexpected pass or a matching failure count with the wrong assertion.
+   Investigate unrelated errors, skips and suites that never ran. Run
+   unaffected checks separately when necessary.
+3. **Green.** Rerun the recorded red cases on the corrected code. Compare
+   the same assertions and values with the red log. Confirm the fix explains
+   the pass and no exclusions or suppressions hid failures. Check unaffected
+   behavior against the baseline.
 
 [Red and green example](examples.markdown#red-and-green)
 
@@ -60,17 +104,17 @@ repository, distinguish checks from commands that can modify source files.
   rewriting source, equivalent to `make test FORMAT_CHECK_ONLY=1`. Use
   `TEST_FILES` for Ruff paths and `TEST_TARGETS` for unittest selectors.
   Each omitted selector retains full coverage for its checks.
-- Run `make test` without selectors at finalization. Review any formatter
-  changes and verify the resulting diff before reporting success.
+- At finalization, follow the [full verification procedure](completion.markdown#verify-the-final-tree).
 
 ## Record evidence and handle failures
 
 For read-only requests, inspect results in memory and report without
 writing logs, drafts or progress.
 
-For each planned check, capture the command's own exit status before
-filtering output. In a batch, keep each result separate. A successful
-filter or later command cannot establish that an earlier check passed.
+Record relevant inputs and environment details alongside each run. Capture
+each command's own exit status before filtering output. In a batch, keep
+each result separate. A successful filter or later command cannot establish
+that an earlier check passed.
 
 Remove credentials and sensitive data before displaying or saving anything.
 Append the command, expected and observed results, exit status and complete
@@ -79,9 +123,12 @@ Preserve every attempt. Summarize from that evidence, checking test counts,
 skips and assertions before reporting success.
 
 Record the profile, relative log path and relevant measurements in the
-step's verification table in `progress.toml`. Explain retries, overrides,
-skips and unavailable checks, including their effect on confidence. Never
-count an unexecuted check as passing.
+step's verification table in `progress.toml`. Use the optional `scope` field
+for a single scope. For mixed scopes, identify each in the log alongside
+its command. Existing records without scope remain valid.
+
+Explain retries, overrides, skips and unavailable checks, including their
+effect on confidence. Never count an unexecuted check as passing.
 
 Investigate unexpected results within scope. Record `verification-failed`
 for unresolved discrepancies or `blocked` for missing prerequisites.

@@ -32,6 +32,13 @@ including all breaking changes.
 
 ### Changed
 
+- Reuse successful stepwise checks when inputs, environment and required
+  coverage match. Cite the original evidence and run final checks afresh.
+- Group related edits and checks around one review decision in stepwise
+  plans. Define shared checks once and reference them from each relevant step.
+- Plan verification by affected paths, tests and consumers in the
+  stepwise-development skill. Consult the [scope examples](../../.agents/skills/stepwise-development/references/examples.markdown#verification-scopes)
+  when choosing selectors. Keep CI and final checks unfiltered.
 - Group development and delivery changes here so package release notes
   focus on library users. Apply the same rules when generating entries
   from commit history.

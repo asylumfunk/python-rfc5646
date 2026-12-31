@@ -1,5 +1,63 @@
 # Stepwise development examples
 
+## Review checkpoints
+
+In a private-use rendering exercise, a draft lists adding each test,
+running the module and inspecting the result as separate steps. Group
+each test edit with its verification. Keep the mixed-case control separate
+from the regression so the reviewer can confirm it passes before red.
+
+Define **Module** once as
+`make test.python TEST_TARGETS=rfc5646.tests.test_subtag_private_use`
+(unit, component). For **Edit checks**, set `files` to the paths for the
+current step and run these commands from the repository root.
+
+- Steps 2 and 3 change only the tests. Use
+  `files=src/rfc5646/tests/test_subtag_private_use.py`.
+- Step 4 checks the implementation and its tests together. Use
+  `files="src/rfc5646/subtag/private_use.py src/rfc5646/tests/test_subtag_private_use.py"`.
+
+```sh
+make test.format FORMAT_CHECK_ONLY=1 TEST_FILES="$files"
+make test.lint TEST_FILES="$files"
+git diff --check
+```
+
+Each row requires separate authorization. Stop for review at the result
+in the last column before advancing. Counts belong to this exercise.
+
+| Step | Work and checks | Result for review |
+|---|---|---|
+| 1 | Run Module with the seeded defect intact. | All 28 original tests pass. |
+| 2 | Add the mixed-case control. Run Module and Edit checks. | `Lab7` renders as `lab7`. All 29 tests and edit checks pass. |
+| 3 | Add the uppercase regression. Run Module and Edit checks. | Only the new test fails, showing `ABCDEF12` instead of `abcdef12`. The other 29 tests and edit checks pass. Leave the defect intact. |
+| 4 | Remove only the faulty early return. Repeat the failing test, Module and Edit checks. | The same assertion passes, all 30 tests pass and edit checks pass. Original spelling and validation are preserved. |
+| 5 | Review the diff, documentation, release notes and earlier failure. Run `make test` and `make test.format FORMAT_CHECK_ONLY=1` without selectors, then `git diff --check`. | Both suites and all checks pass. Only the two tests differ from the original revision. |
+
+## Verification scopes
+
+For a focused check, verify that an empty private-use collection omits
+the singleton:
+
+```sh
+make test.python TEST_TARGETS=rfc5646.tests.test_subtag_private_use.PrivateUseCollectionTests.test_empty_collection_omits_singleton
+```
+
+For a component edit, check both changed paths and the whole module:
+
+```sh
+make test.check \
+    TEST_FILES="src/rfc5646/subtag/private_use.py src/rfc5646/tests/test_subtag_private_use.py" \
+    TEST_TARGETS=rfc5646.tests.test_subtag_private_use
+```
+
+For integration coverage, include the consumer tests when a change also
+affects whole-tag replacement:
+
+```sh
+make test.python TEST_TARGETS="rfc5646.tests.test_subtag_private_use rfc5646.tests.test_subtag_whole_tag"
+```
+
 ## Step identity
 
 - **#100** — With `4.6.4` complete, insert `4.6.5` for Unicode locale extension

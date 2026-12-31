@@ -23,12 +23,13 @@ A status or review request alone does not authorize finalization edits.
 
 ## Verify the final tree
 
-Use the [final verification profile](verification.markdown). Run the full
-repository workflow after the last edits, including formatting, linting and
-all configured suites. Run any additional checks required by the plan.
-Inspect formatter changes, check formatting without rewriting and review
-the final diff for whitespace errors and accidental edits. If a correction
-changes the verified result, repeat the affected checks before reporting.
+Use the [final verification profile](verification.markdown). After the last
+edits, run a fresh `make test` without selectors, including formatting, lint
+and all configured suites. Inspect formatter edits and recheck affected
+behavior. Run unfiltered `make test.format FORMAT_CHECK_ONLY=1` to confirm
+idempotence. Run additional checks required by the plan and review the final
+diff for whitespace errors and accidental edits. Repeat final verification
+after any further corrections.
 
 For every earlier red checkpoint, identify the original failing assertion
 and confirm it now passes for the intended reason. Check that the tests

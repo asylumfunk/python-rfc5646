@@ -44,6 +44,10 @@ A manual commit can cover several steps, or only part of one.
 
 ## Recover the checkpoint
 
+Before relying on prior results, [check evidence against the current inputs
+and requirements](verification.markdown#reuse-evidence). Preserve outdated
+results as history and identify checks that need a new run.
+
 | Evidence | Decision |
 |---|---|
 | Interrupted step with partial edits | Separate completed work from remaining criteria. Resume only the unfinished portion when safe. Preserve edits of uncertain ownership and ask about overlaps. |

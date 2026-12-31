@@ -17,7 +17,9 @@ incrementing one. A request for the next step authorizes one eligible step.
 1. Confirm prerequisites from the plan and evidence. A verified prerequisite
    can suffice before commit unless the plan requires a commit. Report any
    missing dependency and stop.
-2. Record the start before editing. If new scope emerges, describe it for
+2. Check whether [existing evidence applies](verification.markdown#reuse-evidence)
+   to the planned checks. Flag affected results when revising a step.
+3. Record the start before editing. If new scope emerges, describe it for
    review before expanding the plan.
 
 ## Record progress
