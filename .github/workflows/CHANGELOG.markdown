@@ -33,6 +33,10 @@ including all breaking changes.
 
 ### Changed
 
+- Prepare candidates and integrate production on clean, named branches.
+  Local developers select branches and handle recovery. Preparation keeps
+  the generated commit checked out, and each local integration command
+  handles one destination. CI sets up all eligible branches explicitly.
 - Share GitHub API access and pull request publication across repository
   tools. Check all pages for same-repository matches and preserve existing
   descriptions when recovering a pull request.

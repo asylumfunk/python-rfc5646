@@ -833,7 +833,7 @@ def validate_distributions(value: str, commit: str) -> None:
 
 def prepare_release_metadata(mode: VersionBumpMode, minimum: str | None = None) -> None:
     """
-    Update release metadata in the isolated candidate checkout.
+    Update release metadata on the selected preparation branch.
     """
     value = next_version(mode)
     if minimum and parse_version(minimum) > parse_version(value):

@@ -3,16 +3,15 @@ Publish prepared reference data and release metadata through pull requests.
 """
 
 import argparse
-import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import time
-from contextlib import chdir
 from dataclasses import asdict
 from dataclasses import dataclass
+from dataclasses import replace
 from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
@@ -58,6 +57,11 @@ from automation.release import validate_changelogs
 from automation.release import validate_distributions
 from automation.release import working_tree_version
 
+METADATA_PATHS = (
+    str(PROJECT_METADATA_PATH),
+    str(CHANGELOG_PATH),
+    str(CI_CHANGELOG_PATH),
+)
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
 DATA_REFRESH_PATHS = ('src/rfc5646/data/', 'LICENSES/README.markdown')
 
@@ -162,10 +166,16 @@ class SubmissionContext:
 class SubmissionEligibility(NamedTuple):
     """
     Eligibility status and pinned submission revisions.
+
+    Attributes:
+        status: Whether to prepare, recover an existing push or defer.
+        context: Revisions observed at the current checkout.
+        source: Original preflight HEAD before any generated preparation.
     """
 
     status: ReleaseEligibilityStatus
     context: SubmissionContext
+    source: str
 
 
 def require_environment(*names: str) -> None:
@@ -299,17 +309,17 @@ def is_generated_preparation(revision: str, parent: str) -> bool:
         .removesuffix('\n')
         .split('\n', 3)
     )
-    if parents != parent or (author, committer) not in (
+    if parents != parent:
+        return False
+    if not subject.startswith(PREPARATION_MESSAGE_FORMAT.partition('{')[0]):
+        return False
+    if (author, committer) not in (
         (BOT_EMAIL, BOT_EMAIL),
         automation_emails(),
     ):
         return False
     paths = set(git.read_text('diff', '--name-only', parent, revision).splitlines())
-    if not paths or not paths <= {
-        str(PROJECT_METADATA_PATH),
-        str(CHANGELOG_PATH),
-        str(CI_CHANGELOG_PATH),
-    }:
+    if not paths or not paths.issubset(METADATA_PATHS):
         return False
     try:
         version = revision_version(revision)
@@ -369,14 +379,50 @@ def capture_submission_context(branch: str) -> SubmissionContext:
     return context
 
 
+def candidate_source(context: SubmissionContext) -> str:
+    """
+    Identify the source commit before a generated preparation.
+
+    Args:
+        context: Current checkout and observed remote revisions.
+
+    Returns:
+        The original source for a recognized preparation, otherwise HEAD.
+    """
+    parent = git.read_revision('show', '-s', '--format=%P', context.head)
+    if is_generated_preparation(context.head, parent):
+        return parent
+    return context.head
+
+
+def require_nomination_source(source: str) -> None:
+    """
+    Check a nomination against the current main branch on origin.
+
+    Args:
+        source: Original preflight revision before the metadata commit.
+
+    Raises:
+        ValueError: The source differs from the published main revision.
+    """
+    if git.remote_branch_tip(MAIN_BRANCH) != source:
+        raise ValueError('Start release/prepare from the current origin/main.')
+
+
 def check_release_eligibility(branch: str) -> SubmissionEligibility:
     """
     Determine eligibility using a stable set of observed remote revisions.
     """
     require_environment('GH_REPO')
+    require_release_branch(branch)
     context = capture_submission_context(branch)
+    source = candidate_source(context)
     if branch == NOMINATION_BRANCH:
+        if context.head != context.target:
+            require_nomination_source(source)
         status, previous = check_nomination_eligibility()
+        if status == ReleaseEligibilityStatus.READY and context.head == context.target:
+            require_nomination_source(source)
         if status != ReleaseEligibilityStatus.BLOCKED and previous != context.target:
             raise ValueError('Nomination revisions changed. Retry preparation.')
     else:
@@ -390,13 +436,7 @@ def check_release_eligibility(branch: str) -> SubmissionEligibility:
             and context.target
             and (
                 is_generated_preparation(context.target, context.head)
-                or (
-                    context.head == context.target
-                    and is_generated_preparation(
-                        context.target,
-                        git.read_revision('show', '-s', '--format=%P', context.target),
-                    )
-                )
+                or (context.head == context.target and source != context.head)
             )
         ):
             if validate_candidate_metadata(context.production, context.target):
@@ -409,7 +449,7 @@ def check_release_eligibility(branch: str) -> SubmissionEligibility:
             raise ValueError('Hotfix revisions changed. Retry preparation.')
     if capture_submission_context(branch) != context:
         raise ValueError('Release revisions changed. Retry preparation.')
-    return SubmissionEligibility(status, context)
+    return SubmissionEligibility(status, context, source)
 
 
 def verify_expected_revisions(
@@ -437,83 +477,49 @@ def verify_expected_revisions(
         raise ValueError('Hotfix revisions changed since preflight. Retry preparation.')
 
 
-def working_tree_fingerprint() -> str:
-    """
-    Identify tracked working-tree changes without staging them.
-    """
-    digest = hashlib.sha256(git.run_bytes('diff', '--binary', 'HEAD', '--'))
-    for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH, CI_CHANGELOG_PATH):
-        if path.exists():
-            digest.update(b'present')
-            digest.update(hashlib.sha256(path.read_bytes()).digest())
-        else:
-            digest.update(b'missing')
-    return digest.hexdigest()
-
-
 def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None:
     """
-    Validate an immutable commit while preserving the original checkout.
+    Commit release metadata on the selected branch and validate that commit.
+
+    Args:
+        mode: Version increment requested for a new preparation.
+        minimum: Optional minimum release version.
+
+    Raises:
+        ValueError: The checkout, release inputs or generated metadata are
+            invalid. Failed preparations remain available for inspection.
     """
-    require_environment('GH_REPO')
-    PREPARATION_RECORD_PATH.unlink(missing_ok=True)
     branch = os.environ.get('HOTFIX_BRANCH') or NOMINATION_BRANCH
-    status, context = check_release_eligibility(branch)
-    verify_expected_revisions(context)
+    status, context, source = check_release_eligibility(branch)
+    verify_expected_revisions(replace(context, head=source))
     if status == ReleaseEligibilityStatus.BLOCKED:
         return
-    fingerprint = working_tree_fingerprint()
-    commit = ''
-    production = context.production
+    require_release_branch(branch)
+    PREPARATION_RECORD_PATH.unlink(missing_ok=True)
     if status == ReleaseEligibilityStatus.RECOVER:
         commit = context.target
+    elif context.head != source:
+        # Retry validation of a previous attempt without another version bump.
+        commit = context.head
     else:
-        originals = {
-            path: path.read_bytes() if path.exists() else None
-            for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH, CI_CHANGELOG_PATH)
-        }
-        with tempfile.TemporaryDirectory() as directory:
-            checkout = Path(directory) / 'candidate'
-            git.run_bytes('worktree', 'add', '--detach', str(checkout), context.head)
-            try:
-                with chdir(checkout):
-                    for path, content in originals.items():
-                        if content is None:
-                            path.unlink(missing_ok=True)
-                        else:
-                            path.parent.mkdir(parents=True, exist_ok=True)
-                            path.write_bytes(content)
-                    prepare_release_metadata(mode, minimum)
-                    if validate_candidate_metadata(production):
-                        if not git.diff_is_empty(
-                            '--',
-                            str(PROJECT_METADATA_PATH),
-                            str(CHANGELOG_PATH),
-                            str(CI_CHANGELOG_PATH),
-                        ):
-                            git.run_bytes(
-                                'add',
-                                '--',
-                                str(PROJECT_METADATA_PATH),
-                                str(CHANGELOG_PATH),
-                                str(CI_CHANGELOG_PATH),
-                            )
-                            commit_automation_changes(
-                                PREPARATION_MESSAGE_FORMAT.format(
-                                    version=working_tree_version()
-                                )
-                            )
-                        commit = git.read_revision('rev-parse', 'HEAD')
-            finally:
-                git.run_bytes('worktree', 'remove', '--force', str(checkout))
+        prepare_release_metadata(mode, minimum)
+        commit = ''
+        if validate_candidate_metadata(context.production):
+            if not git.diff_is_empty('--', *METADATA_PATHS):
+                git.run_bytes('add', '--', *METADATA_PATHS)
+                commit_automation_changes(
+                    PREPARATION_MESSAGE_FORMAT.format(version=working_tree_version())
+                )
+            commit = git.read_revision('rev-parse', 'HEAD')
+            context = replace(context, head=commit)
     if commit:
-        validate_candidate_metadata(production, commit)
+        validate_candidate_metadata(context.production, commit)
         validate_distributions(revision_version(commit), commit)
-    if (
-        capture_submission_context(branch) != context
-        or working_tree_fingerprint() != fingerprint
-    ):
+    require_release_branch(branch)
+    if capture_submission_context(branch) != context:
         raise ValueError('Release inputs changed during preparation.')
+    if branch == NOMINATION_BRANCH and status == ReleaseEligibilityStatus.READY:
+        require_nomination_source(source)
     PREPARATION_RECORD_PATH.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
         mode='w', dir=PREPARATION_RECORD_PATH.parent, delete=False
@@ -521,7 +527,7 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
         json.dump(
             {
                 'context': asdict(context),
-                'fingerprint': fingerprint,
+                'source': source,
                 'commit': commit,
             },
             stream,
@@ -543,57 +549,60 @@ def submit_candidate(branch: str) -> None:
     """
     Publish only the validated commit under the existing branch lease.
     """
-    status, context = check_release_eligibility(branch)
+    status, context, source = check_release_eligibility(branch)
     if status == ReleaseEligibilityStatus.BLOCKED:
         return
-    record = None
+    previous = context.target
+    preflight = replace(context, head=source)
     if PREPARATION_RECORD_PATH.exists():
         record = json.loads(PREPARATION_RECORD_PATH.read_text())
-    previous = context.target
-    if record and record['context'] == asdict(context):
-        verify_expected_revisions(context)
-        if record['fingerprint'] != working_tree_fingerprint():
+        if not isinstance(record, dict) or record.get('source') != source:
             raise ValueError(
-                'Working tree changed since validation. Retry preparation.'
+                'Missing or stale preparation. Run release.candidate.prepare.'
             )
-        commit = record['commit']
+        commit = record.get('commit')
+        original = record.get('context')
+        if not isinstance(original, dict) or not isinstance(commit, str):
+            raise ValueError(
+                'Invalid preparation record. Run release.candidate.prepare.'
+            )
+        if original == asdict(context):
+            verify_expected_revisions(preflight)
+        elif (
+            status == ReleaseEligibilityStatus.RECOVER
+            and previous
+            and commit == previous
+            and isinstance(original.get('target'), str)
+            and original == asdict(replace(context, target=original['target']))
+        ):
+            # A successful push followed by failed PR creation advances the target.
+            verify_expected_revisions(
+                preflight, replace(preflight, target=original['target'])
+            )
+        else:
+            raise ValueError(
+                'Missing or stale preparation. Run release.candidate.prepare.'
+            )
         if not commit:
             print('No version increase required.')
             return
-    elif (
-        record
-        and previous
-        and record['commit'] == previous
-        and status == ReleaseEligibilityStatus.RECOVER
-    ):
-        # A successful push followed by failed PR creation advances the target.
-        original = SubmissionContext(**record['context'])
-        if any(
-            getattr(original, key) != getattr(context, key)
-            for key in ('branch', 'production', 'base', 'head')
+        if commit != context.head and not (
+            status == ReleaseEligibilityStatus.RECOVER and commit == previous
         ):
-            raise ValueError('Release revisions changed since preparation.')
-        verify_expected_revisions(context, original)
-        if record['fingerprint'] != working_tree_fingerprint():
-            raise ValueError(
-                'Working tree changed since validation. Retry preparation.'
-            )
-        commit = previous
-    elif (
-        not record
-        and previous
-        and (status == ReleaseEligibilityStatus.RECOVER or context.head == previous)
-    ):
-        verify_expected_revisions(context)
+            raise ValueError('Prepared commit does not match the checked-out branch.')
+    elif previous and status == ReleaseEligibilityStatus.RECOVER:
+        verify_expected_revisions(preflight)
         commit = previous
         validate_candidate_metadata(context.production, commit)
         validate_distributions(revision_version(commit), commit)
     else:
-        verify_expected_revisions(context)
         raise ValueError('Missing or stale preparation. Run release.candidate.prepare.')
     validate_candidate_metadata(context.production, commit)
+    require_release_branch(branch)
     if capture_submission_context(branch) != context:
         raise ValueError('Release revisions changed before submission.')
+    if branch == NOMINATION_BRANCH and commit != previous:
+        require_nomination_source(source)
     if commit != previous:
         git.push_branch(branch, previous, source=commit)
     if branch == NOMINATION_BRANCH:
@@ -630,11 +639,11 @@ def report_release_eligibility() -> None:
     require_environment('GH_REPO')
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         require_environment('GITHUB_OUTPUT')
-    status, context = check_release_eligibility(
+    status, context, source = check_release_eligibility(
         os.environ.get('HOTFIX_BRANCH') or NOMINATION_BRANCH
     )
     report = f'status={status}\n'
-    for key, value in asdict(context).items():
+    for key, value in asdict(replace(context, head=source)).items():
         report += f'{key}={value}\n'
     print(report, end='')
     output = os.environ.get('GITHUB_OUTPUT')
@@ -722,21 +731,59 @@ def verify_transition(pr: dict, merge: str) -> None:
 
 def require_clean_worktree() -> None:
     """
-    Protect local changes before reconciliation uses the checkout.
+    Protect staged, unstaged and untracked changes and unfinished Git operations.
+
+    Raises:
+        ValueError: The developer must finish recovery or clean the checkout.
     """
+    if git.has_unfinished_operation():
+        raise ValueError('Finish or abort the current Git operation before retrying.')
     if not git.is_worktree_clean():
         raise ValueError(
-            'Reconciliation requires a clean working tree. '
+            'Release automation requires a clean working tree. '
             'Commit or stash changes (git stash -u) before retrying.'
         )
 
 
+def require_release_branch(branch: str) -> None:
+    """
+    Require a clean checkout on the named release branch.
+
+    Args:
+        branch: Exact local branch required for the operation.
+
+    Raises:
+        ValueError: The branch is wrong, detached or unsafe to modify.
+    """
+    require_clean_worktree()
+    if git.current_branch() != branch:
+        raise ValueError(f"Switch to '{branch}' before retrying.")
+
+
 def submit_release_pull_requests() -> None:
     """
-    Open eligible production integration and promotion pull requests.
+    Submit the selected local integration or promotion, or all transitions in CI.
+
+    Only workflows explicitly opting into branch setup may create local
+    branches. Each integration starts at its pinned destination commit.
+
+    Raises:
+        ValueError: The selected checkout is unsafe or incompatible.
     """
     require_environment('GH_REPO')
     require_clean_worktree()
+    is_ci_setup = os.environ.get('CI_RELEASE_BRANCHES') == 'true'
+    if is_ci_setup and os.environ.get('GITHUB_ACTIONS') != 'true':
+        raise ValueError('Automatic branch setup requires GitHub Actions.')
+    selected = git.current_branch()
+    if not is_ci_setup and selected not in (
+        RECONCILE_BRANCH,
+        SYNC_BRANCH,
+        CANDIDATE_BRANCH,
+    ):
+        raise ValueError(
+            f"Switch to '{RECONCILE_BRANCH}', '{SYNC_BRANCH}' or '{CANDIDATE_BRANCH}'."
+        )
     production = git.remote_branch_tip(PRODUCTION_BRANCH)
     candidate = git.remote_branch_tip(CANDIDATE_BRANCH)
     main = git.remote_branch_tip(MAIN_BRANCH)
@@ -746,17 +793,26 @@ def submit_release_pull_requests() -> None:
     reconciliation = not git.is_ancestor(production, main)
     active_candidate = not git.is_ancestor(candidate, production)
     synchronize = active_candidate and not git.is_ancestor(production, candidate)
-    if reconciliation or synchronize:
-        if is_release_published(production):
-            if reconciliation:
-                integrate_production(production, main, MAIN_BRANCH)
-            if synchronize:
-                integrate_production(production, candidate, CANDIDATE_BRANCH)
-        else:
-            print(
-                'Deferring production integration until PyPI publication is complete.'
-            )
-    if active_candidate and not synchronize:
+    integrations = []
+    if reconciliation and (is_ci_setup or selected == RECONCILE_BRANCH):
+        integrations.append((RECONCILE_BRANCH, main, MAIN_BRANCH))
+    if synchronize and (is_ci_setup or selected == SYNC_BRANCH):
+        integrations.append((SYNC_BRANCH, candidate, CANDIDATE_BRANCH))
+    if integrations and not is_release_published(production):
+        print('Deferring production integration until PyPI publication is complete.')
+    else:
+        for name, target, destination in integrations:
+            if is_ci_setup:
+                require_clean_worktree()
+                git.run_bytes('switch', '--no-track', '-c', name, target)
+            integrate_production(production, target, destination)
+    if (
+        active_candidate
+        and not synchronize
+        and (is_ci_setup or selected == CANDIDATE_BRANCH)
+    ):
+        if not is_ci_setup and git.read_revision('rev-parse', 'HEAD') != candidate:
+            raise ValueError('Check out the current release/candidate revision.')
         github.ensure_pull_request(
             CANDIDATE_BRANCH,
             PRODUCTION_BRANCH,
@@ -811,19 +867,38 @@ def is_generated_integration(revision: str) -> bool:
     )
 
 
+def verify_integration_revisions(production: str, target: str, branch: str) -> None:
+    """
+    Verify the inputs before a merge and again before publication.
+
+    Args:
+        production: Pinned production commit.
+        target: Pinned destination commit.
+        branch: Destination branch on origin.
+
+    Raises:
+        ValueError: Either remote tip changed.
+    """
+    if (
+        git.remote_branch_tip(PRODUCTION_BRANCH) != production
+        or git.remote_branch_tip(branch) != target
+    ):
+        raise ValueError('Production or destination changed. Retry reconciliation.')
+
+
 def integrate_production(production: str, target: str, branch: str) -> None:
     """
     Reuse the destination's integration PR and preserve manual changes.
     """
     from automation.release import reconcile_release_metadata
 
-    require_clean_worktree()
     if branch == CANDIDATE_BRANCH:
         name = SYNC_BRANCH
         transition = ReleaseTransition.SYNCHRONIZE
     else:
         name = RECONCILE_BRANCH
         transition = ReleaseTransition.RECONCILE
+    require_release_branch(name)
     check_integration_pull_request(branch, name)
     previous = git.remote_branch_tip(name)
     refresh = True
@@ -838,9 +913,12 @@ def integrate_production(production: str, target: str, branch: str) -> None:
                 f'Preserving manual changes on {name}. '
                 'Refresh the existing PR manually.'
             )
+    require_release_branch(name)
+    checkout = git.read_revision('rev-parse', 'HEAD')
+    if checkout != target and (refresh or checkout != previous):
+        raise ValueError(f"Start '{name}' at the current origin/{branch} revision.")
     if refresh:
-        require_clean_worktree()
-        git.run_bytes('checkout', '--detach', target)
+        verify_integration_revisions(production, target, branch)
         result = subprocess.run(
             (
                 'git',
@@ -854,36 +932,26 @@ def integrate_production(production: str, target: str, branch: str) -> None:
         )
         conflicts = git.read_text('diff', '--name-only', '--diff-filter=U').splitlines()
         if result.returncode and (
-            not conflicts
-            or set(conflicts)
-            - {str(PROJECT_METADATA_PATH), str(CHANGELOG_PATH), str(CI_CHANGELOG_PATH)}
+            not conflicts or not set(conflicts).issubset(METADATA_PATHS)
         ):
-            git.run_bytes('merge', '--abort')
             raise ValueError(
-                f'Resolve application conflicts in the PR from {name} into {branch}.'
+                f"Inspect git status on '{name}'. Resolve the merge manually "
+                'or run git merge --abort if a merge is in progress.'
             )
         try:
             reconcile_release_metadata(production, target, branch == CANDIDATE_BRANCH)
-            git.run_bytes(
-                'add',
-                '--',
-                str(PROJECT_METADATA_PATH),
-                str(CHANGELOG_PATH),
-                str(CI_CHANGELOG_PATH),
+        except ValueError as error:
+            raise ValueError(
+                f"{error} Inspect 'git status' and resolve or abort the merge manually."
+            ) from error
+        git.run_bytes('add', '--', *METADATA_PATHS)
+        commit_automation_changes(
+            RELEASE_PR_TITLE_FORMAT.format(
+                transition=transition, version=working_tree_version()
             )
-            commit_automation_changes(
-                RELEASE_PR_TITLE_FORMAT.format(
-                    transition=transition, version=working_tree_version()
-                )
-            )
-        except (ValueError, OSError, subprocess.CalledProcessError):
-            git.run_bytes('merge', '--abort')
-            raise
-    if (
-        git.remote_branch_tip(PRODUCTION_BRANCH) != production
-        or git.remote_branch_tip(branch) != target
-    ):
-        raise ValueError('Production or destination changed. Retry reconciliation.')
+        )
+    require_release_branch(name)
+    verify_integration_revisions(production, target, branch)
     if refresh:
         git.push_branch(name, previous)
     if branch == CANDIDATE_BRANCH:

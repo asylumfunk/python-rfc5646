@@ -97,8 +97,9 @@
     - In CI, the merge author is the owner of `MERGE_TOKEN` and the committer
       is the approving user, using GitHub usernames and ID-based noreply addresses.
 - Development merges approved changes into `main`.
-- Nomination prepares a frozen source revision from `main` in isolation,
-  creating one metadata commit when a version increase is needed.
+- Nomination starts on `release/prepare` at the current `origin/main` revision.
+  Preparation commits the version and both changelogs directly on that branch
+  when a version increase is needed. It leaves `main` unchanged.
     - Preparation commits for nominations and hotfixes use
       `chore(release): prepare release candidate, vX.Y.Z`.
     - Preflight blocks while an active candidate or nomination PR exists,
@@ -148,6 +149,13 @@ Candidate preparation, merge and post-publication integration jobs share the
 repository-wide `release-production` concurrency group with `queue: max`.
 Preflight pins revisions, and pushes use Git leases to protect against
 concurrent changes.
+
+In GitHub Actions, the preparation, merge and post-publication jobs set
+`CI_RELEASE_BRANCHES=true` when submitting release PRs. This allows a fresh
+runner to create the required integration branches at pinned destination
+commits and process each eligible transition. For a scheduled nomination
+the runner then creates `release/prepare` from the triggering main commit.
+A hotfix dispatch uses the selected hotfix branch.
 
 ### Errors
 
@@ -225,27 +233,45 @@ concurrent changes.
     gh pr create --base main --head feat/example --fill
     ```
 
-- Calculate the next version, check eligibility, prepare and nominate from
-  an up-to-date `main` checkout with an empty staging area.
+- Before preparation or integration, finish any pending Git operation.
+  Commit your changes or stash them yourself with `git stash -u`. Staged,
+  unstaged and untracked files block execution. Ignored files are allowed.
+  Keep this checkout dedicated to the command while it runs.
+
+- Create and switch branches yourself. If a branch already exists, inspect
+  it with `git log` and `git diff` before deciding whether to reuse it.
+  Preserve old work under a different name with `git branch -m` if you need
+  to create a fresh branch. Local release commands stay on the selected branch.
+
+- Calculate the next version, check eligibility and prepare a nomination.
 
     ```sh
     git switch main
     git pull --ff-only
+    git switch -c release/prepare
     make release.version.next VERSION_BUMP=auto
     make release.preflight
     make release.candidate.prepare
+    git log main..HEAD
+    git diff main...HEAD
     make release.candidate.submit
     ```
 
     - Preflight reports `ready`, `recover` or `blocked`. Prepare when ready,
       submit directly when recovering, and resolve blockers before retrying.
     - To pin revisions locally, supply `EXPECTED_HEAD`, `EXPECTED_PRODUCTION`,
-      `EXPECTED_BASE` and `EXPECTED_TARGET` from preflight output.
+      `EXPECTED_BASE` and `EXPECTED_TARGET` from preflight output to both
+      preparation and submission. `EXPECTED_HEAD` identifies the original
+      source, even after preparation advances the local branch.
+    - A failed build leaves the commit available for inspection. Retry
+      preparation on the same commit to validate it without another bump.
+      Submission checks the branch, prepared HEAD and remote tips against
+      `var/release/prepared.json`. Re-run preparation for a stale record.
     - If PR creation fails after a push, retry submission. Recovery reuses
       the local validation record when available and rebuilds the exact
       remote commit when no record exists.
 
-- Prepare and escalate a hotfix with an empty staging area.
+- Prepare and escalate a committed hotfix on the exact `HOTFIX_BRANCH`.
 
     ```sh
     git fetch origin
@@ -267,18 +293,28 @@ concurrent changes.
     gh pr comment 124 --body '🚀'
     ```
 
-- Recover missing promotion, synchronization or reconciliation PRs.
+- Submit one eligible release PR per invocation. Fetch first and choose
+  **one** branch for the transition you need.
+
+    | Transition | Local branch setup after `git fetch origin` |
+    |---|---|
+    | Reconcile production into main | `git switch --no-track -c release/reconcile/current origin/main` |
+    | Synchronize the candidate | `git switch --no-track -c release/sync/current origin/release/candidate` |
+    | Promote a current candidate | `git switch release/candidate` and fast-forward to `origin/release/candidate` |
 
     ```sh
     make release.prs.submit
     ```
 
-    - Integration requires a clean working tree. Commit or stash staged,
-      unstaged and untracked changes with `git stash -u` before retrying.
-      Ignored development files are allowed.
-    - Resolve manual integration conflicts on the reusable integration
-      branch, incorporating the current production and destination revisions,
-      then push the resolved branch and retry submission.
+    - Reconciliation and synchronization merge production, commit the
+      reconciled metadata and publish under the observed branch lease.
+      Promotion opens a PR without a local merge.
+    - After a conflict, inspect `git status`. Resolve and commit the merge
+      manually, then publish the resolved branch and retry submission.
+      To abandon an in-progress merge yourself, use `git merge --abort`.
+      The command preserves manual commits and refuses stale inputs.
+    - If PR creation failed after a push, retry from the published integration
+      commit or the pinned destination. A current integration is reused.
 
 - Validate distributions from a specific prepared revision and check tagged
   distributions from a checkout of the release tag.

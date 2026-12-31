@@ -12,6 +12,27 @@ class WorkflowTests(TestCase):
     Check publication job configuration.
     """
 
+    def test_release_workflows_request_named_branches(self) -> None:
+        """
+        Opt into integration setup in CI and pin nominations to the event SHA.
+        """
+        workflows = Path(__file__).resolve().parents[3] / '.github/workflows'
+        for filename, command in (
+            ('version.yml', 'make release.prs.submit'),
+            ('publish.yml', 'make release.prs.submit'),
+            ('merge.yml', 'make pr.merge'),
+        ):
+            with self.subTest(filename=filename):
+                workflow = (workflows / filename).read_text()
+                setup = workflow.split("CI_RELEASE_BRANCHES: 'true'", 1)[1]
+                self.assertIn(command, setup.split('      - ', 1)[0])
+        version = (workflows / 'version.yml').read_text()
+        self.assertIn('git switch --no-track -c release/prepare "$GITHUB_SHA"', version)
+        self.assertNotIn('git checkout --detach', version)
+        self.assertEqual(
+            version.count('EXPECTED_HEAD: ${{ steps.eligibility.outputs.head }}'), 2
+        )
+
     def test_github_release_notes_use_checkout_automation(self) -> None:
         """
         Load the release notes helper from the checkout during publication.

@@ -77,6 +77,7 @@ class PullRequestTests(TestCase):
         self.ci_changelog.parent.mkdir(parents=True)
         self.ci_changelog.write_text('# Changelog\n')
         self.git('init', '-b', 'main')
+        (self.repo / '.git/info/exclude').write_text('/var/\n')
         self.git('config', 'user.name', 'Test')
         self.git('config', 'user.email', 'test@example.com')
         self.git('init', '--bare', str(self.remote))
@@ -394,9 +395,106 @@ class PullRequestTests(TestCase):
         self.assertIn('pre-receive hook declined', self.last_error)
         self.assertEqual(self.log.read_text(encoding='utf-8'), 'list\n')
 
+    def test_release_commands_require_the_selected_branch(self) -> None:
+        """
+        Reject detached HEAD, unexpected branches and unfinished operations.
+        """
+        head = self.git('rev-parse', 'HEAD')
+        with (
+            chdir(self.repo),
+            patch.dict(environ, HOTFIX_BRANCH=''),
+            patch('automation.git.remote_branch_tip') as remote,
+        ):
+            for checkout in ('detached', 'main'):
+                if checkout == 'main':
+                    self.git('switch', 'main')
+                with self.subTest(checkout=checkout):
+                    for command in (
+                        report_release_eligibility,
+                        nominate_candidate,
+                        submit_release_pull_requests,
+                    ):
+                        with self.assertRaisesRegex(ValueError, 'Switch to'):
+                            command()
+                    with self.assertRaisesRegex(ValueError, 'release/prepare'):
+                        prepare_candidate('patch')
+            self.git('switch', '-c', 'release/prepare')
+            with patch.dict(environ, HOTFIX_BRANCH='release/hotfix/other'):
+                with self.assertRaisesRegex(ValueError, 'release/hotfix/other'):
+                    prepare_candidate('patch')
+            Path('.git/MERGE_HEAD').write_text(head + '\n')
+            with self.assertRaisesRegex(ValueError, 'Git operation'):
+                prepare_candidate('patch')
+            remote.assert_not_called()
+            self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+            self.assertEqual(self.git('branch', '--show-current'), 'release/prepare')
+
+    def test_nomination_requires_current_main(self) -> None:
+        """
+        Reject a local-only source before staging metadata or calling GitHub.
+        """
+        self.git('switch', '-c', 'release/prepare')
+        self.git('commit', '--allow-empty', '-m', 'Unpublished development')
+        head = self.git('rev-parse', 'HEAD')
+        with (
+            chdir(self.repo),
+            patch.dict(environ, HOTFIX_BRANCH=''),
+            patch('automation.github.find_open_pull_request') as lookup,
+            self.assertRaisesRegex(ValueError, 'origin/main'),
+        ):
+            prepare_candidate('patch')
+        lookup.assert_not_called()
+        self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+        self.assertEqual(self.git('status', '--porcelain'), '')
+
+    def test_failed_build_revalidates_the_same_prepared_commit(self) -> None:
+        """
+        Leave the preparation on its branch and retry without a second bump.
+        """
+        self.git('tag', 'v1.0.0')
+        self.git(
+            'push',
+            'origin',
+            'HEAD:refs/heads/release/stable',
+            'HEAD:refs/heads/release/candidate',
+        )
+        self.git('switch', '-c', 'release/prepare')
+        source = self.git('rev-parse', 'HEAD')
+        with (
+            chdir(self.repo),
+            patch.dict(environ, HOTFIX_BRANCH='', EXPECTED_HEAD=source),
+            patch('automation.github.find_open_pull_request', return_value=None),
+            patch('automation.github.ensure_pull_request') as create,
+            patch(
+                'automation.pull_request.validate_distributions',
+                side_effect=(ValueError('build failed'), None, None),
+            ) as validate,
+        ):
+            with self.assertRaisesRegex(ValueError, 'build failed'):
+                prepare_candidate('patch')
+            commit = self.git('rev-parse', 'HEAD')
+            self.assertNotEqual(commit, source)
+            self.assertFalse(pull_request.PREPARATION_RECORD_PATH.exists())
+            with self.assertRaisesRegex(ValueError, 'Missing or stale'):
+                nominate_candidate()
+            for _ in range(2):
+                prepare_candidate('patch')
+                self.assertEqual(self.git('rev-parse', 'HEAD'), commit)
+                validate.assert_called_with('1.0.1', commit)
+            record = json.loads(pull_request.PREPARATION_RECORD_PATH.read_text())
+            self.assertEqual(record['source'], source)
+            self.assertEqual(record['commit'], commit)
+            self.assertNotIn('fingerprint', record)
+            self.assertEqual(validate.call_count, 3)
+            record['commit'] = source
+            pull_request.PREPARATION_RECORD_PATH.write_text(json.dumps(record))
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                nominate_candidate()
+            create.assert_not_called()
+
     def test_candidate_preparation_and_submission(self) -> None:
         """
-        Publish and recover precisely the commit validated in isolation.
+        Keep the prepared commit checked out and publish only that revision.
         """
         self.git('tag', 'v1.0.0')
         self.git(
@@ -406,8 +504,10 @@ class PullRequestTests(TestCase):
             'HEAD:refs/heads/release/candidate',
         )
         self.git('commit', '--allow-empty', '-m', 'fix: bug')
+        self.git('switch', '-C', 'main', 'HEAD')
+        self.git('push', 'origin', 'HEAD:main')
         head = self.git('rev-parse', 'HEAD')
-        original = self.metadata.read_text()
+        self.git('switch', '-c', 'release/prepare')
         with (
             chdir(self.repo),
             patch.dict(
@@ -426,18 +526,28 @@ class PullRequestTests(TestCase):
                 self.git('show', '-s', '--format=%s', commit),
                 'chore(release): prepare release candidate, v1.0.1',
             )
-            self.assertEqual(self.git('rev-parse', 'HEAD'), head)
-            self.assertEqual(self.metadata.read_text(), original)
+            self.assertEqual(self.git('rev-parse', 'HEAD'), commit)
+            self.assertEqual(self.git('rev-parse', 'HEAD^'), head)
+            self.assertEqual(self.git('rev-parse', 'main'), head)
+            self.assertEqual(self.git('branch', '--show-current'), 'release/prepare')
+            self.assertEqual(self.git('status', '--porcelain'), '')
+            original = self.metadata.read_text()
             self.assertEqual(self.git('diff', '--cached'), '')
             self.metadata.write_text(original + '# edited\n')
-            with self.assertRaisesRegex(ValueError, 'Working tree changed'):
+            with self.assertRaisesRegex(ValueError, 'clean working tree'):
                 nominate_candidate()
             self.metadata.write_text(original)
+            with patch.dict(environ, EXPECTED_HEAD=commit):
+                with self.assertRaisesRegex(ValueError, 'preflight'):
+                    nominate_candidate()
+            environ['EXPECTED_HEAD'] = head
             with self.assertRaises(CalledProcessError):
                 nominate_candidate()
             with patch.dict(environ, {'EXPECTED_TARGET': commit}):
                 nominate_candidate()
             validate.assert_called_once()
+            self.assertEqual(self.git('branch', '--show-current'), 'release/prepare')
+            self.assertEqual(self.git('rev-parse', 'HEAD'), commit)
             self.assertEqual(create.call_count, 2)
             # A fresh runner has no local evidence and validates the frozen SHA.
             pull_request.PREPARATION_RECORD_PATH.unlink()
@@ -489,6 +599,7 @@ class PullRequestTests(TestCase):
         self.git('commit', '-m', 'Legacy candidate')
         commit = self.git('rev-parse', 'HEAD')
         self.git('push', 'origin', 'HEAD:refs/heads/release/prepare')
+        self.git('switch', '-c', 'release/prepare')
         with (
             chdir(self.repo),
             patch.dict(
@@ -530,6 +641,7 @@ class PullRequestTests(TestCase):
         self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
         self.git('commit', '--allow-empty', '-m', 'fix: bug')
         head = self.git('rev-parse', 'HEAD')
+        self.git('switch', '-c', branch)
         with (
             chdir(self.repo),
             patch.dict(
@@ -543,7 +655,8 @@ class PullRequestTests(TestCase):
             with self.assertRaisesRegex(ValueError, 'Missing or stale preparation'):
                 pull_request.escalate_hotfix(branch)
             create.assert_not_called()
-            self.git('checkout', '--detach', head)
+            self.git('switch', '-C', branch, 'HEAD^')
+            self.assertEqual(self.git('rev-parse', 'HEAD^'), head)
             pull_request.escalate_hotfix(branch)
             commit = validate.call_args.args[1]
             self.assertEqual(
@@ -560,7 +673,7 @@ class PullRequestTests(TestCase):
                 pull_request.ReleaseEligibilityStatus.RECOVER,
             )
             pull_request.escalate_hotfix(branch)
-            self.git('checkout', '--detach', commit)
+            self.git('switch', '-C', branch, head)
             pull_request.escalate_hotfix(branch)
             self.assertEqual(validate.call_count, 3)
             validate.assert_called_with('1.0.1', commit)
@@ -581,7 +694,9 @@ class PullRequestTests(TestCase):
             'HEAD:refs/heads/release/candidate',
         )
         self.git('commit', '--allow-empty', '-m', 'fix: bug')
+        self.git('push', 'origin', 'HEAD:main')
         target = 'refs/heads/release/prepare'
+        self.git('switch', '-c', 'release/prepare')
         with (
             chdir(self.repo),
             patch.dict(
@@ -599,12 +714,12 @@ class PullRequestTests(TestCase):
                 nominate_candidate()
             self.assertEqual(self.git('ls-remote', 'origin', target), '')
             hook.unlink()
-            self.git('push', 'origin', f'HEAD:{target}')
+            self.git('push', 'origin', f'HEAD^:{target}')
             with self.assertRaisesRegex(ValueError, 'Missing or stale preparation'):
                 nominate_candidate()
             self.assertEqual(
                 self.git('ls-remote', 'origin', target).split()[0],
-                self.git('rev-parse', 'HEAD'),
+                self.git('rev-parse', 'HEAD^'),
             )
             create.assert_not_called()
 
@@ -637,8 +752,9 @@ class PullRequestTests(TestCase):
         def change_target(value: str, commit: str) -> None:
             self.assertEqual(value, '1.0.1')
             self.assertEqual(commit, frozen)
-            self.git('push', 'origin', 'HEAD:refs/heads/release/prepare')
+            self.git('push', 'origin', f'{updated}:refs/heads/release/prepare')
 
+        self.git('switch', '-c', 'release/prepare', 'main')
         with (
             chdir(self.repo),
             patch.dict(
@@ -672,6 +788,7 @@ class PullRequestTests(TestCase):
             'HEAD:refs/heads/release/stable',
             'HEAD:refs/heads/release/candidate',
         )
+        self.git('switch', '-c', 'release/prepare')
         with (
             chdir(self.repo),
             patch.dict(
@@ -761,6 +878,115 @@ class PullRequestTests(TestCase):
         )
         self.assertIn('1.1.0', self.metadata.read_text())
 
+    def test_release_branch_selection(self) -> None:
+        """
+        Operate on one local branch and create both pinned branches in CI.
+        """
+        main = self.git('rev-parse', 'main')
+        self.git('commit', '--allow-empty', '-m', 'Production')
+        production = self.git('rev-parse', 'HEAD')
+        self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
+        self.git('switch', '--detach', 'main')
+        self.git('commit', '--allow-empty', '-m', 'Candidate')
+        candidate = self.git('rev-parse', 'HEAD')
+        self.git('push', 'origin', 'HEAD:refs/heads/release/candidate')
+        seen = []
+
+        def observe(stable: str, target: str, branch: str) -> None:
+            """
+            Inspect the checkout at the boundary of each integration.
+            """
+            self.assertEqual(stable, production)
+            self.assertEqual(self.git('rev-parse', 'HEAD'), target)
+            seen.append((self.git('branch', '--show-current'), branch))
+
+        branches = [
+            ('release/reconcile/current', 'main'),
+            ('release/sync/current', 'release/candidate'),
+        ]
+        with (
+            chdir(self.repo),
+            patch('automation.pull_request.is_release_published', return_value=True),
+            patch('automation.pull_request.integrate_production', side_effect=observe),
+            patch('automation.github.ensure_pull_request') as promote,
+        ):
+            with patch.dict(environ, CI_RELEASE_BRANCHES='true'):
+                with self.assertRaisesRegex(ValueError, 'GitHub Actions'):
+                    submit_release_pull_requests()
+                with patch.dict(environ, GITHUB_ACTIONS='true'):
+                    submit_release_pull_requests()
+            self.assertEqual(seen, branches)
+            self.assertEqual(self.git('rev-parse', branches[0][0]), main)
+            self.assertEqual(self.git('rev-parse', branches[1][0]), candidate)
+            for name, destination in branches:
+                seen.clear()
+                self.git('switch', name)
+                submit_release_pull_requests()
+                self.assertEqual(len(seen), 1)
+                self.assertEqual(seen[0], (name, destination))
+                self.assertEqual(self.git('branch', '--show-current'), name)
+            promote.assert_not_called()
+
+    def test_integration_rejects_unpublished_local_history(self) -> None:
+        """
+        Preserve a clean integration branch containing an extra local commit.
+        """
+        target = self.git('rev-parse', 'main')
+        branch = 'release/reconcile/current'
+        self.git('switch', '-c', branch, target)
+        self.git('commit', '--allow-empty', '-m', 'Local work')
+        head = self.git('rev-parse', 'HEAD')
+        with (
+            chdir(self.repo),
+            patch('automation.pull_request.check_integration_pull_request'),
+            patch('automation.pull_request.verify_integration_revisions') as verify,
+            patch('automation.git.push_branch') as push,
+            self.assertRaisesRegex(ValueError, 'current origin/main'),
+        ):
+            integrate_production('production', target, 'main')
+        verify.assert_not_called()
+        push.assert_not_called()
+        self.assertEqual(self.git('branch', '--show-current'), branch)
+        self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+        self.assertEqual(self.git('status', '--porcelain'), '')
+
+    def test_application_conflict_preserves_merge_for_manual_recovery(self) -> None:
+        """
+        Keep the merge and conflicting index on the selected branch.
+        """
+        path = self.repo / 'unrelated'
+        path.write_text('production edit')
+        self.git('commit', '-am', 'Production')
+        production = self.git('rev-parse', 'HEAD')
+        self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
+        self.git('switch', '-c', 'release/reconcile/current', 'main')
+        path.write_text('main edit')
+        self.git('commit', '-am', 'Development')
+        target = self.git('rev-parse', 'HEAD')
+        self.git('push', 'origin', 'HEAD:main')
+        with (
+            chdir(self.repo),
+            patch(
+                'automation.pull_request.check_integration_pull_request',
+                return_value=None,
+            ),
+            patch('automation.git.push_branch') as push,
+            patch('automation.github.ensure_pull_request') as create,
+        ):
+            with self.assertRaisesRegex(ValueError, 'Inspect git status'):
+                integrate_production(production, target, 'main')
+            self.assertEqual(self.git('rev-parse', 'MERGE_HEAD'), production)
+            self.assertEqual(
+                self.git('branch', '--show-current'), 'release/reconcile/current'
+            )
+            self.assertEqual(
+                self.git('diff', '--name-only', '--diff-filter=U'), 'unrelated'
+            )
+            with self.assertRaisesRegex(ValueError, 'Git operation'):
+                submit_release_pull_requests()
+            push.assert_not_called()
+            create.assert_not_called()
+
     def test_reconciliation_rejects_local_changes(self) -> None:
         """
         Preserve staged, unstaged, and untracked changes before reconciliation.
@@ -784,6 +1010,8 @@ class PullRequestTests(TestCase):
                     patch('automation.git.remote_branch_tip') as remote,
                 ):
                     with self.assertRaisesRegex(ValueError, 'git stash -u'):
+                        prepare_candidate('patch')
+                    with self.assertRaisesRegex(ValueError, 'git stash -u'):
                         submit_release_pull_requests()
                     with self.assertRaisesRegex(ValueError, 'git stash -u'):
                         integrate_production('production', 'target', 'main')
@@ -797,12 +1025,13 @@ class PullRequestTests(TestCase):
                 else:
                     self.git('restore', '--staged', '--worktree', 'unrelated')
 
-    def test_integration_rechecks_local_changes_before_checkout(self) -> None:
+    def test_integration_rechecks_local_changes_before_merge(self) -> None:
         """
         Detect edits made while remote integration revisions are checked.
         """
         head = self.git('rev-parse', 'HEAD')
         tracked = self.repo / 'unrelated'
+        self.git('switch', '-c', 'release/reconcile/current')
 
         def observe_remote(branch: str) -> str:
             tracked.write_text('new local work')
@@ -826,6 +1055,7 @@ class PullRequestTests(TestCase):
         """
         Allow ignored development files in an otherwise clean checkout.
         """
+        self.git('switch', '-c', 'release/reconcile/current')
         (self.repo / '.gitignore').write_text('var/\n')
         self.git('add', '.gitignore')
         self.git('commit', '-m', 'Ignore development artifacts')
@@ -878,6 +1108,7 @@ class PullRequestTests(TestCase):
             patch('automation.github.create_pull_request', side_effect=create) as pr,
             patch('automation.github.update_pull_request_title'),
         ):
+            self.git('switch', '-c', name, base)
             integrate_production(production, base, 'main')
             self.assertEqual(
                 pr.call_args.args[2],
@@ -897,6 +1128,7 @@ class PullRequestTests(TestCase):
             self.git('commit', '-m', 'Development')
             target = self.git('rev-parse', 'HEAD')
             self.git('push', 'origin', 'HEAD:main')
+            self.git('switch', '-C', name, target)
             integrate_production(production, target, 'main')
             refreshed = self.git('rev-parse', f'origin/{name}')
             self.assertNotEqual(first, refreshed)
@@ -914,6 +1146,7 @@ class PullRequestTests(TestCase):
             self.git('commit', '-m', 'New production')
             production = self.git('rev-parse', 'HEAD')
             self.git('push', 'origin', 'HEAD:refs/heads/release/stable')
+            self.git('switch', '-C', name, target)
             integrate_production(production, target, 'main')
             updated = self.git('rev-parse', f'origin/{name}')
             self.assertNotEqual(updated, refreshed)
@@ -933,6 +1166,7 @@ class PullRequestTests(TestCase):
             self.git('commit', '--allow-empty', '-m', 'More development')
             target = self.git('rev-parse', 'HEAD')
             self.git('push', 'origin', 'HEAD:main')
+            self.git('switch', '-C', name, target)
             with self.assertRaisesRegex(ValueError, 'Preserving manual changes'):
                 integrate_production(production, target, 'main')
             self.assertEqual(self.git('rev-parse', f'origin/{name}'), manual)
@@ -964,6 +1198,9 @@ class PullRequestTests(TestCase):
         self.git('clone', '-b', 'main', str(self.remote), str(winner))
         self.git('-C', str(winner), 'config', 'user.name', 'Test')
         self.git('-C', str(winner), 'config', 'user.email', 'test@example.com')
+        name = 'release/reconcile/current'
+        self.git('switch', '-c', name, 'main')
+        self.git('-C', str(winner), 'switch', '-c', name, 'main')
         opened = []
         winning_revision = ''
 
@@ -1149,6 +1386,7 @@ class MergeRequestTests(TestCase):
                     pull_request.SubmissionContext(
                         'head', 'production', 'base', 'target', 'branch'
                     ),
+                    'head',
                 ),
             ),
             patch('builtins.print') as report,
@@ -1501,6 +1739,7 @@ class MergeRequestTests(TestCase):
                         pull_request.SubmissionContext(
                             'commit', 'production', 'base', 'target', 'branch'
                         ),
+                        'commit',
                     ),
                 ),
             ):
@@ -1516,6 +1755,8 @@ class MergeRequestTests(TestCase):
         Recover a successfully pushed branch after PR creation failed.
         """
         with (
+            patch('automation.pull_request.require_release_branch'),
+            patch('automation.git.read_revision', return_value='target'),
             patch(
                 'automation.pull_request.check_integration_pull_request',
                 return_value=None,
@@ -1569,6 +1810,8 @@ class MergeRequestTests(TestCase):
         for conflict in (False, True):
             with (
                 self.subTest(conflict=conflict),
+                patch('automation.pull_request.require_release_branch'),
+                patch('automation.git.read_revision', return_value='target'),
                 patch(
                     'automation.pull_request.check_integration_pull_request',
                     return_value={
@@ -1578,7 +1821,7 @@ class MergeRequestTests(TestCase):
                 ),
                 patch(
                     'automation.git.remote_branch_tip',
-                    side_effect=('', 'new-production', 'target'),
+                    side_effect=('', 'production', 'target', 'new-production'),
                 ),
                 patch('automation.git.run_bytes', side_effect=run_git) as git,
                 patch(
@@ -1596,7 +1839,9 @@ class MergeRequestTests(TestCase):
             ):
                 integrate_production('production', 'target', 'main')
             if conflict:
-                git.assert_any_call('merge', '--abort')
+                self.assertFalse(
+                    any('--abort' in call.args for call in git.call_args_list)
+                )
             push.assert_not_called()
             create.assert_not_called()
 
@@ -1605,13 +1850,15 @@ class MergeRequestTests(TestCase):
         Recreate a deleted integration branch without overriding a concurrent push.
         """
         with (
+            patch('automation.pull_request.require_release_branch'),
+            patch('automation.git.read_revision', return_value='target'),
             patch(
                 'automation.pull_request.check_integration_pull_request',
                 return_value=None,
             ),
             patch(
                 'automation.git.remote_branch_tip',
-                side_effect=('', 'production', 'target'),
+                side_effect=('', 'production', 'target', 'production', 'target'),
             ),
             patch('automation.git.run_bytes', return_value=b''),
             patch(
@@ -1638,6 +1885,8 @@ class MergeRequestTests(TestCase):
         """
         with (
             patch('automation.pull_request.require_clean_worktree'),
+            patch('automation.git.current_branch', return_value='release/candidate'),
+            patch('automation.git.read_revision', return_value='candidate'),
             patch(
                 'automation.git.remote_branch_tip',
                 side_effect=('production', 'candidate', 'main'),
@@ -1664,17 +1913,17 @@ class MergeRequestTests(TestCase):
         """
         with (
             patch('automation.pull_request.require_clean_worktree'),
+            patch('automation.pull_request.require_release_branch'),
+            patch('automation.git.read_revision', side_effect=('target', 'integrated')),
             patch(
                 'automation.pull_request.check_integration_pull_request',
                 return_value=None,
             ),
             patch(
                 'automation.git.remote_branch_tip',
-                side_effect=('', 'production', 'target'),
+                side_effect=('', 'production', 'target', 'production', 'target'),
             ),
-            patch(
-                'automation.git.run_bytes', side_effect=(b'', b'', b'', b'integrated')
-            ),
+            patch('automation.git.run_bytes', return_value=b''),
             patch(
                 'automation.pull_request.subprocess.run',
                 return_value=CompletedProcess(('git', 'merge'), 0),
@@ -1709,6 +1958,8 @@ class MergeRequestTests(TestCase):
         for published in (False, True):
             with (
                 self.subTest(published=published),
+                patch.dict(environ, GITHUB_ACTIONS='true', CI_RELEASE_BRANCHES='true'),
+                patch('automation.pull_request.require_clean_worktree'),
                 patch(
                     'automation.git.remote_branch_tip',
                     side_effect=('new-production', 'candidate', 'main'),
