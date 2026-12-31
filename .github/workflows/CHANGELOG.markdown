@@ -33,6 +33,8 @@ including all breaking changes.
 
 ### Changed
 
+- Run release and pull request commands as `automation.release` and
+  `automation.pull_request` modules through the existing Make targets.
 - Reuse successful stepwise checks when inputs, environment and required
   coverage match. Cite the original evidence and run final checks afresh.
 - Group related edits and checks around one review decision in stepwise

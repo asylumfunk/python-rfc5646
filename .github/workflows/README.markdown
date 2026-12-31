@@ -181,12 +181,13 @@ concurrent changes.
 - **Repository automation**
 
     The `src/automation/` package is available from the checkout and excluded
-    from the published distributions. From the repository root, run a command
-    module with `PYTHONPATH=src .venv/bin/python -B -m automation.<module>`,
-    replacing `<module>` with its name. To check which package Python finds, run
+    from the published distributions. The Make targets below run the release
+    and pull request modules. From the repository root, you can also calculate
+    the next version or list the available pull request commands directly.
 
     ```sh
-    PYTHONPATH=src .venv/bin/python -B -c "import automation; print(automation.__file__)"
+    PYTHONPATH=src .venv/bin/python -B -m automation.release next-version auto
+    PYTHONPATH=src .venv/bin/python -B -m automation.pull_request --help
     ```
 
 - Develop and submit a feature PR.

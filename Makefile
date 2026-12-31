@@ -93,16 +93,16 @@ refresh.corpus: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m rfc5646.bin.refresh_corpus $(CORPUS_ARGS)
 
 refresh.data.submit: venv
-	"$(PYTHON)" -B src/pull_request.py submit-data-refresh
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.pull_request submit-data-refresh
 
 # Pull requests
 .PHONY: pr.merge.prepare pr.merge
 
 pr.merge.prepare: venv
-	"$(PYTHON)" -B src/pull_request.py prepare-merge
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.pull_request prepare-merge
 
 pr.merge: venv
-	"$(PYTHON)" -B src/pull_request.py merge-pull-request
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.pull_request merge-pull-request
 
 # Releases
 .PHONY: release.version.next release.preflight \
@@ -110,22 +110,22 @@ pr.merge: venv
         release.pypi.publish release.prs.submit
 
 release.version.next: venv
-	@"$(PYTHON)" -B src/release.py next-version $(VERSION_BUMP) $(VERSION_ARGS)
+	@PYTHONPATH=src "$(PYTHON)" -B -m automation.release next-version $(VERSION_BUMP) $(VERSION_ARGS)
 
 release.preflight: venv
-	"$(PYTHON)" -B src/pull_request.py check-release-eligibility
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.pull_request check-release-eligibility
 
 release.candidate.prepare: venv.ensure
-	"$(PYTHON)" -B src/release.py prepare-candidate $(VERSION_BUMP) $(VERSION_ARGS)
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.release prepare-candidate $(VERSION_BUMP) $(VERSION_ARGS)
 
 release.candidate.submit: venv.ensure
-	"$(PYTHON)" -B src/pull_request.py submit-candidate
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.pull_request submit-candidate
 
 release.candidate.validate: venv.ensure
-	"$(PYTHON)" -B src/release.py validate-revision "$(RELEASE_REVISION)"
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.release validate-revision "$(RELEASE_REVISION)"
 
 release.pypi.publish: venv.ensure
-	"$(PYTHON)" -B src/release.py publish-pypi
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.release publish-pypi
 
 release.prs.submit: venv
-	"$(PYTHON)" -B src/pull_request.py submit-release-prs
+	PYTHONPATH=src "$(PYTHON)" -B -m automation.pull_request submit-release-prs
