@@ -65,17 +65,24 @@ repository, distinguish checks from commands that can modify source files.
 
 ## Record evidence and handle failures
 
-Save commands, exit statuses, expected and observed outcomes, and relevant
-diagnostics in the [step log](../SKILL.md#execute-one-step).
-Capture the command's exit status before filtering output. Exclude
-credentials and sensitive data. Read summaries first and inspect detailed
-output only as needed.
+For read-only requests, inspect results in memory and report without
+writing logs, drafts or progress.
+
+For each planned check, capture the command's own exit status before
+filtering output. In a batch, keep each result separate. A successful
+filter or later command cannot establish that an earlier check passed.
+
+Remove credentials and sensitive data before displaying or saving anything.
+Append the command, expected and observed results, exit status and complete
+sanitized output from both streams to the [step log](../SKILL.md#execute-one-step).
+Preserve every attempt. Summarize from that evidence, checking test counts,
+skips and assertions before reporting success.
 
 Record the profile, relative log path and relevant measurements in the
-step's verification table in `progress.toml`.
+step's verification table in `progress.toml`. Explain retries, overrides,
+skips and unavailable checks, including their effect on confidence. Never
+count an unexecuted check as passing.
 
-Investigate unexpected failures within scope. If unresolved, record
-`verification-failed` and the discrepancy. If a prerequisite prevents
-verification, record `blocked` and explain what is missing. Report skipped
-or unavailable checks, environment overrides, retries and their effect on
-confidence. Never count an unexecuted check as passing.
+Investigate unexpected results within scope. Record `verification-failed`
+for unresolved discrepancies or `blocked` for missing prerequisites.
+Include the reason and what remains to be checked.

@@ -28,6 +28,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- Load stepwise development guidance by action and stop after setup when
+  leaving Plan Mode. Summarize check results at review checkpoints and
+  keep complete sanitized output for each attempt in the local step log.
 - Keep `make test.lint` from rewriting source when Ruff autofixes are enabled.
 - Use explicit conditionals throughout the library, data refresh tools,
   release automation, and tests. Document the exceptions for comprehensions

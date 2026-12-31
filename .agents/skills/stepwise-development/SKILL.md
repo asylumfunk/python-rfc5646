@@ -33,8 +33,9 @@ description: >-
 ## Identify the requested action
 
 Resolve short requests against the active issue. Ask if ambiguous. Read
-only the sections needed for the selected action and step. Reuse unchanged
-context, refreshing stale evidence. Consult external sources when requested
+only the sections needed for the selected action and step. Batch independent
+reads and reuse unchanged context. Refresh stale evidence and resolve
+prerequisites before dependent work. Consult external sources when requested
 or required for correctness.
 
 | Request | Guidance and stopping point |
@@ -63,7 +64,8 @@ without advancing.
 1. Limit changes to the agreed scope. Run the required checks and inspect
    the diff. For a red checkpoint, verify the intended failure and stop
    before the fix. Investigate unexpected results and record blockers.
-2. Append evidence to `verification/<step>.log`. Update and validate
+2. Append [sanitized evidence](references/verification.markdown#record-evidence-and-handle-failures)
+   to `verification/<step>.log`. Update and validate
    `progress.toml` using the
    [progress transitions](references/execution.markdown#apply-transitions).
 3. For every completed step, save a UTF-8 draft in `commits/<step>.txt`
@@ -72,5 +74,8 @@ without advancing.
    Planned verification-only steps also require a log and draft.
    Set `commit_required = false` when no tracked change needs a commit.
    Never create an empty commit to advance.
-4. Report the step, expected and observed results, limitations, log and draft
-   paths and next eligible step. Wait for the user's next instruction.
+4. Briefly report the step, expected and observed results, limitations,
+   draft and log paths and next eligible step. Identify skips, retries and
+   unavailable checks. Show the specific assertion for a red checkpoint.
+   Expand diagnostics on mismatches or when needed to prove the outcome.
+   Wait for the user's next instruction.
