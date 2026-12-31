@@ -205,6 +205,14 @@ concurrent changes.
     Supplying a tag publishes it atomically with the branch. A rejected
     push stops publication without retrying.
 
+    Use `automation.github` for GitHub API reads and pull request publishing.
+    Both branch-pair lookups and integration searches read all pages of open
+    requests and exclude forks and deleted source repositories. A failed
+    lookup stops publication. If creation fails, the publisher checks for
+    a matching request again before reporting failure. Reusing a request
+    updates its title only when necessary and preserves its description.
+    Release automation decides which requests qualify for each transition.
+
 - Develop and submit a feature PR.
 
     ```sh

@@ -951,6 +951,7 @@ class VersionTests(unittest.TestCase):
             'Makefile',
             'src/automation/__init__.py',
             'src/automation/git.py',
+            'src/automation/remote.py',
             'src/automation/release.py',
         ):
             shutil.copyfile(root / filename, repo / filename)

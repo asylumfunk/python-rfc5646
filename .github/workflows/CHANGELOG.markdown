@@ -33,6 +33,9 @@ including all breaking changes.
 
 ### Changed
 
+- Share GitHub API access and pull request publication across repository
+  tools. Check all pages for same-repository matches and preserve existing
+  descriptions when recovering a pull request.
 - Use one Git push helper for data refreshes, release candidates, integration
   branches and merges. Keep candidate pushes pinned to the validated commit
   and publish release tags atomically with their branch.

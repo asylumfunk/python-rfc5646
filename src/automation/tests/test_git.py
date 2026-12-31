@@ -37,7 +37,7 @@ class GitCommandTests(TestCase):
         with (
             patch.dict('os.environ', GITHUB_ACTIONS='true', GH_TOKEN='job-secret'),
             patch('automation.git.subprocess.check_output') as local,
-            patch('automation.git.subprocess.run') as remote,
+            patch('automation.remote.subprocess.run') as remote,
         ):
             git.run_bytes('status')
             local.assert_called_once_with(('git', 'status'))
@@ -75,7 +75,7 @@ class GitCommandTests(TestCase):
         )
         with (
             patch.dict('os.environ', GH_TOKEN='job-token', GITHUB_TOKEN='other-token'),
-            patch('automation.git.subprocess.run', return_value=result),
+            patch('automation.remote.subprocess.run', return_value=result),
             redirect_stderr(StringIO()) as diagnostic,
             self.assertRaises(subprocess.CalledProcessError) as failure,
         ):

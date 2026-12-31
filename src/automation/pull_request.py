@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
 from contextlib import chdir
 from dataclasses import asdict
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from automation import git
+from automation import github
 from automation.release import CANDIDATE_BRANCH
 from automation.release import CHANGELOG_PATH
 from automation.release import CI_CHANGELOG_PATH
@@ -83,15 +83,6 @@ class PullRequestCommand(StrEnum):
     MERGE_PULL_REQUEST = 'merge-pull-request'
     SUBMIT_RELEASE_PRS = 'submit-release-prs'
     CHECK_RELEASE_ELIGIBILITY = 'check-release-eligibility'
-
-
-class PullRequestState(StrEnum):
-    """
-    GitHub pull request states.
-    """
-
-    OPEN = 'open'
-    CLOSED = 'closed'
 
 
 class CollaboratorPermission(StrEnum):
@@ -212,8 +203,8 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
     if unchanged and not previous:
         print('Prepared files are unchanged.')
         return
-    existing_pr = find_open_pull_requests(branch, base)
-    if existing_pr and not previous:
+    existing_pr = github.find_open_pull_request(branch, base)
+    if existing_pr is not None and not previous:
         raise ValueError('The open pull request has no remote branch.')
     if previous:
         base_tip = git.remote_branch_tip(base)
@@ -225,115 +216,14 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
             if pending:
                 if git.remote_branch_tip(branch) != previous:
                     raise ValueError('Refresh branch changed. Retry submission.')
-                ensure_pull_request(branch, base, message, body)
+                github.ensure_pull_request(branch, base, message, body)
             return
     git.run_bytes(*stage)
     if git.diff_is_empty('--cached'):
         return
     commit_automation_changes(message)
     git.push_branch(branch, previous)
-    ensure_pull_request(branch, base, message, body)
-
-
-def create_pull_request(head: str, base: str, title: str, body: str) -> None:
-    """
-    Create a pull request on the configured repository.
-    """
-    subprocess.run(
-        (
-            'gh',
-            'pr',
-            'create',
-            '--repo',
-            os.environ['GH_REPO'],
-            '--head',
-            head,
-            '--base',
-            base,
-            '--title',
-            title,
-            '--body',
-            body,
-        ),
-        check=True,
-    )
-
-
-def ensure_pull_request(
-    head: str,
-    base: str,
-    title: str,
-    body: str | None = None,
-    lookup: Callable[[str, str], dict | None] | None = None,
-) -> None:
-    """
-    Reuse a pull request and resolve ambiguous creation failures.
-    """
-    lookup = lookup or find_open_pull_requests
-    existing = lookup(head, base)
-    if existing:
-        update_pull_request_title(existing, title)
-        return
-    if body is None:
-        body = title
-    try:
-        create_pull_request(head, base, title, body)
-    except subprocess.CalledProcessError:
-        existing = lookup(head, base)
-        if not existing:
-            raise
-        update_pull_request_title(existing, title)
-
-
-def update_pull_request_title(pr: dict, title: str) -> None:
-    """
-    Update only the title of an existing pull request when necessary.
-    """
-    if pr['title'] != title:
-        subprocess.run(
-            (
-                'gh',
-                'pr',
-                'edit',
-                str(pr['number']),
-                '--repo',
-                os.environ['GH_REPO'],
-                '--title',
-                title,
-            ),
-            check=True,
-        )
-
-
-def find_open_pull_requests(head: str, base: str) -> dict | None:
-    """
-    Find an open same-repository transition PR.
-    """
-    requests = json.loads(
-        subprocess.check_output(
-            (
-                'gh',
-                'pr',
-                'list',
-                '--repo',
-                os.environ['GH_REPO'],
-                '--head',
-                head,
-                '--base',
-                base,
-                '--state',
-                PullRequestState.OPEN,
-                '--json',
-                'number,title,isCrossRepository',
-                '--jq',
-                '[.[] | select(.isCrossRepository == false)]',
-            ),
-            text=True,
-        )
-    )
-    if requests:
-        return requests[0]
-    return None
+    github.ensure_pull_request(branch, base, message, body)
 
 
 def check_nomination_eligibility() -> NominationEligibility:
@@ -351,11 +241,11 @@ def check_nomination_eligibility() -> NominationEligibility:
         print('Preserving active release candidate.')
         return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, '')
     previous = git.remote_branch_tip(NOMINATION_BRANCH)
-    existing = find_open_pull_requests(NOMINATION_BRANCH, CANDIDATE_BRANCH)
-    if existing:
+    existing = github.find_open_pull_request(NOMINATION_BRANCH, CANDIDATE_BRANCH)
+    if existing is not None:
         if previous:
             git.run_bytes('fetch', 'origin', previous, remote=True)
-            update_pull_request_title(
+            github.update_pull_request_title(
                 existing, release_pr_title(ReleaseTransition.NOMINATE, previous)
             )
         print('Preserving active nomination PR.')
@@ -718,7 +608,7 @@ def submit_candidate(branch: str) -> None:
         or git.remote_branch_tip(base) != context.base
     ):
         raise ValueError('Release revisions changed before pull request creation.')
-    ensure_pull_request(
+    github.ensure_pull_request(
         branch,
         base,
         release_pr_title(transition, commit),
@@ -782,7 +672,7 @@ def automation_identity() -> tuple[str, ...]:
     """
     if os.environ.get('GITHUB_ACTIONS') != 'true':
         return ()
-    user = github_api('user')
+    user = github.read_resource('user')
     return (
         '-c',
         f'user.name={user["login"]}',
@@ -867,7 +757,7 @@ def submit_release_pull_requests() -> None:
                 'Deferring production integration until PyPI publication is complete.'
             )
     if active_candidate and not synchronize:
-        ensure_pull_request(
+        github.ensure_pull_request(
             CANDIDATE_BRANCH,
             PRODUCTION_BRANCH,
             release_pr_title(ReleaseTransition.PROMOTE, candidate),
@@ -879,25 +769,10 @@ def find_integration_pull_requests(branch: str) -> list[dict]:
     """
     List open same-repository integration PRs targeting a destination.
     """
-    repository = os.environ['GH_REPO']
-    pages = json.loads(
-        subprocess.check_output(
-            (
-                'gh',
-                'api',
-                '--paginate',
-                '--slurp',
-                f'repos/{repository}/pulls?state=open&base={branch}&per_page=100',
-            ),
-            text=True,
-        )
-    )
     return [
         pr
-        for page in pages
-        for pr in page
-        if (pr['head'].get('repo') or {}).get('full_name') == repository
-        and classify_transition(pr)
+        for pr in github.list_open_pull_requests(branch)
+        if classify_transition(pr)
         in (ReleaseTransition.RECONCILE, ReleaseTransition.SYNCHRONIZE)
     ]
 
@@ -1024,20 +899,13 @@ def integrate_production(production: str, target: str, branch: str) -> None:
     else:
         title = release_pr_title(ReleaseTransition.RECONCILE, production)
         body = RECONCILE_PR_BODY
-    ensure_pull_request(
+    github.ensure_pull_request(
         name,
         branch,
         title,
         body,
         lookup=lambda head, base: check_integration_pull_request(base, head),
     )
-
-
-def github_api(path: str) -> dict:
-    """
-    Read a GitHub API resource.
-    """
-    return json.loads(subprocess.check_output(('gh', 'api', path), text=True))
 
 
 def get_approved_pull_request(event: dict) -> dict | None:
@@ -1050,19 +918,19 @@ def get_approved_pull_request(event: dict) -> dict | None:
         return None
     repo = os.environ['GH_REPO']
     actor = event['comment']['user']['login']
-    permission = github_api(f'repos/{repo}/collaborators/{actor}/permission')
+    permission = github.read_resource(f'repos/{repo}/collaborators/{actor}/permission')
     if permission['permission'] not in (
         CollaboratorPermission.WRITE,
         CollaboratorPermission.ADMIN,
     ):
         return None
     number = event['issue']['number']
-    pr = github_api(f'repos/{repo}/pulls/{number}')
+    pr = github.read_resource(f'repos/{repo}/pulls/{number}')
     head_repository = pr.get('head', {}).get('repo')
     kind = classify_transition(pr)
     if (
         not head_repository
-        or pr['state'] != PullRequestState.OPEN
+        or pr['state'] != github.PullRequestState.OPEN
         or pr['draft']
         or kind is None
         or (
@@ -1113,7 +981,7 @@ def prepare_merge(event: dict) -> None:
     # Only reuse runs whose workflow definition matches the trusted base.
     matching = None
     if git.diff_is_empty(base, merge, '--', '.github/workflows/test.yml'):
-        runs = github_api(
+        runs = github.read_resource(
             f'repos/{repo}/actions/workflows/test.yml/runs'
             f'?event=pull_request&head_sha={head}&per_page=100'
         )['workflow_runs']
@@ -1132,7 +1000,9 @@ def prepare_merge(event: dict) -> None:
             if time.monotonic() >= deadline:
                 raise ValueError('Timed out waiting for tests.')
             time.sleep(15)
-            matching = github_api(f'repos/{repo}/actions/runs/{matching["id"]}')
+            matching = github.read_resource(
+                f'repos/{repo}/actions/runs/{matching["id"]}'
+            )
         if matching['conclusion'] != WorkflowRunConclusion.SUCCESS:
             raise ValueError('Pull request tests did not pass.')
     validate_release = classify_transition(pr) in (

@@ -14,10 +14,10 @@ Attributes:
 """
 
 import os
-import re
 import subprocess
-import sys
 from pathlib import Path
+
+from automation.remote import run_command
 
 BRANCH_REF_FORMAT = 'refs/heads/{branch}'
 TAG_REF_FORMAT = 'refs/tags/{tag}'
@@ -62,32 +62,7 @@ def run_bytes(*args: str, remote: bool = False) -> bytes:
     if not remote:
         return subprocess.check_output(command)
 
-    result = subprocess.run(command, capture_output=True, check=False)
-    if result.stderr:
-        result.stderr = _redact_credentials(result.stderr)
-        sys.stderr.write(result.stderr.decode(errors='replace'))
-    result.check_returncode()
-    return result.stdout
-
-
-def _redact_credentials(diagnostic: bytes) -> bytes:
-    """
-    Remove GitHub tokens and HTTP URL credentials from Git diagnostics.
-
-    Args:
-        diagnostic: Standard error from a remote operation.
-
-    Returns:
-        Diagnostic bytes with credential values replaced.
-    """
-    diagnostic = re.sub(
-        rb'(https?://)[^/\s]+@', rb'\1[redacted]@', diagnostic, flags=re.I
-    )
-    for name in ('GH_TOKEN', 'GITHUB_TOKEN'):
-        token = os.environ.get(name)
-        if token:
-            diagnostic = diagnostic.replace(token.encode(), b'[redacted]')
-    return diagnostic
+    return run_command(command)
 
 
 def read_text(*args: str, remote: bool = False) -> str:

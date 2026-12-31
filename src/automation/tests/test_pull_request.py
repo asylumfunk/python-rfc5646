@@ -2,6 +2,7 @@
 Exercise pull request publishing against a local Git remote.
 """
 
+import json
 import sys
 from contextlib import chdir
 from os import environ
@@ -19,7 +20,6 @@ from automation.git import remote_branch_tip
 from automation.pull_request import check_hotfix_eligibility
 from automation.pull_request import check_integration_pull_request
 from automation.pull_request import check_nomination_eligibility
-from automation.pull_request import ensure_pull_request
 from automation.pull_request import fetch_proposed_merge
 from automation.pull_request import get_approved_pull_request
 from automation.pull_request import integrate_production
@@ -50,9 +50,13 @@ class PullRequestTests(TestCase):
         self.gh = self.root / 'gh'
         self.gh.write_text(
             '#!/bin/sh\n'
+            'if [ "$1" = api ]; then\n'
+            '  echo list >> "$GH_LOG"\n'
+            '  printf "[%s]" "${OPEN_PR:-[]}"\n'
+            '  exit 0\n'
+            'fi\n'
             'echo "$2" >> "$GH_LOG"\n'
-            'if [ "$2" = create ]; then printf "%s\\n" "${10}" > "$GH_LOG.title"; fi\n'
-            'if [ "$2" = list ]; then printf "%s" "${OPEN_PR:-[]}"; fi\n',
+            'if [ "$2" = create ]; then printf "%s\\n" "${10}" > "$GH_LOG.title"; fi\n',
             encoding='utf-8',
         )
         self.gh.chmod(0o755)
@@ -181,7 +185,7 @@ class PullRequestTests(TestCase):
         with (
             chdir(self.repo),
             patch.dict(environ, {'GITHUB_ACTIONS': 'true'}),
-            patch('automation.pull_request.github_api', return_value=owner) as api,
+            patch('automation.github.read_resource', return_value=owner) as api,
         ):
             parent = self.git('rev-parse', 'HEAD')
             self.metadata.write_text(self.metadata.read_text() + '# prepared\n')
@@ -211,7 +215,7 @@ class PullRequestTests(TestCase):
         """
         with (
             chdir(self.repo),
-            patch('automation.pull_request.github_api') as api,
+            patch('automation.github.read_resource') as api,
         ):
             parent = self.git('rev-parse', 'HEAD')
             self.metadata.write_text(self.metadata.read_text() + '# prepared\n')
@@ -261,11 +265,11 @@ class PullRequestTests(TestCase):
             chdir(self.repo),
             patch.dict(environ, {'GITHUB_ACTIONS': 'true', 'BASE_BRANCH': 'main'}),
             patch(
-                'automation.pull_request.github_api',
+                'automation.github.read_resource',
                 return_value={'login': 'token-owner', 'id': 84},
             ),
-            patch('automation.pull_request.find_open_pull_requests', return_value=None),
-            patch('automation.pull_request.create_pull_request'),
+            patch('automation.github.find_open_pull_request', return_value=None),
+            patch('automation.github.create_pull_request'),
         ):
             pull_request.submit_prepared_changes(
                 pull_request.PullRequestCommand.SUBMIT_DATA_REFRESH
@@ -318,11 +322,28 @@ class PullRequestTests(TestCase):
         self.git('reset', '--hard', 'main')
         self.snapshot.write_text('first update\n', encoding='utf-8')
         self.license_table.write_text('new metadata\n', encoding='utf-8')
-        self.assertEqual(self.publish('[{"number":1,"title":"old"}]'), 0)
+        existing = json.dumps(
+            [
+                {
+                    'number': 1,
+                    'title': 'old',
+                    'base': {
+                        'ref': 'main',
+                    },
+                    'head': {
+                        'ref': branch,
+                        'repo': {
+                            'full_name': 'test/repo',
+                        },
+                    },
+                },
+            ]
+        )
+        self.assertEqual(self.publish(existing), 0)
         self.assertEqual(self.git('rev-parse', f'origin/{branch}'), first_tip)
 
         self.snapshot.write_text('second update\n', encoding='utf-8')
-        self.assertEqual(self.publish('[{"number":1,"title":"old"}]'), 0)
+        self.assertEqual(self.publish(existing), 0)
         self.assertNotEqual(self.git('rev-parse', f'origin/{branch}'), first_tip)
 
         self.git('reset', '--hard', 'main')
@@ -392,10 +413,10 @@ class PullRequestTests(TestCase):
             patch.dict(
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
-            patch('automation.pull_request.find_open_pull_requests', return_value=''),
+            patch('automation.github.find_open_pull_request', return_value=None),
             patch('automation.pull_request.validate_distributions') as validate,
             patch(
-                'automation.pull_request.ensure_pull_request',
+                'automation.github.ensure_pull_request',
                 side_effect=(CalledProcessError(1, 'gh'), None, None),
             ) as create,
         ):
@@ -473,7 +494,7 @@ class PullRequestTests(TestCase):
             patch.dict(
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
-            patch('automation.pull_request.find_open_pull_requests', return_value=''),
+            patch('automation.github.find_open_pull_request', return_value=None),
             patch(
                 'automation.pull_request.validate_distributions',
                 side_effect=(
@@ -482,7 +503,7 @@ class PullRequestTests(TestCase):
                     None,
                 ),
             ) as validate,
-            patch('automation.pull_request.ensure_pull_request') as create,
+            patch('automation.github.ensure_pull_request') as create,
         ):
             with self.assertRaisesRegex(ValueError, 'build failed'):
                 prepare_candidate('patch')
@@ -515,7 +536,7 @@ class PullRequestTests(TestCase):
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': branch}, clear=True
             ),
             patch('automation.pull_request.validate_distributions') as validate,
-            patch('automation.pull_request.ensure_pull_request') as create,
+            patch('automation.github.ensure_pull_request') as create,
         ):
             prepare_candidate('patch')
             self.git('commit', '--allow-empty', '-m', 'fix: another bug')
@@ -566,9 +587,9 @@ class PullRequestTests(TestCase):
             patch.dict(
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
-            patch('automation.pull_request.find_open_pull_requests', return_value=''),
+            patch('automation.github.find_open_pull_request', return_value=None),
             patch('automation.pull_request.validate_distributions'),
-            patch('automation.pull_request.ensure_pull_request') as create,
+            patch('automation.github.ensure_pull_request') as create,
         ):
             prepare_candidate('patch')
             hook = self.remote / 'hooks/update'
@@ -623,12 +644,12 @@ class PullRequestTests(TestCase):
             patch.dict(
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
-            patch('automation.pull_request.find_open_pull_requests', return_value=''),
+            patch('automation.github.find_open_pull_request', return_value=None),
             patch(
                 'automation.pull_request.validate_distributions',
                 side_effect=change_target,
             ),
-            patch('automation.pull_request.ensure_pull_request') as create,
+            patch('automation.github.ensure_pull_request') as create,
         ):
             with self.assertRaisesRegex(ValueError, 'Release revisions changed'):
                 nominate_candidate()
@@ -656,9 +677,9 @@ class PullRequestTests(TestCase):
             patch.dict(
                 environ, {'GH_REPO': 'test/repo', 'HOTFIX_BRANCH': ''}, clear=True
             ),
-            patch('automation.pull_request.find_open_pull_requests', return_value=''),
+            patch('automation.github.find_open_pull_request', return_value=None),
             patch('automation.pull_request.validate_distributions') as validate,
-            patch('automation.pull_request.ensure_pull_request') as create,
+            patch('automation.github.ensure_pull_request') as create,
         ):
             prepare_candidate('auto')
             nominate_candidate()
@@ -791,7 +812,7 @@ class PullRequestTests(TestCase):
             chdir(self.repo),
             patch(
                 'automation.pull_request.check_integration_pull_request',
-                return_value=False,
+                return_value=None,
             ),
             patch('automation.git.remote_branch_tip', side_effect=observe_remote),
             self.assertRaisesRegex(ValueError, 'git stash -u'),
@@ -854,10 +875,8 @@ class PullRequestTests(TestCase):
                 'automation.pull_request.find_integration_pull_requests',
                 side_effect=lambda branch: opened,
             ),
-            patch(
-                'automation.pull_request.create_pull_request', side_effect=create
-            ) as pr,
-            patch('automation.pull_request.update_pull_request_title'),
+            patch('automation.github.create_pull_request', side_effect=create) as pr,
+            patch('automation.github.update_pull_request_title'),
         ):
             integrate_production(production, base, 'main')
             self.assertEqual(
@@ -971,9 +990,7 @@ class PullRequestTests(TestCase):
                 'automation.pull_request.find_integration_pull_requests',
                 return_value=opened,
             ),
-            patch(
-                'automation.pull_request.create_pull_request', side_effect=create
-            ) as pr,
+            patch('automation.github.create_pull_request', side_effect=create) as pr,
             patch('automation.git.push_branch', side_effect=overlap),
         ):
             with self.assertRaises(CalledProcessError):
@@ -1109,7 +1126,7 @@ class MergeRequestTests(TestCase):
                         patch('sys.argv', ['pull_request.py', command]),
                         patch('automation.git.run_bytes') as git,
                         patch('automation.git.succeeds') as git_succeeds,
-                        patch('automation.pull_request.github_api') as api,
+                        patch('automation.github.read_resource') as api,
                         patch('automation.pull_request.Path') as path,
                         self.assertRaisesRegex(SystemExit, name),
                     ):
@@ -1156,26 +1173,35 @@ class MergeRequestTests(TestCase):
             report_release_eligibility()
         check.assert_not_called()
 
-    def test_empty_api_results_and_failures(self) -> None:
+    def test_integration_filter_rejects_competing_requests(self) -> None:
         """
-        Distinguish a successful empty list from a failed request.
+        Ignore development PRs and stop when two integrations target main.
         """
-        with patch(
-            'automation.pull_request.subprocess.check_output', return_value='[]'
-        ):
-            self.assertIsNone(pull_request.find_open_pull_requests('head', 'base'))
-            self.assertEqual(pull_request.find_integration_pull_requests('main'), [])
-        with patch(
-            'automation.pull_request.subprocess.check_output',
-            side_effect=CalledProcessError(1, 'gh'),
-        ):
-            for operation, args in (
-                (pull_request.find_open_pull_requests, ('head', 'base')),
-                (pull_request.find_integration_pull_requests, ('main',)),
-                (pull_request.github_api, ('user',)),
-            ):
-                with self.assertRaises(CalledProcessError):
-                    operation(*args)
+        requests = [
+            {
+                'number': number,
+                'head': {
+                    'ref': head,
+                },
+                'base': {
+                    'ref': 'main',
+                },
+            }
+            for number, head in enumerate(
+                (
+                    'feature',
+                    'release/reconcile/current',
+                    'release/stable',
+                ),
+                start=1,
+            )
+        ]
+        with patch('automation.github.list_open_pull_requests', return_value=requests):
+            self.assertEqual(
+                pull_request.find_integration_pull_requests('main'), requests[1:]
+            )
+            with self.assertRaisesRegex(ValueError, '#2, #3'):
+                check_integration_pull_request('main', 'release/reconcile/current')
 
     def test_nomination_eligibility(self) -> None:
         """
@@ -1185,7 +1211,7 @@ class MergeRequestTests(TestCase):
             (
                 ('production', 'candidate'),
                 (False,),
-                '',
+                None,
                 pull_request.NominationEligibility(
                     pull_request.ReleaseEligibilityStatus.BLOCKED, ''
                 ),
@@ -1201,7 +1227,7 @@ class MergeRequestTests(TestCase):
             (
                 ('production', 'candidate', 'prepared'),
                 (True, False),
-                '',
+                None,
                 pull_request.NominationEligibility(
                     pull_request.ReleaseEligibilityStatus.RECOVER, 'prepared'
                 ),
@@ -1209,7 +1235,7 @@ class MergeRequestTests(TestCase):
             (
                 ('production', 'candidate', ''),
                 (True, False),
-                '',
+                None,
                 pull_request.NominationEligibility(
                     pull_request.ReleaseEligibilityStatus.BLOCKED, ''
                 ),
@@ -1217,7 +1243,7 @@ class MergeRequestTests(TestCase):
             (
                 ('production', 'candidate', 'previous'),
                 (True, True, True),
-                '',
+                None,
                 pull_request.NominationEligibility(
                     pull_request.ReleaseEligibilityStatus.READY, 'previous'
                 ),
@@ -1229,12 +1255,10 @@ class MergeRequestTests(TestCase):
                 patch('automation.git.remote_branch_tip', side_effect=refs),
                 patch('automation.git.run_bytes'),
                 patch('automation.git.is_ancestor', side_effect=ancestors),
-                patch(
-                    'automation.pull_request.find_open_pull_requests', return_value=pr
-                ),
-                patch('automation.pull_request.update_pull_request_title'),
+                patch('automation.github.find_open_pull_request', return_value=pr),
+                patch('automation.github.update_pull_request_title'),
                 patch('automation.pull_request.revision_version', return_value='1.0.1'),
-                patch('automation.pull_request.ensure_pull_request') as create,
+                patch('automation.github.ensure_pull_request') as create,
             ):
                 result = check_nomination_eligibility()
                 self.assertIsInstance(
@@ -1413,7 +1437,7 @@ class MergeRequestTests(TestCase):
             patch('automation.pull_request.verify_transition'),
             patch('automation.git.diff_is_empty', return_value=True),
             patch(
-                'automation.pull_request.github_api',
+                'automation.github.read_resource',
                 return_value={
                     'workflow_runs': [
                         {
@@ -1494,7 +1518,7 @@ class MergeRequestTests(TestCase):
         with (
             patch(
                 'automation.pull_request.check_integration_pull_request',
-                return_value=False,
+                return_value=None,
             ),
             patch(
                 'automation.git.remote_branch_tip',
@@ -1508,7 +1532,7 @@ class MergeRequestTests(TestCase):
             patch('automation.git.is_ancestor', return_value=True),
             patch('automation.git.push_branch') as push,
             patch(
-                'automation.pull_request.create_pull_request',
+                'automation.github.create_pull_request',
                 side_effect=(CalledProcessError(1, 'gh'), None),
             ) as create,
         ):
@@ -1547,7 +1571,10 @@ class MergeRequestTests(TestCase):
                 self.subTest(conflict=conflict),
                 patch(
                     'automation.pull_request.check_integration_pull_request',
-                    return_value=True,
+                    return_value={
+                        'number': 1,
+                        'title': 'Existing integration',
+                    },
                 ),
                 patch(
                     'automation.git.remote_branch_tip',
@@ -1564,7 +1591,7 @@ class MergeRequestTests(TestCase):
                 ),
                 patch('automation.pull_request.commit_automation_changes'),
                 patch('automation.git.push_branch') as push,
-                patch('automation.pull_request.create_pull_request') as create,
+                patch('automation.github.create_pull_request') as create,
                 self.assertRaises(ValueError),
             ):
                 integrate_production('production', 'target', 'main')
@@ -1580,7 +1607,7 @@ class MergeRequestTests(TestCase):
         with (
             patch(
                 'automation.pull_request.check_integration_pull_request',
-                return_value=False,
+                return_value=None,
             ),
             patch(
                 'automation.git.remote_branch_tip',
@@ -1598,7 +1625,7 @@ class MergeRequestTests(TestCase):
                 'automation.git.push_branch',
                 side_effect=CalledProcessError(1, 'git push'),
             ) as push,
-            patch('automation.pull_request.create_pull_request') as create,
+            patch('automation.github.create_pull_request') as create,
             self.assertRaises(CalledProcessError),
         ):
             integrate_production('production', 'target', 'main')
@@ -1620,7 +1647,7 @@ class MergeRequestTests(TestCase):
             patch(
                 'automation.pull_request.revision_version', return_value='1.2.0'
             ) as version,
-            patch('automation.pull_request.ensure_pull_request') as ensure,
+            patch('automation.github.ensure_pull_request') as ensure,
         ):
             submit_release_pull_requests()
             version.assert_called_once_with('candidate')
@@ -1664,7 +1691,7 @@ class MergeRequestTests(TestCase):
                     'target': '1.2.1',
                 }[ref],
             ),
-            patch('automation.pull_request.create_pull_request') as create,
+            patch('automation.github.create_pull_request') as create,
         ):
             integrate_production('production', 'target', 'release/candidate')
             commit.assert_called_once_with(
@@ -1693,9 +1720,7 @@ class MergeRequestTests(TestCase):
                     return_value=published,
                 ) as verify,
                 patch('automation.pull_request.integrate_production') as integrate,
-                patch(
-                    'automation.pull_request.ensure_pull_request'
-                ) as ensure_pull_request,
+                patch('automation.github.ensure_pull_request') as ensure_pull_request,
             ):
                 submit_release_pull_requests()
                 verify.assert_called_once_with('new-production')
@@ -1763,90 +1788,6 @@ class MergeRequestTests(TestCase):
             ):
                 fetch_proposed_merge(23, 'base', 'head', expected)
 
-    def test_open_pr_reuses_existing_pull_request(self) -> None:
-        """
-        Avoid creating a duplicate PR while preserving the title and body.
-        """
-        with (
-            patch(
-                'automation.pull_request.find_open_pull_requests',
-                side_effect=({'number': 1, 'title': 'Title'}, None),
-            ),
-            patch('automation.pull_request.create_pull_request') as create,
-        ):
-            ensure_pull_request('head', 'base', 'Title')
-            create.assert_not_called()
-            ensure_pull_request('head', 'base', 'Title')
-            create.assert_called_once_with('head', 'base', 'Title', 'Title')
-
-    def test_ambiguous_creation_failure(self) -> None:
-        """
-        Reuse a PR created before the CLI reported failure.
-        """
-        with (
-            patch(
-                'automation.pull_request.find_open_pull_requests',
-                side_effect=(None, {'number': 1, 'title': 'Old'}),
-            ),
-            patch(
-                'automation.pull_request.create_pull_request',
-                side_effect=CalledProcessError(1, 'gh'),
-            ) as create,
-        ):
-            with (
-                patch.dict(environ, {'GH_REPO': 'test/repo'}),
-                patch('automation.pull_request.subprocess.run') as edit,
-            ):
-                ensure_pull_request('head', 'base', 'Title', 'Custom body')
-                edit.assert_called_once_with(
-                    (
-                        'gh',
-                        'pr',
-                        'edit',
-                        '1',
-                        '--repo',
-                        'test/repo',
-                        '--title',
-                        'Title',
-                    ),
-                    check=True,
-                )
-            create.assert_called_once_with('head', 'base', 'Title', 'Custom body')
-
-    def test_integration_descriptions_on_reuse_and_recovery(self) -> None:
-        """
-        Preserve existing descriptions during reuse and ambiguous creation recovery.
-        """
-        for branch, body in (
-            ('main', 'Reconcile release candidate'),
-            ('release/candidate', 'Synchronize release candidate'),
-        ):
-            for recover in (False, True):
-                existing = {'number': 1, 'title': 'Title', 'body': 'Manual description'}
-                responses = [
-                    existing,
-                ]
-                if recover:
-                    responses.insert(0, None)
-                with (
-                    self.subTest(branch=branch, recover=recover),
-                    patch(
-                        'automation.pull_request.find_open_pull_requests',
-                        side_effect=responses,
-                    ),
-                    patch(
-                        'automation.pull_request.create_pull_request',
-                        side_effect=CalledProcessError(1, 'gh'),
-                    ) as create,
-                    patch('automation.pull_request.subprocess.run') as edit,
-                ):
-                    ensure_pull_request('head', branch, 'Title', body)
-                    if recover:
-                        create.assert_called_once_with('head', branch, 'Title', body)
-                    else:
-                        create.assert_not_called()
-                    edit.assert_not_called()
-
     def test_only_exact_rocket(self) -> None:
         for body in (
             '🚀🚀',
@@ -1863,7 +1804,7 @@ class MergeRequestTests(TestCase):
                 'issue': {'pull_request': True},
                 'comment': {'body': body},
             }
-            with patch('automation.pull_request.github_api') as api:
+            with patch('automation.github.read_resource') as api:
                 self.assertIsNone(get_approved_pull_request(event))
                 api.assert_not_called()
 
@@ -1884,12 +1825,12 @@ class MergeRequestTests(TestCase):
                 with self.subTest(body=body):
                     event['comment']['body'] = body
                     with patch(
-                        'automation.pull_request.github_api',
+                        'automation.github.read_resource',
                         side_effect=({'permission': 'write'}, pr),
                     ):
                         self.assertEqual(get_approved_pull_request(event), pr)
                     with patch(
-                        'automation.pull_request.github_api',
+                        'automation.github.read_resource',
                         side_effect=(
                             {'permission': 'write'},
                             dict(pr, head={'ref': 'feature', 'repo': None}),
@@ -1898,12 +1839,12 @@ class MergeRequestTests(TestCase):
                         self.assertIsNone(get_approved_pull_request(event))
                     for permission in ('read', 'unknown'):
                         with patch(
-                            'automation.pull_request.github_api',
+                            'automation.github.read_resource',
                             return_value={'permission': permission},
                         ):
                             self.assertIsNone(get_approved_pull_request(event))
                     with patch(
-                        'automation.pull_request.github_api',
+                        'automation.github.read_resource',
                         side_effect=(
                             {'permission': 'write'},
                             dict(pr, state='unknown'),
@@ -1931,7 +1872,7 @@ class MergeRequestTests(TestCase):
                 },
             ),
             patch('automation.pull_request.get_approved_pull_request', return_value=pr),
-            patch('automation.pull_request.github_api', return_value=user),
+            patch('automation.github.read_resource', return_value=user),
             patch('automation.pull_request.fetch_proposed_merge'),
             patch('automation.pull_request.verify_transition'),
             patch('automation.git.remote_branch_tip', return_value='production'),
@@ -1980,7 +1921,7 @@ class MergeRequestTests(TestCase):
                         return_value=pr,
                     ),
                     patch(
-                        'automation.pull_request.github_api', return_value=author
+                        'automation.github.read_resource', return_value=author
                     ) as api,
                     patch('automation.git.run_bytes') as git,
                 ):
