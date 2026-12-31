@@ -32,6 +32,8 @@ including all breaking changes.
 
 ### Changed
 
+- Group related edits and checks around one review decision in stepwise
+  plans. Define shared checks once and reference them from each relevant step.
 - Plan verification by affected paths, tests and consumers in the
   stepwise-development skill. Keep CI and final checks unfiltered.
 - Group development and delivery changes here so package release notes

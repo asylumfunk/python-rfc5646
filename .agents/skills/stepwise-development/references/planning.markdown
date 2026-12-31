@@ -51,9 +51,13 @@ and append only missing context.
 
 ## Plan template
 
-Use `plan.markdown` to describe how to meet the requirements. Repeat the
-step block for each independently reviewable unit. Map every acceptance
-criterion to at least one check. Label groups separately from executable steps.
+Use `plan.markdown` to describe how to meet the requirements. Group related
+edits and checks in one step when a reviewer can accept or revise them
+together. Give independent architectural choices separate steps. Map each
+acceptance criterion to a check, an observable outcome and a review stop.
+
+Label groups as non-executable. Authorization covers one step and ends at
+its review stop, even when the next step shares its checks or group.
 
 ```markdown
 # #<number> — <title>
@@ -61,14 +65,19 @@ criterion to at least one check. Label groups separately from executable steps.
 ## Approach
 <Strategy, rationale, dependencies and assumptions.>
 
+## Shared checks
+<Define repeated checks once by name, profile, scope, paths and command
+including selectors.>
+
 ## Implementation sequence
 
 ### <id>. <Action and objective>
 
 - Scope — <Changes included and work deferred to later steps.>
 - Prerequisites — <Required decisions, earlier steps or baseline evidence.>
-- Verification — <Profile, scope, affected paths, commands and test selectors
-  for each criterion. Identify unaffected checks that must still pass.>
+- Verification — <Reference applicable shared checks by name. Specify the
+  profile, scope, affected paths, commands and selectors for additional
+  checks. Identify unaffected checks that must still pass.>
 - Broaden coverage — <Dependencies, changed criteria or unexpected results
   that require more checks.>
 - Expected outcome — <Observable result, including any intended failures.>
@@ -84,12 +93,15 @@ intended failure and implementation of the fix. Identify which unrelated
 checks must stay green. Reserve a final checkpoint for acceptance review,
 documentation, changelogs and the complete repository workflow.
 
+[Example of grouping edits and checks](examples.markdown#review-checkpoints)
+
 ## Preserve step identity
 
 Follow the written order. Store IDs as strings so `4.1` and `4.10` remain
 distinct. When scope changes, insert an unused ID, update prerequisites and
 explain the change. Preserve completed IDs, decisions, evidence and commit
-references. Keep superseded work visible in the history of the plan.
+references. When regrouping pending work, carry forward its prerequisites
+and independent review stops. Keep superseded work visible in the plan history.
 
 [Examples of inserting and separating steps](examples.markdown#step-identity)
 
