@@ -32,16 +32,7 @@ profiles when needed. See the
    Check that the tests still run and that exclusions or suppressions have
    not hidden failures. Recheck after any corrections.
 
-### Example from #105
-
-At step 4, the new ternary check failed at 117 locations. An independent
-syntax-tree scan matched every reported location and excluded 10 expressions
-inside comprehensions or generators. The other 278 distribution tests and
-97 automation tests passed independently. This satisfied the red checkpoint.
-
-After step 5, the same check reported zero violations and the 10 exempt
-expressions were unchanged. All 376 tests passed during final verification.
-Use the current issue's measurements when applying this procedure elsewhere.
+[Red and green example](examples.markdown#red-and-green)
 
 ## Select repository commands
 

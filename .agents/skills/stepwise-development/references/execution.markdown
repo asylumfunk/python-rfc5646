@@ -2,22 +2,15 @@
 
 ## Select one action
 
-Apply the [workflow safeguards](../SKILL.md#workflow-safeguards) to each
-request. Never sort IDs numerically or infer the next ID by incrementing one.
+Follow plan order. Never sort IDs numerically or infer the next ID by
+incrementing one. A request for the next step authorizes one eligible step.
 
-| Request | Scope and stopping point |
-|---|---|
-| Begin | Start the first eligible pending step and stop for review. |
-| Continue | Reconcile progress first. Resume interrupted work if safe, otherwise take one next eligible step. Surface unresolved failures or blockers before advancing. |
-| Implement step 4.6.5 | Check that exact step's prerequisites. If the ID names a group, ask which child to execute. If already complete, report the evidence and stop. |
-| Status | Report recorded progress, Git discrepancies and the next step without writing files. |
-| Review | Compare the requested work with its acceptance criteria. Report findings without editing or advancing. |
-| Verify | Run non-rewriting checks and report results. Leave implementation and step selection unchanged. |
-| Revise step 3 | Correct only that step, repeat its checks and stop. Flag any downstream evidence that needs rechecking. |
-
-A question about completed work authorizes an explanation. Wait for an
-implementation or revision request before changing the work. A request for
-the next step suffices to leave a review checkpoint if prerequisites hold.
+- **Begin or continue** — Resume interrupted work first. Resolve blockers
+  or unexpected failures before selecting the first eligible pending step.
+- **Implement a named step** — Check that exact ID. Ask which child to run
+  for a group. If complete, report its evidence and stop.
+- **Revise** — Correct only the requested step, repeat its checks and flag
+  downstream evidence that needs rechecking.
 
 ## Check eligibility and protect the working tree
 
@@ -45,50 +38,7 @@ Update only the relevant fields and retain unrelated entries.
   and observed results under the step. Keep issue defaults in `[attribution]`
   and snapshot the effective values and sources under each completed step.
 
-This excerpt shows a successful verification-only checkpoint from #105.
-The issue awaits review while the step itself is verified.
-
-```toml
-issue = 105
-branch = 'style/ternary'
-baseline_commit = 'c5fa7f1'
-status = 'awaiting-review'
-current_step = '4'
-next_step = '5'
-
-[attribution]
-model = 'gpt-6.3-astra'
-reasoning_effort = 'medium'
-model_source = 'configuration'
-reasoning_effort_source = 'configuration'
-
-[steps.'3']
-status = 'committed'
-commit = '7b1c275'
-commit_required = true
-
-[steps.'4']
-status = 'verified'
-commit_required = false
-
-[steps.'4'.verification]
-profile = 'red'
-log = 'verification/4.log'
-expected_failures = 1
-actual_failures = 1
-passing_tests = 375
-violations = 117
-exemptions = 10
-
-[steps.'4'.attribution]
-model = 'gpt-6.3-astra'
-reasoning_effort = 'medium'
-model_source = 'configuration'
-reasoning_effort_source = 'configuration'
-
-[steps.'5']
-status = 'pending'
-```
+[Example progress record](examples.markdown#progress-record)
 
 ## Apply transitions
 

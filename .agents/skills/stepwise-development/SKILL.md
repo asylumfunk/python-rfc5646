@@ -32,37 +32,33 @@ description: >-
 
 ## Identify the requested action
 
-For planning, replanning, preparation or step-by-step initialization, read
-[Planning and preparation](references/planning.markdown).
+Resolve short requests against the active issue. Ask if ambiguous. Read
+only the sections needed for the selected action and step. Reuse unchanged
+context, refreshing stale evidence. Consult external sources when requested
+or required for correctness.
 
-Resolve the issue from the request or the active workflow. Ask which issue
-to use if the context is ambiguous.
+| Request | Guidance and stopping point |
+|---|---|
+| Plan or replan | [Planning](references/planning.markdown) through step identity. Propose the plan for review. |
+| Prepare | [Local setup](references/planning.markdown#prepare-local-artifacts) and [attribution initialization](references/attribution.markdown#initialize-issue-attribution). Stop before execution. |
+| Status | [Progress fields](references/execution.markdown#record-progress). Report progress, Git discrepancies and next step. |
+| Review | Compare the requested diff and evidence with the step's acceptance criteria. Report findings and gaps. |
+| Verify | [Verification](references/verification.markdown). Run non-rewriting checks and report results. |
+| Begin, continue, implement or revise | [Execution](references/execution.markdown) and applicable [checks](references/verification.markdown). |
+| Finalize or last checkpoint | [Completion](references/completion.markdown) and [final verification](references/verification.markdown#select-repository-commands). |
 
-- **Plan or replan** — Propose ordered steps with prerequisites, acceptance
-  criteria and checks. Preserve completed step IDs.
-- **Prepare** — Save the agreed specification and plan and initialize progress
-  and [issue attribution](references/commit-messages.markdown#initialize-issue-attribution).
-  For "implement step-by-step", establish the workflow,
-  prompt the user to begin the first pending step and stop.
-- **Begin or continue** — On resumption or conflicting evidence, follow
-  [Recovery and continuation](references/recovery.markdown). Resume an
-  interrupted step first or execute one eligible pending step in plan order.
-  For a numbered request, execute only the named step. If an ID names a
-  group, ask which checkpoint to run.
-- **Status, review or verify** — Report progress, findings or check results.
-  Keep these requests read-only and use non-rewriting checks.
-- **Revise** — Correct and reverify the specified step without advancing.
-- **Finalize** — For a finalization request or the last planned checkpoint,
-  follow [Finalize an issue](references/completion.markdown).
+When leaving Plan Mode after planning an issue, “Implement the plan”
+authorizes setup only. Treat “implement step-by-step” the same way.
+Report readiness and wait for a separate step request. Status, review,
+verification requests and questions are read-only.
+
+After compaction or in a new conversation, [confirm the checkout](references/recovery.markdown#identify-the-issue-and-checkout).
+Use the relevant [recovery procedures](references/recovery.markdown)
+for interruptions, conflicting evidence or unresolved state. Resume only
+the requested action. Handle [attribution changes](references/attribution.markdown#apply-attribution-overrides-and-preserve-history)
+without advancing.
 
 ## Execute one step
-
-For step selection, revisions or progress updates, read
-[Incremental execution and progress](references/execution.markdown).
-For check selection, expected failures and evidence, read
-[Verification procedures](references/verification.markdown).
-For attribution changes, resets or commit drafts, read
-[Commit messages](references/commit-messages.markdown).
 
 1. Limit changes to the agreed scope. Run the required checks and inspect
    the diff. For a red checkpoint, verify the intended failure and stop
@@ -71,10 +67,9 @@ For attribution changes, resets or commit drafts, read
    `progress.toml` using the
    [progress transitions](references/execution.markdown#apply-transitions).
 3. For every completed step, save a UTF-8 draft in `commits/<step>.txt`
-   and record the effective attribution snapshot. Follow the
-   [draft rules](references/commit-messages.markdown#choose-the-draft-path)
-   for corrections. Planned verification-only steps also require a log
-   and draft.
+   and record the effective attribution snapshot. Use the
+   [draft procedure](references/commit-messages.markdown).
+   Planned verification-only steps also require a log and draft.
    Set `commit_required = false` when no tracked change needs a commit.
    Never create an empty commit to advance.
 4. Report the step, expected and observed results, limitations, log and draft
