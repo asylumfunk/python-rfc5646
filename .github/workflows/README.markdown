@@ -396,8 +396,13 @@ gitGraph
 
 Release preparation and reconciliation maintain the root changelog and
 `.github/workflows/CHANGELOG.markdown` with synchronized versions, dates and
-comparison links. Manually authored notes are preserved independently. When
-notes are empty, fallback entries come from commit history: non-version-bumping
-commits with type or scope `ci` belong in the CI changelog. All other commits,
-including breaking changes declared in subjects or footers, belong in the root
-changelog. Release notes and tag annotations use the root changelog exclusively.
+comparison links. Release notes and tag annotations use the root changelog
+exclusively. Each changelog preserves its own manually authored notes and
+falls back to commit history only when its Unreleased section is empty.
+
+Version-bumping commits always go in the root changelog, including breaking
+changes declared in subjects or footers. Among the remaining commits, the
+[workflows changelog](CHANGELOG.markdown) covers development and delivery
+work with type `ci` or scope `ci`, `agents`, `skill`, `dev`, `test`, `style`,
+`make` or `venv`. Matching is exact. All other commits go in the root
+changelog, including component tests such as `test(whole-tag)`.

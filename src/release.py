@@ -27,6 +27,16 @@ VERSION_PATTERN = (
 PROJECT_METADATA_PATH = Path('pyproject.toml')
 CHANGELOG_PATH = Path('CHANGELOG.markdown')
 CI_CHANGELOG_PATH = Path('.github/workflows/CHANGELOG.markdown')
+WORKFLOW_SCOPES = (
+    'ci',
+    'agents',
+    'skill',
+    'dev',
+    'test',
+    'style',
+    'make',
+    'venv',
+)
 MAIN_BRANCH = 'main'
 DATA_REFRESH_BRANCH = 'fix/data/refresh'
 RELEASE_BRANCH_PREFIX = 'release/'
@@ -370,23 +380,32 @@ def commit_bump_level(message: str) -> int:
     Determine the semantic version increment required by a commit.
     """
     subject = message.splitlines()[0]
-    if re.match(r'^[\w-]+(?:\([^\n]+\))?!: ', subject) or re.search(
+    if re.match(r'^[\w-]+(?:\([^)\n]+\))?!: ', subject) or re.search(
         r'^BREAKING[ -]CHANGE: ', message, re.MULTILINE
     ):
         return 3
-    if re.match(r'^feat(?:\([^\n]+\))?: ', subject):
+    if re.match(r'^feat(?:\([^)\n]+\))?: ', subject):
         return 2
-    if re.match(r'^fix(?:\([^\n]+\))?: ', subject):
+    if re.match(r'^fix(?:\([^)\n]+\))?: ', subject):
         return 1
     return 0
 
 
-def is_ci_commit(message: str) -> bool:
+def is_workflow_commit(message: str) -> bool:
     """
-    Identify CI commits that do not require a version increment.
+    Select development and delivery commits for the workflows changelog.
+
+    Args:
+        message: Complete commit message, including any breaking change footer.
+
+    Returns:
+        True for a CI type or workflow scope without a version increment.
     """
-    match = re.match(r'^([\w-]+)(?:\(([^\n]+)\))?: ', message)
-    return bool(match and 'ci' in match.groups() and not commit_bump_level(message))
+    match = re.match(r'^([\w-]+)(?:\(([^)\n]+)\))?: ', message)
+    if not match or commit_bump_level(message):
+        return False
+    commit_type, scope = match.groups()
+    return commit_type == 'ci' or scope in WORKFLOW_SCOPES
 
 
 def next_version(
@@ -595,7 +614,7 @@ def prepare_changelog(
         notes = '\n'.join(
             f'- {message.splitlines()[0]}'
             for message in messages
-            if is_ci_commit(message) == (path == CI_CHANGELOG_PATH)
+            if is_workflow_commit(message) == (path == CI_CHANGELOG_PATH)
         )
     entry = f'## [Unreleased]\n\n## [{value}] - {date}\n\n{notes}'.rstrip() + '\n\n'
     body = replace_unreleased_section(body, unreleased, entry)

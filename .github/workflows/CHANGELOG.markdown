@@ -1,33 +1,47 @@
 # Changelog
 
-This file records notable changes to CI/CD workflows within `rfc5646`.
+This file records changes to development and delivery workflows for
+`rfc5646`, including CI/CD, agent instructions, skills, development tools,
+test infrastructure and code style.
 It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Changes here generally relate to commits with the following conventional
-commit prefixes:
-
-- `ci`
-- `ci(*)`
-- `build(ci)`
-- `*(ci)`
-
-but _exclude_ changes that would require a package version increment:
-
-- `fix(ci)`
-- `feat(ci)`
-- `*!(ci)`
-- `ci!`
-- `ci!(*)`
+Include commits with type `ci` or scope `ci`, `agents`, `skill`, `dev`,
+`test`, `style`, `make` or `venv` unless they trigger a version increment.
+The [package changelog](../../CHANGELOG.markdown) covers all other commits,
+including all breaking changes.
 
 ## [Unreleased]
 
 ### Added
 
+- Run formatting checks, lint and Python tests without rewriting source
+  with `make test.check`. Combine `TEST_FILES` and `TEST_TARGETS` or use
+  either selector independently.
+- Run selected unittest files, modules, classes or methods with
+  `make test.python TEST_TARGETS=...`.
+- Limit `make test.format` and `make test.lint` to selected files or
+  directories with `TEST_FILES`. Paths are literal, including `@list`, `-`
+  and names containing dollar signs.
+- Add the [stepwise-development Codex skill](../../.agents/skills/stepwise-development/SKILL.md)
+  to plan GitHub issues, verify one step at a time and pause for review.
+  Local progress records, verification logs and commit drafts let contributors
+  resume work in a new conversation.
+- Add a Python style check that reports ternary expressions outside
+  comprehensions and generator expressions by file, line, and column.
 
 ### Changed
 
-### Fixed
+- Group development and delivery changes here so package release notes
+  focus on library users. Apply the same rules when generating entries
+  from commit history.
+- Load stepwise development guidance by action and stop after setup when
+  leaving Plan Mode. Summarize check results at review checkpoints and
+  keep complete sanitized output for each attempt in the local step log.
+- Keep `make test.lint` from rewriting source when Ruff autofixes are enabled.
+- Use explicit conditionals throughout the library, data refresh tools,
+  release automation, and tests. Document the exceptions for comprehensions
+  and generator expressions in `AGENTS.md`.
 
 ## [0.8.0] - 2026-12-28
 

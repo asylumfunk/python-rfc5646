@@ -465,10 +465,13 @@ strings to ensure they use double quotes.
   `.github/workflows/CHANGELOG.markdown` using
   [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-- Record version-bumping commits and non-CI changes in the root changelog.
-  Record commits with Conventional Commit type or scope `ci` in the CI
-  changelog when they do not trigger a version bump. Breaking changes declared
-  by subject markers or message footers always belong in the root changelog.
+- Use the root changelog for package changes and the workflows changelog
+  for development and delivery changes. Always record version-bumping
+  commits in the root, including breaking changes in subjects or footers.
+- For other commits, use the workflows changelog for type `ci` or an exact
+  scope of `ci`, `agents`, `skill`, `dev`, `test`, `style`, `make` or `venv`.
+  Record all remaining commits in the root. For example, `build(test)`
+  describes test infrastructure and `test(whole-tag)` covers library behavior.
 - Synchronize release versions, dates and comparison links in both files,
   including releases with empty notes. Generate release notes and tag
   annotations exclusively from the root changelog.
