@@ -38,25 +38,7 @@ are unexpected. Explain the change in the evidence. If the affected set
 is uncertain, run the relevant suites in full. Keep required unaffected
 checks and use full scope for CI and finalization.
 
-For example, check that an empty private-use collection omits the singleton:
-
-```sh
-make test.python TEST_TARGETS=rfc5646.tests.test_subtag_private_use.PrivateUseCollectionTests.test_empty_collection_omits_singleton
-```
-
-For a component edit, check both changed paths and the whole module:
-
-```sh
-make test.check \
-    TEST_FILES="src/rfc5646/subtag/private_use.py src/rfc5646/tests/test_subtag_private_use.py" \
-    TEST_TARGETS=rfc5646.tests.test_subtag_private_use
-```
-
-If a change also affects whole-tag replacement, include its consumer tests:
-
-```sh
-make test.python TEST_TARGETS="rfc5646.tests.test_subtag_private_use rfc5646.tests.test_subtag_whole_tag"
-```
+[Focused, component and integration examples](examples.markdown#verification-scopes)
 
 ## Reuse evidence
 
@@ -78,8 +60,7 @@ final verification.
 
 Label reused evidence in the current log. Cite the original log and
 specific attempt, identify the covered checks and explain the match.
-Report new runs separately. Never assign a fresh pass to a command that
-did not run.
+Report new runs separately.
 
 ## Establish and compare results
 
@@ -123,8 +104,7 @@ repository, distinguish checks from commands that can modify source files.
   rewriting source, equivalent to `make test FORMAT_CHECK_ONLY=1`. Use
   `TEST_FILES` for Ruff paths and `TEST_TARGETS` for unittest selectors.
   Each omitted selector retains full coverage for its checks.
-- Run `make test` without selectors at finalization. Review any formatter
-  changes and verify the resulting diff before reporting success.
+- At finalization, follow the [full verification procedure](completion.markdown#verify-the-final-tree).
 
 ## Record evidence and handle failures
 
