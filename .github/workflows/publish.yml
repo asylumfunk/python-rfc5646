@@ -76,5 +76,6 @@ jobs:
           python-version: '3.14'
       - env:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          CI_RELEASE_BRANCHES: 'true'
           GH_REPO: ${{ github.repository }}
         run: make release.prs.submit

@@ -33,6 +33,19 @@ including all breaking changes.
 
 ### Changed
 
+- Prepare candidates and integrate production on clean, named branches.
+  Local developers select branches and handle recovery. Preparation keeps
+  the generated commit checked out, and each local integration command
+  handles one destination. CI sets up all eligible branches explicitly.
+- Share GitHub API access and pull request publication across repository
+  tools. Check all pages for same-repository matches and preserve existing
+  descriptions when recovering a pull request.
+- Use one Git push helper for data refreshes, release candidates, integration
+  branches and merges. Keep candidate pushes pinned to the validated commit
+  and publish release tags atomically with their branch.
+- Share Git commands and repository queries across release and pull request
+  automation. Preserve whitespace in Git output and redact credentials from
+  remote diagnostics.
 - Move automation tests from `src/tests/` to `src/automation/tests/`.
   Select them by their new paths or by dotted names under `automation.tests`.
 - Run release and pull request commands as `automation.release` and
@@ -54,6 +67,11 @@ including all breaking changes.
 - Use explicit conditionals throughout the library, data refresh tools,
   release automation, and tests. Document the exceptions for comprehensions
   and generator expressions in `AGENTS.md`.
+
+### Fixed
+
+- Configure a commit identity in each temporary Git checkout so the checkout
+  tests run on CI workers without a Git user name or email.
 
 ## [0.8.0] - 2026-12-28
 
