@@ -1,8 +1,8 @@
 # Verify one development step
 
-Read the step's acceptance criteria before choosing checks. Use the smallest
-profile that covers the change and satisfies repository requirements. Combine
-profiles when needed. See the
+Read the step's acceptance criteria and planned checks. A profile explains
+why a check runs. Its scope describes how much it covers. Combine profiles
+when needed. See the
 [action rules](../SKILL.md#identify-the-requested-action).
 
 ## Choose the evidence
@@ -16,6 +16,47 @@ profiles when needed. See the
 | `red` | Identify the intended failure and verify unaffected checks still pass. Stop before the fix. |
 | `green` | Repeat the failing checks on the changed code. Confirm the intended behavior and run relevant regression tests. |
 | `final` | Run the complete repository workflow, review the full diff against the acceptance criteria and account for every earlier failure. |
+
+## Choose the scope
+
+Choose the smallest scope that covers the affected behavior, its consumers
+and the acceptance criteria. Plan each check separately. For example, a
+`green` step can repeat a focused regression and run component checks.
+
+| Scope | Default use | Coverage |
+|---|---|---|
+| `focused` | Reproduce or iterate | Selected methods or classes |
+| `component` | Complete a localized change | Affected modules |
+| `integration` | Change a shared contract | Related components and consumers |
+| `distribution` | Change widely shared library behavior | `make test.python.distribution` |
+| `automation` | Change tooling | `make test.python.automation` |
+| `full` | Finalize or run CI | Unfiltered `make test` |
+
+Trace shared dependencies before narrowing coverage. Expand the planned
+checks if other consumers surface, acceptance criteria change or results
+are unexpected. Explain the change in the evidence. If the affected set
+is uncertain, run the relevant suites in full. Keep required unaffected
+checks and use full scope for CI and finalization.
+
+For example, check that an empty private-use collection omits the singleton:
+
+```sh
+make test.python TEST_TARGETS=rfc5646.tests.test_subtag_private_use.PrivateUseCollectionTests.test_empty_collection_omits_singleton
+```
+
+For a component edit, check both changed paths and the whole module:
+
+```sh
+make test.check \
+    TEST_FILES="src/rfc5646/subtag/private_use.py src/rfc5646/tests/test_subtag_private_use.py" \
+    TEST_TARGETS=rfc5646.tests.test_subtag_private_use
+```
+
+If a change also affects whole-tag replacement, include its consumer tests:
+
+```sh
+make test.python TEST_TARGETS="rfc5646.tests.test_subtag_private_use rfc5646.tests.test_subtag_whole_tag"
+```
 
 ## Establish and compare results
 
@@ -79,9 +120,12 @@ Preserve every attempt. Summarize from that evidence, checking test counts,
 skips and assertions before reporting success.
 
 Record the profile, relative log path and relevant measurements in the
-step's verification table in `progress.toml`. Explain retries, overrides,
-skips and unavailable checks, including their effect on confidence. Never
-count an unexecuted check as passing.
+step's verification table in `progress.toml`. Use the optional `scope` field
+for a single scope. For mixed scopes, identify each in the log alongside
+its command. Existing records without scope remain valid.
+
+Explain retries, overrides, skips and unavailable checks, including their
+effect on confidence. Never count an unexecuted check as passing.
 
 Investigate unexpected results within scope. Record `verification-failed`
 for unresolved discrepancies or `blocked` for missing prerequisites.

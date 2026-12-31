@@ -32,6 +32,8 @@ including all breaking changes.
 
 ### Changed
 
+- Plan verification by affected paths, tests and consumers in the
+  stepwise-development skill. Keep CI and final checks unfiltered.
 - Group development and delivery changes here so package release notes
   focus on library users. Apply the same rules when generating entries
   from commit history.

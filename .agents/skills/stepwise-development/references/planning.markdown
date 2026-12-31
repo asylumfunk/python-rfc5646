@@ -67,10 +67,17 @@ criterion to at least one check. Label groups separately from executable steps.
 
 - Scope — <Changes included and work deferred to later steps.>
 - Prerequisites — <Required decisions, earlier steps or baseline evidence.>
-- Verification — <Specific checks or commands and the criteria they cover.>
+- Verification — <Profile, scope, affected paths, commands and test selectors
+  for each criterion. Identify unaffected checks that must still pass.>
+- Broaden coverage — <Dependencies, changed criteria or unexpected results
+  that require more checks.>
 - Expected outcome — <Observable result, including any intended failures.>
 - Stop — <Evidence to report and where to pause for review.>
 ```
+
+Choose [verification scopes](verification.markdown#choose-the-scope) during
+planning. Specify expected test identities or suites and outcomes so the
+reviewer can tell whether the intended checks ran.
 
 For test-first work, separate a passing baseline, demonstration of the
 intended failure and implementation of the fix. Identify which unrelated
