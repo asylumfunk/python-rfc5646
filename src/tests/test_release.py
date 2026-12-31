@@ -351,6 +351,74 @@ class ReleaseTests(unittest.TestCase):
                     '- Locale support with\n  continued text.',
                 )
 
+    def test_workflow_commits_require_an_exact_type_or_scope(self) -> None:
+        """
+        Distinguish contributor tools from tests of library components.
+        """
+        workflow_messages = (
+            'ci: run checks',
+            'ci(linux): expand matrix',
+            'build(ci): update runner',
+            'docs(agents): explain review',
+            'docs(agents): explain build(test): examples',
+            'docs(agents): explain build(test)!: examples',
+            'refactor(skill): simplify planning',
+            'chore(dev): measure performance',
+            'build(test): select suites',
+            'test(style): enforce conventions',
+            'build(make): add targets',
+            'build(venv): install tools',
+        )
+        for message in workflow_messages:
+            with self.subTest(message=message):
+                self.assertTrue(release.is_workflow_commit(message))
+
+        package_messages = (
+            'test: exercise parser',
+            'test(whole-tag): validate registrations',
+            'docs(skills): explain the API',
+            'build(test-data): refresh fixtures',
+            'Update documentation',
+            'fix(test): repair discovery',
+            'feat(dev): add command',
+            'refactor(skill)!: change format',
+            'docs(agents): change rules\n\nBREAKING CHANGE: new contract',
+            'build(make): rename target\n\nBREAKING-CHANGE: remove target',
+        )
+        for message in package_messages:
+            with self.subTest(message=message):
+                self.assertFalse(release.is_workflow_commit(message))
+
+    def test_manual_workflow_notes_allow_package_history_fallback(self) -> None:
+        """
+        Preserve authored workflow notes when only package notes are empty.
+        """
+        with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
+            release.PROJECT_METADATA_PATH.write_text(
+                '[project.urls]\nRepository = "https://example.com/repo"\n'
+            )
+            release.CI_CHANGELOG_PATH.parent.mkdir(parents=True)
+            release.CI_CHANGELOG_PATH.write_text(
+                '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- Test selectors.\n'
+            )
+            messages = [
+                'build(test): select modules',
+                'fix(region): validate codes',
+            ]
+            with patch('release.get_release_history', return_value=('0.0.0', messages)):
+                release.update_changelog('0.1.0')
+            root = release.CHANGELOG_PATH.read_text()
+            workflows = release.CI_CHANGELOG_PATH.read_text()
+            release.validate_changelogs('0.1.0', root, workflows)
+            self.assertEqual(
+                release.parse_changelog(root)[2][1]['notes'].strip(),
+                '- fix(region): validate codes',
+            )
+            self.assertEqual(
+                release.parse_changelog(workflows)[2][1]['notes'].strip(),
+                '### Added\n\n- Test selectors.',
+            )
+
     def test_release_log_falls_back_to_commit_history(self) -> None:
         """
         Insert release notes from history when there are no unreleased notes.
@@ -371,6 +439,8 @@ class ReleaseTests(unittest.TestCase):
                         'feat: new',
                         'ci: workflow',
                         'build(ci): tools',
+                        'refactor(skill): simplify planning',
+                        'test(whole-tag): verify rendering',
                         'fix(ci): bug',
                         'ci!: incompatible',
                         'ci: change\n\nBREAKING CHANGE: API',
@@ -387,12 +457,19 @@ class ReleaseTests(unittest.TestCase):
             ci = release.CI_CHANGELOG_PATH.read_text()
             self.assertIn('- ci: workflow', ci)
             self.assertIn('- build(ci): tools', ci)
+            self.assertIn('- refactor(skill): simplify planning', ci)
+            self.assertNotIn('test(whole-tag)', ci)
+            self.assertIn('- test(whole-tag): verify rendering', text)
             self.assertNotIn('- ci: workflow', text)
             self.assertNotIn('- fix(ci): bug', ci)
             self.assertIn('- fix(ci): bug', text)
             self.assertIn('- ci!: incompatible', text)
             self.assertIn('- ci: change', text)
             with patch('release.git', return_value=text.encode()):
+                self.assertNotIn('refactor(skill)', release.release_notes('v0.1.0'))
+                self.assertNotIn(
+                    'refactor(skill)', release.format_tag_message('v0.1.0')
+                )
                 self.assertNotIn('ci: workflow', release.release_notes('v0.1.0'))
                 self.assertNotIn('ci: workflow', release.format_tag_message('v0.1.0'))
             self.assertEqual(

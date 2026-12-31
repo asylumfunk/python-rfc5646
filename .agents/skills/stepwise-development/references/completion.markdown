@@ -13,7 +13,6 @@ A status or review request alone does not authorize finalization edits.
    [Recovery and continuation](recovery.markdown) before trusting the range.
    Inspect the complete change from the confirmed baseline through the
    working tree, including staged edits and relevant untracked additions.
-   Separate unrelated user work and keep local issue artifacts out of Git.
 3. Match each acceptance criterion to concrete evidence in the diff, tests
    or verification logs. Check compatibility, unintended behavior changes
    and scope. Record any gap and its impact.
@@ -43,20 +42,7 @@ unmet criterion and what remains necessary. Leave the issue open for work.
 
 ## Record the review checkpoint
 
-- Save the final evidence in `verification/<step>.log`. Preserve earlier
-  evidence, including expected failures.
-- Prepare the [final commit draft](commit-messages.markdown) for the changes
-  in this step. If verification produced no tracked change, record
-  `commit_required = false` and save a verification-only draft.
-- Update `progress.toml` with the final step's verification result, evidence
-  path and effective attribution. Mark the successful step `verified`, set
-  the issue to `awaiting-review` and omit `next_step` when no work remains.
-  Validate the TOML. After final review, mark the issue `verified` if all
-  acceptance criteria are satisfied. Record a commit only after Git confirms it.
-- Report the delivered outcome, check results, remaining limitations and
-  paths to the draft and evidence. State what remains uncommitted or awaits
-  review. Stop at this checkpoint.
-
-Local completion grants no permission to stage, commit, push, publish,
-open or merge a pull request, or edit or close a remote issue. Perform
-only the operations the user has authorized.
+Follow the [checkpoint procedure](../SKILL.md#execute-one-step). When
+no work remains, omit `next_step` and leave the issue `awaiting-review`
+until final review confirms all acceptance criteria. Report any outstanding
+changes or decisions.

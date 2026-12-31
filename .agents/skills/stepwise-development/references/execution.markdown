@@ -2,46 +2,27 @@
 
 ## Select one action
 
-Resolve short requests such as `Continue.` or `Implement step 4.6.5.` against
-the active issue. If several issues or steps fit, ask which one the user
-means before writing anything. Use the agreed plan order, including nested
-steps. Never sort IDs as numbers or assume the next ID by incrementing one.
+Follow plan order. Never sort IDs numerically or infer the next ID by
+incrementing one. A request for the next step authorizes one eligible step.
 
-| Request | Scope and stopping point |
-|---|---|
-| Begin | Start the first eligible pending step and stop for review. |
-| Continue | Reconcile progress first. Resume interrupted work if safe, otherwise take one next eligible step. Surface unresolved failures or blockers before advancing. |
-| Implement step 4.6.5 | Check that exact step's prerequisites. If the ID names a group, ask which child to execute. If already complete, report the evidence and stop. |
-| Status | Report recorded progress, Git discrepancies and the next step without writing files. |
-| Review | Compare the requested work with its acceptance criteria. Report findings without editing or advancing. |
-| Verify | Run non-rewriting checks and report results. Leave implementation and step selection unchanged. |
-| Revise step 3 | Correct only that step, repeat its checks and stop. Flag any downstream evidence that needs rechecking. |
-
-A question about completed work authorizes an explanation. Wait for an
-implementation or revision request before changing the work. A request for
-the next step suffices to leave a review checkpoint if prerequisites hold.
+- **Begin or continue** — Resume interrupted work first. Resolve blockers
+  or unexpected failures before selecting the first eligible pending step.
+- **Implement a named step** — Check that exact ID. Ask which child to run
+  for a group. If complete, report its evidence and stop.
+- **Revise** — Correct only the requested step, repeat its checks and flag
+  downstream evidence that needs rechecking.
 
 ## Check eligibility and protect the working tree
 
-1. Match the issue and branch to the plan and progress record. Inspect Git
-   history, staged and unstaged changes, and non-ignored untracked files.
-   Identify existing edits before running commands that could rewrite files.
-2. Confirm prerequisites from the plan and evidence. A verified prerequisite
-   can be sufficient before commit unless the plan requires a commit. If the
-   requested step depends on missing work, report the dependency and stop.
-3. Preserve existing edits, index contents and local artifacts. Limit writes
-   to the selected scope. If changes overlap and cannot be separated safely,
-   ask how to reconcile them. Never reset, stash or discard work to obtain
-   a clean baseline.
-4. Record the start, execute the bounded change, compare checks with expected
-   outcomes and inspect the resulting diff. If new scope emerges, describe
-   it for review before expanding the plan.
+1. Confirm prerequisites from the plan and evidence. A verified prerequisite
+   can suffice before commit unless the plan requires a commit. Report any
+   missing dependency and stop.
+2. Record the start before editing. If new scope emerges, describe it for
+   review before expanding the plan.
 
 ## Record progress
 
-Keep `progress.toml` in the local issue directory. Update only the relevant
-fields, retain unrelated entries and validate the TOML after writing.
-In read-only mode report proposed updates without persisting them.
+Update only the relevant fields and retain unrelated entries.
 
 - `issue`, `branch` and `baseline_commit` identify the issue and starting
   checkout. Confirm later commits through Git before recording their IDs.
@@ -57,50 +38,7 @@ In read-only mode report proposed updates without persisting them.
   and observed results under the step. Keep issue defaults in `[attribution]`
   and snapshot the effective values and sources under each completed step.
 
-This excerpt shows a successful verification-only checkpoint from #105.
-The issue awaits review while the step itself is verified.
-
-```toml
-issue = 105
-branch = 'style/ternary'
-baseline_commit = 'c5fa7f1'
-status = 'awaiting-review'
-current_step = '4'
-next_step = '5'
-
-[attribution]
-model = 'gpt-6.3-astra'
-reasoning_effort = 'medium'
-model_source = 'configuration'
-reasoning_effort_source = 'configuration'
-
-[steps.'3']
-status = 'committed'
-commit = '7b1c275'
-commit_required = true
-
-[steps.'4']
-status = 'verified'
-commit_required = false
-
-[steps.'4'.verification]
-profile = 'red'
-log = 'verification/4.log'
-expected_failures = 1
-actual_failures = 1
-passing_tests = 375
-violations = 117
-exemptions = 10
-
-[steps.'4'.attribution]
-model = 'gpt-6.3-astra'
-reasoning_effort = 'medium'
-model_source = 'configuration'
-reasoning_effort_source = 'configuration'
-
-[steps.'5']
-status = 'pending'
-```
+[Example progress record](examples.markdown#progress-record)
 
 ## Apply transitions
 
@@ -115,16 +53,8 @@ status = 'pending'
 | User explicitly omits a step | `skipped` | Record why, recheck dependencies and pause for review. |
 | User requests a correction | `in-progress` | Reopen the named step. Preserve prior commits, drafts, attribution and evidence. Return to review after verification. |
 
-For a red checkpoint, confirm the intended failures and unaffected checks.
-Matching failure counts alone are insufficient. A successful red step can
-remain `verified` with `commit_required = false` indefinitely. Never create
-an empty commit to advance. After final review, mark the issue `verified`
-when its acceptance criteria are met and omit `next_step`.
+A successful red step can remain `verified` with `commit_required = false`
+indefinitely. After final review, mark the issue `verified` when its
+acceptance criteria are met and omit `next_step`.
 
-## Close the checkpoint
-
-Save the log and draft under the exact step ID, including for verification-only
-steps. Keep historical files intact on corrections. Report the step, outcome,
-expected versus observed results, limitations, artifact paths and next eligible
-step. Stop for review. Staging, committing and remote changes each require
-authorization.
+[Close the checkpoint](../SKILL.md#execute-one-step) after verification.

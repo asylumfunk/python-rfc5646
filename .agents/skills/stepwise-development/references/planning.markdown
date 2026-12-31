@@ -1,7 +1,6 @@
 # Planning and preparation
 
-Use the issue directory defined in the skill entry point. Read only the
-existing artifacts needed to establish the issue, decisions and current step.
+Follow the [workflow safeguards](../SKILL.md#workflow-safeguards).
 
 ## Choose the stopping point
 
@@ -12,9 +11,7 @@ existing artifacts needed to establish the issue, decisions and current step.
 | Prepare | Save the agreed specification and plan, initialize or reconcile progress, and report the artifact paths. |
 | Implement step-by-step | Establish the agreed plan and local artifacts, ask the user to begin the first pending step, then wait. |
 
-If no plan has been agreed, propose one before preparing artifacts. In
-read-only mode, identify pending writes. Planning and preparation never
-authorize implementation or publication.
+If no plan has been agreed, propose one before preparing artifacts.
 
 ## Establish the requirements
 
@@ -87,16 +84,11 @@ distinct. When scope changes, insert an unused ID, update prerequisites and
 explain the change. Preserve completed IDs, decisions, evidence and commit
 references. Keep superseded work visible in the history of the plan.
 
-- **#100** — With `4.6.4` complete, insert `4.6.5` for Unicode locale extension
-  coverage before `4.7`. Keep the transformed-source checks and their commit
-  attached to `4.6.4`. Treat `4.6` as a group.
-- **#105** — Step `4` verifies the style check detects 117 prohibited
-  expressions, excludes 10 permitted ones and leaves unrelated tests passing.
-  Stop with that evidence. Step `5` owns the refactor and the zero-violation
-  check.
+[Examples of inserting and separating steps](examples.markdown#step-identity)
 
 ## Prepare local artifacts
 
+If the plan is missing or still under discussion, propose it and stop.
 Confirm the issue directory is ignored. Save the agreed documents and ensure
 `commits/` and `verification/` exist. Initialize `progress.toml` with the issue,
 branch, baseline revision, ordered step IDs, first pending step and attribution
