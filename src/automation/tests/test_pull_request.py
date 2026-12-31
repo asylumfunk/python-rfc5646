@@ -14,6 +14,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from automation import pull_request
+from automation.git import remote_branch_tip
 from automation.pull_request import check_hotfix_eligibility
 from automation.pull_request import check_integration_pull_request
 from automation.pull_request import check_nomination_eligibility
@@ -759,7 +760,7 @@ class PullRequestTests(TestCase):
                 staged = self.git('diff', '--cached')
                 with (
                     chdir(self.repo),
-                    patch('automation.pull_request.remote_branch_tip') as remote,
+                    patch('automation.git.remote_branch_tip') as remote,
                 ):
                     with self.assertRaisesRegex(ValueError, 'git stash -u'):
                         submit_release_pull_requests()
@@ -792,9 +793,7 @@ class PullRequestTests(TestCase):
                 'automation.pull_request.check_integration_pull_request',
                 return_value=False,
             ),
-            patch(
-                'automation.pull_request.remote_branch_tip', side_effect=observe_remote
-            ),
+            patch('automation.git.remote_branch_tip', side_effect=observe_remote),
             self.assertRaisesRegex(ValueError, 'git stash -u'),
         ):
             integrate_production('production', 'target', 'main')
@@ -813,9 +812,7 @@ class PullRequestTests(TestCase):
         (self.repo / 'var' / 'artifact').write_text('ignored development data')
         with (
             chdir(self.repo),
-            patch(
-                'automation.pull_request.remote_branch_tip', return_value=''
-            ) as remote,
+            patch('automation.git.remote_branch_tip', return_value='') as remote,
         ):
             submit_release_pull_requests()
             remote.assert_called()
@@ -962,7 +959,7 @@ class PullRequestTests(TestCase):
                 patch.dict(environ, {'GIT_COMMITTER_DATE': '2026-01-01T00:00:00Z'}),
             ):
                 submit_release_pull_requests()
-                winning_revision = pull_request.remote_branch_tip(name)
+                winning_revision = remote_branch_tip(name)
             self.assertNotEqual(self.git('rev-parse', 'HEAD'), winning_revision)
             push_branch(name, previous)
 
@@ -983,7 +980,7 @@ class PullRequestTests(TestCase):
                 submit_release_pull_requests()
             self.assertTrue(winning_revision)
             self.assertEqual(
-                pull_request.remote_branch_tip('release/reconcile/current'),
+                remote_branch_tip('release/reconcile/current'),
                 winning_revision,
             )
             pr.assert_called_once()
@@ -1072,7 +1069,7 @@ class MergeRequestTests(TestCase):
                 if value is not None:
                     environ['GH_REPO'] = value
                 with (
-                    patch('automation.pull_request.git') as git,
+                    patch('automation.git.run_bytes') as git,
                     patch('automation.pull_request.PREPARATION_RECORD_PATH') as record,
                     self.assertRaisesRegex(ValueError, 'GH_REPO'),
                 ):
@@ -1110,8 +1107,8 @@ class MergeRequestTests(TestCase):
                         self.subTest(command=command, name=name, value=value),
                         patch.dict(environ, variables, clear=True),
                         patch('sys.argv', ['pull_request.py', command]),
-                        patch('automation.pull_request.git') as git,
-                        patch('automation.pull_request.git_succeeds') as git_succeeds,
+                        patch('automation.git.run_bytes') as git,
+                        patch('automation.git.succeeds') as git_succeeds,
                         patch('automation.pull_request.github_api') as api,
                         patch('automation.pull_request.Path') as path,
                         self.assertRaisesRegex(SystemExit, name),
@@ -1228,10 +1225,10 @@ class MergeRequestTests(TestCase):
         ):
             with (
                 self.subTest(expected=expected, refs=refs),
-                patch('automation.pull_request.diff_is_empty', return_value=True),
-                patch('automation.pull_request.remote_branch_tip', side_effect=refs),
-                patch('automation.pull_request.git'),
-                patch('automation.pull_request.is_ancestor', side_effect=ancestors),
+                patch('automation.git.diff_is_empty', return_value=True),
+                patch('automation.git.remote_branch_tip', side_effect=refs),
+                patch('automation.git.run_bytes'),
+                patch('automation.git.is_ancestor', side_effect=ancestors),
                 patch(
                     'automation.pull_request.find_open_pull_requests', return_value=pr
                 ),
@@ -1266,10 +1263,10 @@ class MergeRequestTests(TestCase):
         ):
             with (
                 self.subTest(refs=refs, ancestors=ancestors),
-                patch('automation.pull_request.diff_is_empty', return_value=True),
-                patch('automation.pull_request.remote_branch_tip', side_effect=refs),
-                patch('automation.pull_request.git', return_value='head'),
-                patch('automation.pull_request.is_ancestor', side_effect=ancestors),
+                patch('automation.git.diff_is_empty', return_value=True),
+                patch('automation.git.remote_branch_tip', side_effect=refs),
+                patch('automation.git.run_bytes', return_value=b'head'),
+                patch('automation.git.is_ancestor', side_effect=ancestors),
                 patch(
                     'automation.pull_request.is_generated_preparation',
                     return_value=False,
@@ -1321,7 +1318,7 @@ class MergeRequestTests(TestCase):
                 ),
                 patch('automation.pull_request.CHANGELOG_PATH') as changelog,
                 patch('automation.pull_request.CI_CHANGELOG_PATH') as ci_changelog,
-                patch('automation.pull_request.git', return_value=tag),
+                patch('automation.git.run_bytes', return_value=tag.encode()),
             ):
                 changelog.read_text.return_value = notes
                 ci_changelog.read_text.return_value = notes
@@ -1345,15 +1342,15 @@ class MergeRequestTests(TestCase):
             with (
                 self.subTest(head=head),
                 patch(
-                    'automation.pull_request.remote_branch_tip',
+                    'automation.git.remote_branch_tip',
                     return_value='production',
                 ),
-                patch('automation.pull_request.is_ancestor', return_value=True),
+                patch('automation.git.is_ancestor', return_value=True),
                 patch(
                     'automation.pull_request.revision_version',
                     side_effect=('1.0.0', '1.1.0'),
                 ),
-                patch('automation.pull_request.git', return_value='## [Unreleased]\n'),
+                patch('automation.git.run_bytes', return_value=b'## [Unreleased]\n'),
                 self.assertRaisesRegex(ValueError, 'changelog entry'),
             ):
                 verify_transition(pr, 'merge')
@@ -1391,7 +1388,7 @@ class MergeRequestTests(TestCase):
                     return_value='pinned-merge',
                 ),
                 patch('automation.pull_request.verify_transition'),
-                patch('automation.pull_request.diff_is_empty', return_value=False),
+                patch('automation.git.diff_is_empty', return_value=False),
             ):
                 pull_request.prepare_merge({})
                 output = (Path(directory) / 'output').read_text()
@@ -1414,7 +1411,7 @@ class MergeRequestTests(TestCase):
             ),
             patch('automation.pull_request.fetch_proposed_merge', return_value='merge'),
             patch('automation.pull_request.verify_transition'),
-            patch('automation.pull_request.diff_is_empty', return_value=True),
+            patch('automation.git.diff_is_empty', return_value=True),
             patch(
                 'automation.pull_request.github_api',
                 return_value={
@@ -1452,7 +1449,7 @@ class MergeRequestTests(TestCase):
                     'base': {'ref': 'release/candidate', 'sha': 'base'},
                 },
             ),
-            patch('automation.pull_request.git') as git,
+            patch('automation.git.run_bytes') as git,
         ):
             with self.assertRaisesRegex(ValueError, 'pull request changed'):
                 merge_pull_request({})
@@ -1500,15 +1497,15 @@ class MergeRequestTests(TestCase):
                 return_value=False,
             ),
             patch(
-                'automation.pull_request.remote_branch_tip',
+                'automation.git.remote_branch_tip',
                 side_effect=('existing', 'production', 'target') * 2,
             ),
-            patch('automation.pull_request.git', return_value=''),
+            patch('automation.git.run_bytes', return_value=b''),
             patch(
                 'automation.pull_request.revision_version',
                 side_effect=('1.2.0', '1.1.0') * 2,
             ),
-            patch('automation.pull_request.is_ancestor', return_value=True),
+            patch('automation.git.is_ancestor', return_value=True),
             patch('automation.pull_request.push_branch') as push,
             patch(
                 'automation.pull_request.create_pull_request',
@@ -1537,13 +1534,13 @@ class MergeRequestTests(TestCase):
         Leave the remote branch untouched when preparation becomes invalid.
         """
 
-        def run_git(command: str, *args: str, **kwargs: object) -> str:
+        def run_git(command: str, *args: str, **kwargs: object) -> bytes:
             """
             Report a conflicting file only for the simulated failed merge.
             """
             if conflict and command == 'diff':
-                return 'application.py'
-            return ''
+                return b'application.py'
+            return b''
 
         for conflict in (False, True):
             with (
@@ -1553,10 +1550,10 @@ class MergeRequestTests(TestCase):
                     return_value=True,
                 ),
                 patch(
-                    'automation.pull_request.remote_branch_tip',
+                    'automation.git.remote_branch_tip',
                     side_effect=('', 'new-production', 'target'),
                 ),
-                patch('automation.pull_request.git', side_effect=run_git) as git,
+                patch('automation.git.run_bytes', side_effect=run_git) as git,
                 patch(
                     'automation.pull_request.subprocess.run',
                     return_value=CompletedProcess(('git', 'merge'), int(conflict)),
@@ -1586,10 +1583,10 @@ class MergeRequestTests(TestCase):
                 return_value=False,
             ),
             patch(
-                'automation.pull_request.remote_branch_tip',
+                'automation.git.remote_branch_tip',
                 side_effect=('', 'production', 'target'),
             ),
-            patch('automation.pull_request.git', return_value=''),
+            patch('automation.git.run_bytes', return_value=b''),
             patch(
                 'automation.pull_request.subprocess.run',
                 return_value=CompletedProcess(('git', 'merge'), 0),
@@ -1615,13 +1612,11 @@ class MergeRequestTests(TestCase):
         with (
             patch('automation.pull_request.require_clean_worktree'),
             patch(
-                'automation.pull_request.remote_branch_tip',
+                'automation.git.remote_branch_tip',
                 side_effect=('production', 'candidate', 'main'),
             ),
-            patch('automation.pull_request.git'),
-            patch(
-                'automation.pull_request.is_ancestor', side_effect=(True, False, True)
-            ),
+            patch('automation.git.run_bytes'),
+            patch('automation.git.is_ancestor', side_effect=(True, False, True)),
             patch(
                 'automation.pull_request.revision_version', return_value='1.2.0'
             ) as version,
@@ -1647,11 +1642,11 @@ class MergeRequestTests(TestCase):
                 return_value=None,
             ),
             patch(
-                'automation.pull_request.remote_branch_tip',
+                'automation.git.remote_branch_tip',
                 side_effect=('', 'production', 'target'),
             ),
             patch(
-                'automation.pull_request.git', side_effect=('', '', '', 'integrated')
+                'automation.git.run_bytes', side_effect=(b'', b'', b'', b'integrated')
             ),
             patch(
                 'automation.pull_request.subprocess.run',
@@ -1688,11 +1683,11 @@ class MergeRequestTests(TestCase):
             with (
                 self.subTest(published=published),
                 patch(
-                    'automation.pull_request.remote_branch_tip',
+                    'automation.git.remote_branch_tip',
                     side_effect=('new-production', 'candidate', 'main'),
                 ),
-                patch('automation.pull_request.git', return_value=''),
-                patch('automation.pull_request.is_ancestor', return_value=False),
+                patch('automation.git.run_bytes', return_value=b''),
+                patch('automation.git.is_ancestor', return_value=False),
                 patch(
                     'automation.pull_request.is_release_published',
                     return_value=published,
@@ -1731,11 +1726,11 @@ class MergeRequestTests(TestCase):
             with (
                 self.subTest(head=head, base=base),
                 patch(
-                    'automation.pull_request.remote_branch_tip',
+                    'automation.git.remote_branch_tip',
                     return_value='production',
                 ),
-                patch('automation.pull_request.git'),
-                patch('automation.pull_request.is_ancestor', return_value=True),
+                patch('automation.git.run_bytes'),
+                patch('automation.git.is_ancestor', return_value=True),
                 patch(
                     'automation.pull_request.is_release_published',
                     side_effect=(False, True),
@@ -1765,7 +1760,7 @@ class MergeRequestTests(TestCase):
         ):
             with (
                 self.subTest(previous=previous, tag=tag),
-                patch('automation.pull_request.git') as git,
+                patch('automation.git.run_bytes') as git,
             ):
                 push_branch('release/stable', previous, tag)
                 git.assert_called_once_with(
@@ -1788,7 +1783,10 @@ class MergeRequestTests(TestCase):
         ):
             with (
                 self.subTest(expected=expected, outputs=outputs),
-                patch('automation.pull_request.git', side_effect=outputs),
+                patch(
+                    'automation.git.run_bytes',
+                    side_effect=[value.encode() for value in outputs],
+                ),
                 self.assertRaisesRegex(ValueError, message),
             ):
                 fetch_proposed_merge(23, 'base', 'head', expected)
@@ -1964,13 +1962,11 @@ class MergeRequestTests(TestCase):
             patch('automation.pull_request.github_api', return_value=user),
             patch('automation.pull_request.fetch_proposed_merge'),
             patch('automation.pull_request.verify_transition'),
-            patch(
-                'automation.pull_request.remote_branch_tip', return_value='production'
-            ),
+            patch('automation.git.remote_branch_tip', return_value='production'),
             patch(
                 'automation.pull_request.revision_version', return_value='0.3.0'
             ) as version,
-            patch('automation.pull_request.git', return_value='- change') as git,
+            patch('automation.git.run_bytes', return_value=b'- change') as git,
             patch('automation.pull_request.push_branch'),
         ):
             merge_pull_request({'comment': {'user': user}})
@@ -2014,18 +2010,18 @@ class MergeRequestTests(TestCase):
                     patch(
                         'automation.pull_request.github_api', return_value=author
                     ) as api,
-                    patch('automation.pull_request.git') as git,
+                    patch('automation.git.run_bytes') as git,
                 ):
                     git.side_effect = (
-                        '',
-                        'merge',
-                        'base head',
-                        '- change',
-                        '',
-                        '',
-                        'tree',
-                        'tree',
-                        '',
+                        b'',
+                        b'merge',
+                        b'base head',
+                        b'- change',
+                        b'',
+                        b'',
+                        b'tree',
+                        b'tree',
+                        b'',
                     )
                     merge_pull_request(event)
                     args = git.call_args_list[5].args

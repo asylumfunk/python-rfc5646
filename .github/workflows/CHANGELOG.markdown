@@ -33,6 +33,9 @@ including all breaking changes.
 
 ### Changed
 
+- Share Git commands and repository queries across release and pull request
+  automation. Preserve whitespace in Git output and redact credentials from
+  remote diagnostics.
 - Move automation tests from `src/tests/` to `src/automation/tests/`.
   Select them by their new paths or by dotted names under `automation.tests`.
 - Run release and pull request commands as `automation.release` and
@@ -54,6 +57,11 @@ including all breaking changes.
 - Use explicit conditionals throughout the library, data refresh tools,
   release automation, and tests. Document the exceptions for comprehensions
   and generator expressions in `AGENTS.md`.
+
+### Fixed
+
+- Configure a commit identity in each temporary Git checkout so the checkout
+  tests run on CI workers without a Git user name or email.
 
 ## [0.8.0] - 2026-12-28
 

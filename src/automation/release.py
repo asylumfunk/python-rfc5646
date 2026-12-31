@@ -19,6 +19,8 @@ from urllib.error import URLError
 from urllib.parse import quote
 from urllib.request import urlopen
 
+from automation import git
+
 VERSION_COMPONENT_PATTERN = r'(0|[1-9][0-9]*)'
 VERSION_PATTERN = (
     rf'{VERSION_COMPONENT_PATTERN}\.{VERSION_COMPONENT_PATTERN}'
@@ -54,11 +56,6 @@ DATA_REFRESH_BODY = (
     'Update tracked reference snapshots and licensing metadata '
     'using `make refresh.data`.'
 )
-BRANCH_REF_FORMAT = 'refs/heads/{branch}'
-TAG_REF_FORMAT = 'refs/tags/{tag}'
-TAG_COMMIT_REF_FORMAT = 'refs/tags/{tag}^{{commit}}'
-TAG_REVISION_RANGE_FORMAT = 'refs/tags/{tag}..{revision}'
-REMOTE_BRANCH_REF_FORMAT = 'origin/{branch}'
 VERSION_TAG_FORMAT = 'v{version}'
 VERSION_TAG_PATTERN = rf'v{VERSION_PATTERN}'
 PULL_REQUEST_MERGE_REF_FORMAT = 'refs/pull/{number}/merge'
@@ -140,39 +137,6 @@ def classify_transition(pr: dict) -> ReleaseTransition | None:
     return None
 
 
-def git(*args: str, remote: bool = False) -> bytes:
-    """
-    Return Git output, using job credentials for remote operations in CI.
-    """
-    options = ()
-    if remote and os.environ.get('GITHUB_ACTIONS') == 'true':
-        options = (
-            '-c',
-            'credential.helper=',
-            '-c',
-            'credential.helper=!gh auth git-credential',
-        )
-    return subprocess.check_output(('git', *options, *args))
-
-
-def git_text(*args: str, remote: bool = False) -> str:
-    """
-    Return Git output as stripped text for command and reference lookups.
-    """
-    return git(*args, remote=remote).decode().strip()
-
-
-def git_succeeds(*args: str) -> bool:
-    """
-    Interpret Git predicate status, distinguishing false from command errors.
-    """
-    command = ('git', *args)
-    result = subprocess.run(command, check=False)
-    if result.returncode not in (0, 1):
-        raise subprocess.CalledProcessError(result.returncode, command)
-    return result.returncode == 0
-
-
 def project_version(document: dict[str, object]) -> str:
     """
     Read and validate the version in parsed project metadata.
@@ -192,7 +156,7 @@ def revision_version(ref: str) -> str:
     Read package version metadata from a Git revision.
     """
     return project_version(
-        tomllib.loads(git('show', f'{ref}:{PROJECT_METADATA_PATH}').decode())
+        tomllib.loads(git.read_text('show', f'{ref}:{PROJECT_METADATA_PATH}'))
     )
 
 
@@ -201,17 +165,17 @@ def is_release_published(production: str) -> bool:
     Confirm the tagged production version has both distributions on PyPI.
     """
     document = tomllib.loads(
-        git('show', f'{production}:{PROJECT_METADATA_PATH}').decode()
+        git.read_text('show', f'{production}:{PROJECT_METADATA_PATH}')
     )
     version = project_version(document)
     name = document['project']['name']
-    ref = TAG_REF_FORMAT.format(tag=VERSION_TAG_FORMAT.format(version=version))
+    ref = git.TAG_REF_FORMAT.format(tag=VERSION_TAG_FORMAT.format(version=version))
     peeled = f'{ref}^{{}}'
     refs = {
         branch: revision
         for revision, branch in (
             line.split('\t', 1)
-            for line in git_text(
+            for line in git.read_text(
                 'ls-remote', '--tags', 'origin', ref, peeled, remote=True
             ).splitlines()
         )
@@ -294,7 +258,7 @@ def release_notes(tag: str, ref: str = 'HEAD') -> str:
     """
     if not re.fullmatch(VERSION_TAG_PATTERN, tag):
         raise ValueError(f'Invalid release tag: {tag}')
-    text = git('show', f'{ref}:{CHANGELOG_PATH}').decode()
+    text = git.read_text('show', f'{ref}:{CHANGELOG_PATH}')
     _, _, sections = parse_changelog(text)
     entries = [section for section in sections if section['version'] == tag[1:]]
     if len(entries) != 1:
@@ -326,18 +290,16 @@ def resolve_release_commit(tag: str) -> str:
     if not re.fullmatch(VERSION_TAG_PATTERN, tag):
         raise ValueError('Set RELEASE_TAG to a stable tag such as v0.1.0.')
 
-    commit = git('rev-parse', '--verify', TAG_COMMIT_REF_FORMAT.format(tag=tag))
-    if commit != git('rev-parse', 'HEAD'):
+    revision = git.read_revision(
+        'rev-parse', '--verify', git.TAG_COMMIT_REF_FORMAT.format(tag=tag)
+    )
+    if revision != git.read_revision('rev-parse', 'HEAD'):
         raise ValueError(f'{tag} must point to HEAD.')
 
-    revision = commit.decode().strip()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
-        git(
-            'merge-base',
-            '--is-ancestor',
-            revision,
-            REMOTE_BRANCH_REF_FORMAT.format(branch=PRODUCTION_BRANCH),
-        )
+        production = git.REMOTE_BRANCH_REF_FORMAT.format(branch=PRODUCTION_BRANCH)
+        if not git.is_ancestor(revision, production):
+            raise ValueError(f"Tag '{tag}' must be reachable from {production}.")
     if revision_version(revision) != tag[1:]:
         raise ValueError(f'{tag} must match the tagged pyproject.toml version.')
     return revision
@@ -357,21 +319,19 @@ def get_release_history(ref: str = 'HEAD') -> tuple[str, list[str]]:
     """
     Find the highest reachable stable tag and all commits after it.
     """
-    revision = (
-        git('rev-parse', '--verify', '--end-of-options', f'{ref}^{{commit}}')
-        .decode()
-        .strip()
+    revision = git.read_revision(
+        'rev-parse', '--verify', '--end-of-options', f'{ref}^{{commit}}'
     )
-    tags = git('tag', '--merged', revision).decode().splitlines()
+    tags = git.read_text('tag', '--merged', revision).splitlines()
     stable = [tag for tag in tags if re.fullmatch(VERSION_TAG_PATTERN, tag)]
     tag = max(stable, key=lambda item: parse_version(item[1:]), default='')
     if tag:
-        selection = TAG_REVISION_RANGE_FORMAT.format(tag=tag, revision=revision)
+        selection = git.TAG_REVISION_RANGE_FORMAT.format(tag=tag, revision=revision)
         version = tag[1:]
     else:
         selection = revision
         version = '0.0.0'
-    messages = git('log', '-z', '--format=%B', selection).decode().split('\0')
+    messages = git.read_text('log', '-z', '--format=%B', selection).split('\0')
     return version, [message for message in messages if message.strip()]
 
 
@@ -711,7 +671,7 @@ def reconcile_release_metadata(production: str, target: str, candidate: bool) ->
     """
 
     def snapshot(ref: str, path: Path) -> str:
-        return git('show', f'{ref}:{path}').decode()
+        return git.read_text('show', f'{ref}:{path}')
 
     current = revision_version(production)
     pending = revision_version(target)
@@ -732,10 +692,10 @@ def reconcile_release_metadata(production: str, target: str, candidate: bool) ->
         changelogs[path] = reconcile_changelog(
             published, destination, pending, candidate
         )
-    conflicts = git('diff', '--name-only', '--diff-filter=U').decode().splitlines()
+    conflicts = git.read_text('diff', '--name-only', '--diff-filter=U').splitlines()
     if str(PROJECT_METADATA_PATH) in conflicts:
         # Merge non-version changes normally after normalizing the version field.
-        base = git('merge-base', production, target).decode().strip()
+        base = git.read_revision('merge-base', production, target)
 
         def normalized(ref: str) -> str:
             return replace_project_version(
@@ -926,7 +886,7 @@ def main() -> None:
 
             prepare_candidate(arguments.mode, arguments.minimum_version)
         elif command == ReleaseCommand.VALIDATE_REVISION:
-            commit = git_text(
+            commit = git.read_revision(
                 'rev-parse',
                 '--verify',
                 '--end-of-options',

@@ -190,6 +190,13 @@ concurrent changes.
     PYTHONPATH=src .venv/bin/python -B -m automation.pull_request --help
     ```
 
+    Repository tools can import `automation.git` independently of the release
+    and pull request commands. Use `run_bytes` for binary data, `read_text` for
+    exact file and message contents, and `read_revision` for trimmed revision
+    output. Predicate queries distinguish a negative result from a Git error.
+    Pass `remote=True` for operations against `origin` to enable the CI
+    credential helper in GitHub Actions and redact credentials in diagnostics.
+
 - Develop and submit a feature PR.
 
     ```sh

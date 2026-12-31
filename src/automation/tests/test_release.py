@@ -96,7 +96,7 @@ class ReleaseTests(unittest.TestCase):
             with (
                 self.subTest(files=files),
                 patch(
-                    'automation.release.git',
+                    'automation.git.run_bytes',
                     side_effect=(
                         b'[project]\nname="rfc5646"\nversion="1.2.3"',
                         b'annotation\trefs/tags/v1.2.3\ncommit\trefs/tags/v1.2.3^{}\n',
@@ -120,7 +120,7 @@ class ReleaseTests(unittest.TestCase):
             with (
                 self.subTest(refs=refs),
                 patch(
-                    'automation.release.git',
+                    'automation.git.run_bytes',
                     side_effect=(b'[project]\nname="rfc5646"\nversion="1.2.3"', refs),
                 ),
                 patch('automation.release.urlopen') as request,
@@ -137,7 +137,7 @@ class ReleaseTests(unittest.TestCase):
             with (
                 self.subTest(code=code),
                 patch(
-                    'automation.release.git',
+                    'automation.git.run_bytes',
                     side_effect=(
                         b'[project]\nname="rfc5646"\nversion="1.2.3"',
                         b'commit\trefs/tags/v1.2.3\n',
@@ -164,7 +164,7 @@ class ReleaseTests(unittest.TestCase):
             with (
                 self.subTest(response=response),
                 patch(
-                    'automation.release.git',
+                    'automation.git.run_bytes',
                     side_effect=(
                         b'[project]\nname="rfc5646"\nversion="1.2.3"',
                         b'commit\trefs/tags/v1.2.3\n',
@@ -178,55 +178,6 @@ class ReleaseTests(unittest.TestCase):
                 else:
                     request.return_value = response
                 release.is_release_published('commit')
-
-    def test_git_uses_ci_credentials_for_remote_operations(self) -> None:
-        """
-        Apply the CI credential helper only to remote calls and preserve output.
-        """
-        for actions, remote in (
-            ('true', True),
-            ('true', False),
-            ('false', True),
-        ):
-            with (
-                self.subTest(actions=actions, remote=remote),
-                patch.dict('os.environ', {'GITHUB_ACTIONS': actions}),
-                patch(
-                    'automation.release.subprocess.check_output',
-                    return_value=b' output\n',
-                ) as command,
-            ):
-                self.assertEqual(release.git('show', remote=remote), b' output\n')
-                self.assertEqual(release.git_text('show', remote=remote), 'output')
-                options = ()
-                if actions == 'true' and remote:
-                    options = (
-                        '-c',
-                        'credential.helper=',
-                        '-c',
-                        'credential.helper=!gh auth git-credential',
-                    )
-                command.assert_called_with(('git', *options, 'show'))
-
-    def test_git_predicate_distinguishes_command_errors(self) -> None:
-        """
-        Only statuses zero and one are valid predicate results.
-        """
-        for status in (0, 1, 128):
-            with (
-                self.subTest(status=status),
-                patch(
-                    'automation.release.subprocess.run',
-                    return_value=subprocess.CompletedProcess(('git', 'diff'), status),
-                ),
-            ):
-                if status == 128:
-                    with self.assertRaises(subprocess.CalledProcessError):
-                        release.git_succeeds('diff', '--quiet')
-                else:
-                    self.assertEqual(
-                        release.git_succeeds('diff', '--quiet'), status == 0
-                    )
 
     def test_release_command_dispatch(self) -> None:
         """
@@ -274,7 +225,7 @@ class ReleaseTests(unittest.TestCase):
         with (
             patch('sys.argv', ['release.py', 'validate-revision', 'pinned-head']),
             patch(
-                'automation.release.git_text', return_value='resolved-sha'
+                'automation.git.read_revision', return_value='resolved-sha'
             ) as resolve,
             patch(
                 'automation.release.revision_version', return_value='1.2.3'
@@ -346,7 +297,7 @@ class ReleaseTests(unittest.TestCase):
                     '[0.2.0]: https://example.com/repo/releases/tag/v0.2.0\n'
                 )
             )
-            with patch('automation.release.git', return_value=text.encode()):
+            with patch('automation.git.run_bytes', return_value=text.encode()):
                 self.assertEqual(
                     release.release_notes('v0.3.0'),
                     '### Changed\n\n- Locale support with\n  continued text.',
@@ -474,7 +425,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn('- fix(ci): bug', text)
             self.assertIn('- ci!: incompatible', text)
             self.assertIn('- ci: change', text)
-            with patch('automation.release.git', return_value=text.encode()):
+            with patch('automation.git.run_bytes', return_value=text.encode()):
                 self.assertNotIn('refactor(skill)', release.release_notes('v0.1.0'))
                 self.assertNotIn(
                     'refactor(skill)', release.format_tag_message('v0.1.0')
@@ -515,14 +466,16 @@ class ReleaseTests(unittest.TestCase):
             '### Fixed\n\n- Validation.\n\n'
             '## [0.2.0] - 2026-12-19\n\n- Older release.\n'
         )
-        with patch('automation.release.git', return_value=changelog.encode()) as git:
+        with patch('automation.git.run_bytes', return_value=changelog.encode()) as git:
             self.assertEqual(
                 release.format_tag_message('v0.3.0', 'production'),
                 'chore(release): v0.3.0\n\nAdded\n=====\n'
                 '- Locale support with\n  continued text.\n\n'
                 'Fixed\n=====\n- Validation.',
             )
-        git.assert_called_once_with('show', 'production:CHANGELOG.markdown')
+        git.assert_called_once_with(
+            'show', 'production:CHANGELOG.markdown', remote=False
+        )
 
     def test_tag_message_last_release_excludes_links(self) -> None:
         """
@@ -532,7 +485,7 @@ class ReleaseTests(unittest.TestCase):
             '## [0.1.0] - 2026-12-19\n\n- Initial release.\n\n'
             '[0.1.0]: https://example.com/releases/v0.1.0\n'
         )
-        with patch('automation.release.git', return_value=changelog.encode()):
+        with patch('automation.git.run_bytes', return_value=changelog.encode()):
             self.assertEqual(
                 release.format_tag_message('v0.1.0'),
                 'chore(release): v0.1.0\n\n- Initial release.',
@@ -546,7 +499,7 @@ class ReleaseTests(unittest.TestCase):
         for changelog in ('## [Unreleased]\n', entry + entry):
             with (
                 self.subTest(changelog=changelog),
-                patch('automation.release.git', return_value=changelog.encode()),
+                patch('automation.git.run_bytes', return_value=changelog.encode()),
                 self.assertRaisesRegex(ValueError, 'exactly one changelog entry'),
             ):
                 release.format_tag_message('v0.3.0')
@@ -557,19 +510,18 @@ class ReleaseTests(unittest.TestCase):
                 b'commit\n',
                 b'commit\n',
             ]
-            if actions == 'true':
-                outputs.append(b'')
             outputs.append(b'[project]\nversion = "0.1.0"\n')
             with (
                 self.subTest(actions=actions),
                 patch.dict('os.environ', {'GITHUB_ACTIONS': actions}),
-                patch('automation.release.git', side_effect=outputs) as git,
+                patch('automation.git.is_ancestor', return_value=True) as ancestor,
+                patch('automation.git.run_bytes', side_effect=outputs) as git,
             ):
                 self.assertEqual(release.resolve_release_commit('v0.1.0'), 'commit')
                 if actions == 'true':
-                    git.assert_any_call(
-                        'merge-base', '--is-ancestor', 'commit', 'origin/release/stable'
-                    )
+                    ancestor.assert_called_once_with('commit', 'origin/release/stable')
+                else:
+                    ancestor.assert_not_called()
                 self.assertEqual(git.call_count, len(outputs))
 
     def test_ci_rejects_tag_outside_production(self) -> None:
@@ -579,14 +531,14 @@ class ReleaseTests(unittest.TestCase):
         with (
             patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}),
             patch(
-                'automation.release.git',
+                'automation.git.run_bytes',
                 side_effect=[
                     b'commit',
                     b'commit',
-                    subprocess.CalledProcessError(1, 'git merge-base'),
                 ],
             ),
-            self.assertRaises(subprocess.CalledProcessError),
+            patch('automation.git.is_ancestor', return_value=False),
+            self.assertRaisesRegex(ValueError, 'reachable'),
         ):
             release.resolve_release_commit('v0.1.0')
 
@@ -604,7 +556,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_tag_at_another_commit(self) -> None:
         with patch(
-            'automation.release.git',
+            'automation.git.run_bytes',
             side_effect=[
                 b'tag',
                 b'head',
@@ -619,13 +571,12 @@ class ReleaseTests(unittest.TestCase):
                 b'commit',
                 b'commit',
             ]
-            if actions == 'true':
-                outputs.append(b'')
             outputs.append(b'[project]\nversion = "0.2.0"\n')
             with (
                 self.subTest(actions=actions),
                 patch.dict('os.environ', {'GITHUB_ACTIONS': actions}),
-                patch('automation.release.git', side_effect=outputs),
+                patch('automation.git.is_ancestor', return_value=True),
+                patch('automation.git.run_bytes', side_effect=outputs),
                 self.assertRaisesRegex(ValueError, 'must match'),
             ):
                 release.resolve_release_commit('v0.1.0')
@@ -811,7 +762,7 @@ class VersionTests(unittest.TestCase):
                 'target:.github/workflows/CHANGELOG.markdown': ci_destination.encode(),
             }
 
-            def run_git(command: str, *args: str) -> bytes:
+            def run_git(command: str, *args: str, remote: bool = False) -> bytes:
                 """
                 Return the requested changelog snapshot for git show.
                 """
@@ -823,7 +774,7 @@ class VersionTests(unittest.TestCase):
                 self.subTest(candidate=candidate, pending=pending),
                 tempfile.TemporaryDirectory() as temporary,
                 chdir(temporary),
-                patch('automation.release.git', side_effect=run_git),
+                patch('automation.git.run_bytes', side_effect=run_git),
                 patch(
                     'automation.release.revision_version',
                     side_effect=(
@@ -880,8 +831,8 @@ class VersionTests(unittest.TestCase):
                     tempfile.TemporaryDirectory() as temporary,
                     chdir(temporary),
                     patch(
-                        'automation.release.git',
-                        side_effect=lambda *args: snapshots[args[1]],
+                        'automation.git.run_bytes',
+                        side_effect=lambda *args, **kwargs: snapshots[args[1]],
                     ),
                     patch('automation.release.revision_version', return_value='1.1.0'),
                 ):
@@ -914,7 +865,7 @@ class VersionTests(unittest.TestCase):
             'target:CHANGELOG.markdown': notes,
         }
 
-        def git(*args: str) -> bytes:
+        def git(*args: str, remote: bool = False) -> bytes:
             if args[0] == 'show':
                 return snapshots[args[1].replace('.github/workflows/', '')]
             if args[0] == 'diff':
@@ -932,7 +883,7 @@ class VersionTests(unittest.TestCase):
                 self.subTest(status=status, merged=merged),
                 tempfile.TemporaryDirectory() as temporary,
                 chdir(temporary),
-                patch('automation.release.git', side_effect=git),
+                patch('automation.git.run_bytes', side_effect=git),
                 patch(
                     'automation.release.subprocess.run',
                     return_value=subprocess.CompletedProcess(
@@ -999,6 +950,7 @@ class VersionTests(unittest.TestCase):
         for filename in (
             'Makefile',
             'src/automation/__init__.py',
+            'src/automation/git.py',
             'src/automation/release.py',
         ):
             shutil.copyfile(root / filename, repo / filename)

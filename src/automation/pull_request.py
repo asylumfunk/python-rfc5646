@@ -18,7 +18,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
-from automation.release import BRANCH_REF_FORMAT
+from automation import git
 from automation.release import CANDIDATE_BRANCH
 from automation.release import CHANGELOG_PATH
 from automation.release import CI_CHANGELOG_PATH
@@ -44,15 +44,12 @@ from automation.release import SYNC_BRANCH
 from automation.release import SYNC_BRANCH_PREFIX
 from automation.release import SYNC_PR_BODY
 from automation.release import SYNC_PR_TITLE_SUFFIX_FORMAT
-from automation.release import TAG_REF_FORMAT
 from automation.release import TEST_WORKFLOW_TITLE_FORMAT
 from automation.release import VERSION_TAG_FORMAT
 from automation.release import ReleaseTransition
 from automation.release import VersionBumpMode
 from automation.release import classify_transition
 from automation.release import format_tag_message
-from automation.release import git_succeeds
-from automation.release import git_text as git
 from automation.release import is_release_published
 from automation.release import parse_version
 from automation.release import prepare_release_metadata
@@ -189,13 +186,6 @@ def require_environment(*names: str) -> None:
             raise ValueError(f'Set {name} to a non-blank value.')
 
 
-def diff_is_empty(*args: str) -> bool:
-    """
-    Check whether a Git diff is empty.
-    """
-    return git_succeeds('diff', '--quiet', *args)
-
-
 def submit_prepared_changes(operation: PullRequestCommand) -> None:
     """
     Compare prepared changes with the open PR and publish eligible updates.
@@ -214,11 +204,11 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
     body = DATA_REFRESH_BODY
     paths = DATA_REFRESH_PATHS
     stage = ('add', '-u', '--', *paths)
-    if not diff_is_empty('--cached'):
+    if not git.diff_is_empty('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
-    unchanged = diff_is_empty('--', *paths)
+    unchanged = git.diff_is_empty('--', *paths)
     base = os.environ['BASE_BRANCH']
-    previous = remote_branch_tip(branch)
+    previous = git.remote_branch_tip(branch)
     if unchanged and not previous:
         print('Prepared files are unchanged.')
         return
@@ -226,43 +216,23 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
     if existing_pr and not previous:
         raise ValueError('The open pull request has no remote branch.')
     if previous:
-        base_tip = remote_branch_tip(base)
-        git('fetch', '--no-tags', 'origin', previous, base_tip, remote=True)
-        pending = not is_ancestor(previous, base_tip) and not diff_is_empty(
+        base_tip = git.remote_branch_tip(base)
+        git.run_bytes('fetch', '--no-tags', 'origin', previous, base_tip, remote=True)
+        pending = not git.is_ancestor(previous, base_tip) and not git.diff_is_empty(
             base_tip, previous, '--', *paths
         )
-        if unchanged or diff_is_empty(previous, '--', *paths):
+        if unchanged or git.diff_is_empty(previous, '--', *paths):
             if pending:
-                if remote_branch_tip(branch) != previous:
+                if git.remote_branch_tip(branch) != previous:
                     raise ValueError('Refresh branch changed. Retry submission.')
                 ensure_pull_request(branch, base, message, body)
             return
-    git(*stage)
-    if diff_is_empty('--cached'):
+    git.run_bytes(*stage)
+    if git.diff_is_empty('--cached'):
         return
     commit_automation_changes(message)
     push_branch(branch, previous)
     ensure_pull_request(branch, base, message, body)
-
-
-def is_ancestor(old: str, new: str) -> bool:
-    """
-    Check whether a revision is included in another revision.
-    """
-    return git_succeeds('merge-base', '--is-ancestor', old, new)
-
-
-def remote_branch_tip(branch: str) -> str:
-    """
-    Resolve the remote branch tip, if present.
-    """
-    return git(
-        'ls-remote',
-        '--refs',
-        'origin',
-        BRANCH_REF_FORMAT.format(branch=branch),
-        remote=True,
-    ).split('\t')[0]
 
 
 def push_branch(
@@ -271,15 +241,15 @@ def push_branch(
     """
     Push HEAD, optionally comparing the remote tip and publishing a tag atomically.
     """
-    ref = BRANCH_REF_FORMAT.format(branch=branch)
+    ref = git.BRANCH_REF_FORMAT.format(branch=branch)
     options = []
     refs = [f'HEAD:{ref}']
     if tag is not None:
         options.append('--atomic')
-        refs.append(TAG_REF_FORMAT.format(tag=tag))
+        refs.append(git.TAG_REF_FORMAT.format(tag=tag))
     if previous is not None:
         options.append(f'--force-with-lease={ref}:{previous}')
-    git('push', *options, 'origin', *refs, remote=True)
+    git.run_bytes('push', *options, 'origin', *refs, remote=True)
 
 
 def create_pull_request(head: str, base: str, title: str, body: str) -> None:
@@ -387,32 +357,32 @@ def check_nomination_eligibility() -> NominationEligibility:
     """
     Determine whether to prepare, recover or defer a regular release candidate.
     """
-    if not diff_is_empty('--cached'):
+    if not git.diff_is_empty('--cached'):
         raise ValueError('The pull request publisher requires an empty staging area.')
-    production = remote_branch_tip(PRODUCTION_BRANCH)
-    candidate = remote_branch_tip(CANDIDATE_BRANCH)
+    production = git.remote_branch_tip(PRODUCTION_BRANCH)
+    candidate = git.remote_branch_tip(CANDIDATE_BRANCH)
     if not production or not candidate:
         raise ValueError('Initialize release branches from the latest published tag.')
-    git('fetch', 'origin', production, candidate, remote=True)
-    if not is_ancestor(candidate, production):
+    git.run_bytes('fetch', 'origin', production, candidate, remote=True)
+    if not git.is_ancestor(candidate, production):
         print('Preserving active release candidate.')
         return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, '')
-    previous = remote_branch_tip(NOMINATION_BRANCH)
+    previous = git.remote_branch_tip(NOMINATION_BRANCH)
     existing = find_open_pull_requests(NOMINATION_BRANCH, CANDIDATE_BRANCH)
     if existing:
         if previous:
-            git('fetch', 'origin', previous, remote=True)
+            git.run_bytes('fetch', 'origin', previous, remote=True)
             update_pull_request_title(
                 existing, release_pr_title(ReleaseTransition.NOMINATE, previous)
             )
         print('Preserving active nomination PR.')
         return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, '')
     if previous:
-        git('fetch', 'origin', previous, remote=True)
-        if not is_ancestor(previous, candidate):
+        git.run_bytes('fetch', 'origin', previous, remote=True)
+        if not git.is_ancestor(previous, candidate):
             print('Recovering a previously prepared nomination.')
             return NominationEligibility(ReleaseEligibilityStatus.RECOVER, previous)
-    if not is_ancestor(production, 'HEAD'):
+    if not git.is_ancestor(production, 'HEAD'):
         print('Waiting for production reconciliation before nomination.')
         return NominationEligibility(ReleaseEligibilityStatus.BLOCKED, previous)
     return NominationEligibility(ReleaseEligibilityStatus.READY, previous)
@@ -424,20 +394,20 @@ def check_hotfix_eligibility(hotfix: str) -> HotfixEligibility | None:
     """
     if not hotfix.startswith(HOTFIX_BRANCH_PREFIX):
         raise ValueError('Invalid hotfix branch.')
-    if not diff_is_empty('--cached'):
+    if not git.diff_is_empty('--cached'):
         raise ValueError('The staging area must be empty.')
-    head = git('rev-parse', 'HEAD')
-    production = remote_branch_tip(PRODUCTION_BRANCH)
+    head = git.read_revision('rev-parse', 'HEAD')
+    production = git.remote_branch_tip(PRODUCTION_BRANCH)
     if not production:
         raise ValueError('Initialize release branches from the latest published tag.')
-    git('fetch', 'origin', production, remote=True)
-    if not is_ancestor(production, head):
+    git.run_bytes('fetch', 'origin', production, remote=True)
+    if not git.is_ancestor(production, head):
         print('Integrate current production before preparing the hotfix.')
         return None
-    previous = remote_branch_tip(hotfix)
+    previous = git.remote_branch_tip(hotfix)
     if previous:
-        git('fetch', 'origin', previous, remote=True)
-        if not is_ancestor(previous, head) and not is_generated_preparation(
+        git.run_bytes('fetch', 'origin', previous, remote=True)
+        if not git.is_ancestor(previous, head) and not is_generated_preparation(
             previous, head
         ):
             print('Include existing remote hotfix changes before preparation.')
@@ -451,15 +421,17 @@ def is_generated_preparation(revision: str, parent: str) -> bool:
     """
     if len(parent.split()) != 1:
         return False
-    author, committer, subject, parents = git(
-        'show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision
-    ).split('\n', 3)
+    author, committer, subject, parents = (
+        git.read_text('show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision)
+        .removesuffix('\n')
+        .split('\n', 3)
+    )
     if parents != parent or (author, committer) not in (
         (BOT_EMAIL, BOT_EMAIL),
         automation_emails(),
     ):
         return False
-    paths = set(git('diff', '--name-only', parent, revision).splitlines())
+    paths = set(git.read_text('diff', '--name-only', parent, revision).splitlines())
     if not paths or not paths <= {
         str(PROJECT_METADATA_PATH),
         str(CHANGELOG_PATH),
@@ -488,15 +460,15 @@ def validate_candidate_metadata(production: str, ref: str | None = None) -> bool
     if parse_version(value) <= parse_version(current):
         raise ValueError('Production version must increase.')
     root, ci = (
-        git('show', f'{ref}:{path}') if ref else path.read_text()
+        git.read_text('show', f'{ref}:{path}') if ref else path.read_text()
         for path in (CHANGELOG_PATH, CI_CHANGELOG_PATH)
     )
     validate_changelogs(value, root, ci)
-    if git(
+    if git.read_text(
         'ls-remote',
         '--refs',
         'origin',
-        TAG_REF_FORMAT.format(tag=VERSION_TAG_FORMAT.format(version=value)),
+        git.TAG_REF_FORMAT.format(tag=VERSION_TAG_FORMAT.format(version=value)),
         remote=True,
     ):
         raise ValueError('Release tag already exists.')
@@ -515,10 +487,10 @@ def capture_submission_context(branch: str) -> SubmissionContext:
     else:
         base = PRODUCTION_BRANCH
     context = SubmissionContext(
-        head=git('rev-parse', 'HEAD'),
-        production=remote_branch_tip(PRODUCTION_BRANCH),
-        base=remote_branch_tip(base),
-        target=remote_branch_tip(branch),
+        head=git.read_revision('rev-parse', 'HEAD'),
+        production=git.remote_branch_tip(PRODUCTION_BRANCH),
+        base=git.remote_branch_tip(base),
+        target=git.remote_branch_tip(branch),
         branch=branch,
     )
     return context
@@ -549,7 +521,7 @@ def check_release_eligibility(branch: str) -> SubmissionEligibility:
                     context.head == context.target
                     and is_generated_preparation(
                         context.target,
-                        git('show', '-s', '--format=%P', context.target),
+                        git.read_revision('show', '-s', '--format=%P', context.target),
                     )
                 )
             )
@@ -596,9 +568,7 @@ def working_tree_fingerprint() -> str:
     """
     Identify tracked working-tree changes without staging them.
     """
-    digest = hashlib.sha256(
-        subprocess.check_output(('git', 'diff', '--binary', 'HEAD', '--'))
-    )
+    digest = hashlib.sha256(git.run_bytes('diff', '--binary', 'HEAD', '--'))
     for path in (PROJECT_METADATA_PATH, CHANGELOG_PATH, CI_CHANGELOG_PATH):
         if path.exists():
             digest.update(b'present')
@@ -631,7 +601,7 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
         }
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory) / 'candidate'
-            git('worktree', 'add', '--detach', str(checkout), context.head)
+            git.run_bytes('worktree', 'add', '--detach', str(checkout), context.head)
             try:
                 with chdir(checkout):
                     for path, content in originals.items():
@@ -642,13 +612,13 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
                             path.write_bytes(content)
                     prepare_release_metadata(mode, minimum)
                     if validate_candidate_metadata(production):
-                        if not diff_is_empty(
+                        if not git.diff_is_empty(
                             '--',
                             str(PROJECT_METADATA_PATH),
                             str(CHANGELOG_PATH),
                             str(CI_CHANGELOG_PATH),
                         ):
-                            git(
+                            git.run_bytes(
                                 'add',
                                 '--',
                                 str(PROJECT_METADATA_PATH),
@@ -660,9 +630,9 @@ def prepare_candidate(mode: VersionBumpMode, minimum: str | None = None) -> None
                                     version=working_tree_version()
                                 )
                             )
-                        commit = git('rev-parse', 'HEAD')
+                        commit = git.read_revision('rev-parse', 'HEAD')
             finally:
-                git('worktree', 'remove', '--force', str(checkout))
+                git.run_bytes('worktree', 'remove', '--force', str(checkout))
     if commit:
         validate_candidate_metadata(production, commit)
         validate_distributions(revision_version(commit), commit)
@@ -752,8 +722,8 @@ def submit_candidate(branch: str) -> None:
     if capture_submission_context(branch) != context:
         raise ValueError('Release revisions changed before submission.')
     if commit != previous:
-        target_ref = BRANCH_REF_FORMAT.format(branch=branch)
-        git(
+        target_ref = git.BRANCH_REF_FORMAT.format(branch=branch)
+        git.run_bytes(
             'push',
             f'--force-with-lease={target_ref}:{previous}',
             'origin',
@@ -767,9 +737,9 @@ def submit_candidate(branch: str) -> None:
         base = PRODUCTION_BRANCH
         transition = ReleaseTransition.ESCALATE
     if (
-        remote_branch_tip(branch) != commit
-        or remote_branch_tip(PRODUCTION_BRANCH) != context.production
-        or remote_branch_tip(base) != context.base
+        git.remote_branch_tip(branch) != commit
+        or git.remote_branch_tip(PRODUCTION_BRANCH) != context.production
+        or git.remote_branch_tip(base) != context.base
     ):
         raise ValueError('Release revisions changed before pull request creation.')
     ensure_pull_request(
@@ -823,8 +793,10 @@ def automation_emails() -> tuple[str, str]:
         email = identity[-1].removeprefix('user.email=')
         return email, email
     return (
-        git('var', 'GIT_AUTHOR_IDENT').rpartition('<')[2].partition('>')[0],
-        git('var', 'GIT_COMMITTER_IDENT').rpartition('<')[2].partition('>')[0],
+        git.read_text('var', 'GIT_AUTHOR_IDENT').rpartition('<')[2].partition('>')[0],
+        git.read_text('var', 'GIT_COMMITTER_IDENT')
+        .rpartition('<')[2]
+        .partition('>')[0],
     )
 
 
@@ -847,7 +819,7 @@ def commit_automation_changes(message: str) -> None:
     """
     Commit automation changes using the applicable Git identity.
     """
-    git(*automation_identity(), 'commit', '-m', message)
+    git.run_bytes(*automation_identity(), 'commit', '-m', message)
 
 
 def verify_transition(pr: dict, merge: str) -> None:
@@ -859,15 +831,15 @@ def verify_transition(pr: dict, merge: str) -> None:
         raise ValueError('Invalid release transition.')
     if kind is ReleaseTransition.DEVELOPMENT:
         return
-    production = remote_branch_tip(PRODUCTION_BRANCH)
-    git('fetch', 'origin', production, remote=True)
-    if kind is not ReleaseTransition.NOMINATE and not is_ancestor(
+    production = git.remote_branch_tip(PRODUCTION_BRANCH)
+    git.run_bytes('fetch', 'origin', production, remote=True)
+    if kind is not ReleaseTransition.NOMINATE and not git.is_ancestor(
         production, pr['head']['sha']
     ):
         raise ValueError('Integrate current production before merging this release PR.')
     if pr['head']['ref'].startswith(
         (SYNC_BRANCH_PREFIX, RECONCILE_BRANCH_PREFIX)
-    ) and not is_ancestor(pr['base']['sha'], pr['head']['sha']):
+    ) and not git.is_ancestor(pr['base']['sha'], pr['head']['sha']):
         raise ValueError('Refresh the integration PR from the current destination.')
     if kind in (
         ReleaseTransition.RECONCILE,
@@ -886,7 +858,7 @@ def require_clean_worktree() -> None:
     """
     Protect local changes before reconciliation uses the checkout.
     """
-    if git('--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all'):
+    if not git.is_worktree_clean():
         raise ValueError(
             'Reconciliation requires a clean working tree. '
             'Commit or stash changes (git stash -u) before retrying.'
@@ -899,15 +871,15 @@ def submit_release_pull_requests() -> None:
     """
     require_environment('GH_REPO')
     require_clean_worktree()
-    production = remote_branch_tip(PRODUCTION_BRANCH)
-    candidate = remote_branch_tip(CANDIDATE_BRANCH)
-    main = remote_branch_tip(MAIN_BRANCH)
+    production = git.remote_branch_tip(PRODUCTION_BRANCH)
+    candidate = git.remote_branch_tip(CANDIDATE_BRANCH)
+    main = git.remote_branch_tip(MAIN_BRANCH)
     if not all((production, candidate, main)):
         return
-    git('fetch', 'origin', production, candidate, main, remote=True)
-    reconciliation = not is_ancestor(production, main)
-    active_candidate = not is_ancestor(candidate, production)
-    synchronize = active_candidate and not is_ancestor(production, candidate)
+    git.run_bytes('fetch', 'origin', production, candidate, main, remote=True)
+    reconciliation = not git.is_ancestor(production, main)
+    active_candidate = not git.is_ancestor(candidate, production)
+    synchronize = active_candidate and not git.is_ancestor(production, candidate)
     if reconciliation or synchronize:
         if is_release_published(production):
             if reconciliation:
@@ -973,9 +945,11 @@ def is_generated_integration(revision: str) -> bool:
     """
     Recognize an automation-created integration merge without manual edits.
     """
-    author, committer, subject, parents = git(
-        'show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision
-    ).split('\n', 3)
+    author, committer, subject, parents = (
+        git.read_text('show', '-s', COMMIT_IDENTITY_LOG_FORMAT, revision)
+        .removesuffix('\n')
+        .split('\n', 3)
+    )
     if (author, committer) not in ((BOT_EMAIL, BOT_EMAIL), automation_emails()) or len(
         parents.split()
     ) != 2:
@@ -1000,13 +974,13 @@ def integrate_production(production: str, target: str, branch: str) -> None:
         name = RECONCILE_BRANCH
         transition = ReleaseTransition.RECONCILE
     check_integration_pull_request(branch, name)
-    previous = remote_branch_tip(name)
+    previous = git.remote_branch_tip(name)
     refresh = True
     if previous:
-        git('fetch', 'origin', previous, remote=True)
-        if is_ancestor(production, previous) and is_ancestor(target, previous):
+        git.run_bytes('fetch', 'origin', previous, remote=True)
+        if git.is_ancestor(production, previous) and git.is_ancestor(target, previous):
             refresh = False
-        elif not is_ancestor(previous, target) and not is_generated_integration(
+        elif not git.is_ancestor(previous, target) and not is_generated_integration(
             previous
         ):
             raise ValueError(
@@ -1015,7 +989,7 @@ def integrate_production(production: str, target: str, branch: str) -> None:
             )
     if refresh:
         require_clean_worktree()
-        git('checkout', '--detach', target)
+        git.run_bytes('checkout', '--detach', target)
         result = subprocess.run(
             (
                 'git',
@@ -1027,19 +1001,19 @@ def integrate_production(production: str, target: str, branch: str) -> None:
             ),
             check=False,
         )
-        conflicts = git('diff', '--name-only', '--diff-filter=U').splitlines()
+        conflicts = git.read_text('diff', '--name-only', '--diff-filter=U').splitlines()
         if result.returncode and (
             not conflicts
             or set(conflicts)
             - {str(PROJECT_METADATA_PATH), str(CHANGELOG_PATH), str(CI_CHANGELOG_PATH)}
         ):
-            git('merge', '--abort')
+            git.run_bytes('merge', '--abort')
             raise ValueError(
                 f'Resolve application conflicts in the PR from {name} into {branch}.'
             )
         try:
             reconcile_release_metadata(production, target, branch == CANDIDATE_BRANCH)
-            git(
+            git.run_bytes(
                 'add',
                 '--',
                 str(PROJECT_METADATA_PATH),
@@ -1052,18 +1026,18 @@ def integrate_production(production: str, target: str, branch: str) -> None:
                 )
             )
         except (ValueError, OSError, subprocess.CalledProcessError):
-            git('merge', '--abort')
+            git.run_bytes('merge', '--abort')
             raise
     if (
-        remote_branch_tip(PRODUCTION_BRANCH) != production
-        or remote_branch_tip(branch) != target
+        git.remote_branch_tip(PRODUCTION_BRANCH) != production
+        or git.remote_branch_tip(branch) != target
     ):
         raise ValueError('Production or destination changed. Retry reconciliation.')
     if refresh:
         push_branch(name, previous)
     if branch == CANDIDATE_BRANCH:
         if refresh:
-            revision = git('rev-parse', 'HEAD')
+            revision = git.read_revision('rev-parse', 'HEAD')
         else:
             revision = previous
         title = release_pr_title(ReleaseTransition.SYNCHRONIZE, revision)
@@ -1130,16 +1104,16 @@ def fetch_proposed_merge(
     """
     Fetch a proposed merge and verify its revision and parents.
     """
-    git(
+    git.run_bytes(
         'fetch',
         'origin',
         PULL_REQUEST_MERGE_REF_FORMAT.format(number=number),
         remote=True,
     )
-    merge = git('rev-parse', 'FETCH_HEAD')
+    merge = git.read_revision('rev-parse', 'FETCH_HEAD')
     if expected is not None and merge != expected:
         raise ValueError('The proposed merge changed.')
-    if git('show', '-s', '--format=%P', merge) != f'{base} {head}':
+    if git.read_revision('show', '-s', '--format=%P', merge) != f'{base} {head}':
         if expected is not None:
             raise ValueError('Unexpected merge parents.')
         raise ValueError('The proposed merge changed. Post a new rocket comment.')
@@ -1162,7 +1136,7 @@ def prepare_merge(event: dict) -> None:
     repo = os.environ['GH_REPO']
     # Only reuse runs whose workflow definition matches the trusted base.
     matching = None
-    if diff_is_empty(base, merge, '--', '.github/workflows/test.yml'):
+    if git.diff_is_empty(base, merge, '--', '.github/workflows/test.yml'):
         runs = github_api(
             f'repos/{repo}/actions/workflows/test.yml/runs'
             f'?event=pull_request&head_sha={head}&per_page=100'
@@ -1214,14 +1188,14 @@ def merge_pull_request(event: dict) -> None:
         raise ValueError('The pull request changed. Post a new rocket comment.')
     fetch_proposed_merge(number, base, head, merge)
     verify_transition(pr, merge)
-    subjects = git('log', f'{base}..{head}', MERGE_COMMIT_SUBJECT_FORMAT)
+    subjects = git.read_text('log', f'{base}..{head}', MERGE_COMMIT_SUBJECT_FORMAT)
     message = DEVELOPMENT_MERGE_MESSAGE_FORMAT.format(
         number=number, branch=pr['head']['ref'], subjects=subjects
     )
     kind = classify_transition(pr)
     if kind is not ReleaseTransition.DEVELOPMENT:
         if kind is ReleaseTransition.RECONCILE:
-            revision = remote_branch_tip(PRODUCTION_BRANCH)
+            revision = git.remote_branch_tip(PRODUCTION_BRANCH)
         else:
             revision = merge
         message = RELEASE_MERGE_MESSAGE_FORMAT.format(
@@ -1244,8 +1218,8 @@ def merge_pull_request(event: dict) -> None:
             '-c',
             f'committer.email={committer["id"]}+{committer["login"]}@users.noreply.github.com',
         )
-    git('checkout', '--detach', base)
-    git(
+    git.run_bytes('checkout', '--detach', base)
+    git.run_bytes(
         *merge_identity,
         '-c',
         'core.hooksPath=/dev/null',
@@ -1255,7 +1229,9 @@ def merge_pull_request(event: dict) -> None:
         message,
         head,
     )
-    if git('rev-parse', 'HEAD^{tree}') != git('rev-parse', f'{merge}^{{tree}}'):
+    if git.read_revision('rev-parse', 'HEAD^{tree}') != git.read_revision(
+        'rev-parse', f'{merge}^{{tree}}'
+    ):
         raise ValueError('The merge does not match the tested tree.')
     current = get_approved_pull_request(event)
     if current is None or (current['base']['sha'], current['head']['sha']) != (
@@ -1266,7 +1242,7 @@ def merge_pull_request(event: dict) -> None:
     verify_transition(pr, merge)
     if branch == PRODUCTION_BRANCH:
         tag = VERSION_TAG_FORMAT.format(version=revision_version('HEAD'))
-        git(
+        git.run_bytes(
             *identity,
             'tag',
             '-a',
