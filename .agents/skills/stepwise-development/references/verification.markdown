@@ -2,8 +2,8 @@
 
 Read the step's acceptance criteria before choosing checks. Use the smallest
 profile that covers the change and satisfies repository requirements. Combine
-profiles when needed. For a verification-only request, use non-rewriting
-checks and leave the implementation and step selection unchanged.
+profiles when needed. See the
+[action rules](../SKILL.md#identify-the-requested-action).
 
 ## Choose the evidence
 
@@ -31,9 +31,6 @@ checks and leave the implementation and step selection unchanged.
    results with the baseline, including cases that must remain unchanged.
    Check that the tests still run and that exclusions or suppressions have
    not hidden failures. Recheck after any corrections.
-
-Respect the review boundary between planned steps. A successful red checkpoint
-does not authorize starting the green step.
 
 ### Example from #105
 
@@ -78,14 +75,13 @@ repository, distinguish checks from commands that can modify source files.
 ## Record evidence and handle failures
 
 Save commands, exit statuses, expected and observed outcomes, and relevant
-diagnostics in the issue's `verification/<step>.log`. Keep prior evidence
-when rerunning checks. Capture the command's exit status before filtering
-output. Exclude credentials and sensitive data. Read summaries first and
-inspect detailed output only as needed.
+diagnostics in the [step log](../SKILL.md#execute-one-step).
+Capture the command's exit status before filtering output. Exclude
+credentials and sensitive data. Read summaries first and inspect detailed
+output only as needed.
 
 Record the profile, relative log path and relevant measurements in the
-step's verification table in `progress.toml`. For read-only requests,
-report findings without writing artifacts.
+step's verification table in `progress.toml`.
 
 Investigate unexpected failures within scope. If unresolved, record
 `verification-failed` and the discrepancy. If a prerequisite prevents

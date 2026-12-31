@@ -1,7 +1,6 @@
 # Planning and preparation
 
-Use the issue directory defined in the skill entry point. Read only the
-existing artifacts needed to establish the issue, decisions and current step.
+Follow the [workflow safeguards](../SKILL.md#workflow-safeguards).
 
 ## Choose the stopping point
 
@@ -12,9 +11,7 @@ existing artifacts needed to establish the issue, decisions and current step.
 | Prepare | Save the agreed specification and plan, initialize or reconcile progress, and report the artifact paths. |
 | Implement step-by-step | Establish the agreed plan and local artifacts, ask the user to begin the first pending step, then wait. |
 
-If no plan has been agreed, propose one before preparing artifacts. In
-read-only mode, identify pending writes. Planning and preparation never
-authorize implementation or publication.
+If no plan has been agreed, propose one before preparing artifacts.
 
 ## Establish the requirements
 

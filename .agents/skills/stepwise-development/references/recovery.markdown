@@ -2,8 +2,7 @@
 
 Use this procedure when resuming after an interruption, context compaction
 or a new conversation, and whenever the plan, progress and checkout disagree.
-Keep status and review requests read-only. For those requests, report proposed
-repairs without changing files or advancing the workflow.
+Apply the [workflow safeguards](../SKILL.md#workflow-safeguards) during recovery.
 
 ## Identify the issue and checkout
 
@@ -71,5 +70,4 @@ a later pending one.
 Resume the unfinished step or select one eligible step using
 [Incremental execution and progress](execution.markdown). If the user named
 a completed step, report its evidence and stop unless they requested a
-revision. If no work remains, report the final state. Keep user changes and
-historical artifacts intact throughout.
+revision. If no work remains, report the final state.

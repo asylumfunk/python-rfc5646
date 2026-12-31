@@ -10,8 +10,25 @@ description: >-
 
 # Stepwise development
 
-**Stop for human review after one step.** Approval of a plan alone does
-not authorize implementation of every step.
+## Workflow safeguards
+
+- **Stop for human review after one authorized step.** Planning and preparation
+  alone do not authorize execution. Wait for review before advancing.
+- Honor the current collaboration mode. For read-only requests, report
+  findings and proposed repairs without writing files or advancing progress.
+- Keep local artifacts under `var/issues/<issue-number>/` and out of Git.
+  Read only the relevant guidance, evidence and sections of `issue.markdown`,
+  `plan.markdown` and `progress.toml`. Follow plan order and treat IDs as
+  exact strings, including every dot.
+- Before editing, reconcile prerequisites and progress with the branch,
+  recent history, staged and unstaged changes and non-ignored untracked
+  files. Preserve user edits, the index and historical evidence, including
+  commits, logs, drafts and attribution. Resolve discrepancies before
+  repeating work. Ask about unsafe overlaps. Never reset, stash or discard
+  work to obtain a clean baseline.
+- Obtain separate authorization for staging, committing and each remote
+  action, including pushing, publishing, opening or merging pull requests
+  and modifying or closing issues or pull requests.
 
 ## Identify the requested action
 
@@ -19,8 +36,7 @@ For planning, replanning, preparation or step-by-step initialization, read
 [Planning and preparation](references/planning.markdown).
 
 Resolve the issue from the request or the active workflow. Ask which issue
-to use if the context is ambiguous. Honor the current collaboration mode.
-In read-only mode, describe pending writes and leave the files unchanged.
+to use if the context is ambiguous.
 
 - **Plan or replan** — Propose ordered steps with prerequisites, acceptance
   criteria and checks. Preserve completed step IDs.
@@ -31,11 +47,10 @@ In read-only mode, describe pending writes and leave the files unchanged.
 - **Begin or continue** — On resumption or conflicting evidence, follow
   [Recovery and continuation](references/recovery.markdown). Resume an
   interrupted step first or execute one eligible pending step in plan order.
-  For a numbered request, execute only the named step. Treat IDs such as
-  `4.10` as strings. If a step groups separate review checkpoints, clarify
-  which one to run.
+  For a numbered request, execute only the named step. If an ID names a
+  group, ask which checkpoint to run.
 - **Status, review or verify** — Report progress, findings or check results.
-  Keep status read-only. Leave implementation changes for an explicit request.
+  Keep these requests read-only and use non-rewriting checks.
 - **Revise** — Correct and reverify the specified step without advancing.
 - **Finalize** — For a finalization request or the last planned checkpoint,
   follow [Finalize an issue](references/completion.markdown).
@@ -49,21 +64,18 @@ For check selection, expected failures and evidence, read
 For attribution changes, resets or commit drafts, read
 [Commit messages](references/commit-messages.markdown).
 
-1. Use the repository's local issue directory, `var/issues/<issue-number>/`.
-   Read `progress.toml` and the relevant portions of `plan.markdown` and
-   `issue.markdown`. Load only the supporting guidance and evidence needed
-   for the current action.
-2. Reconcile the recorded state with the branch, recent commits and working
-   tree. Check prerequisites and preserve user changes. Resolve conflicting
-   evidence before repeating work or overwriting artifacts.
-3. Make only the agreed changes. Run the step's checks and review the diff.
-   For a red checkpoint, verify the intended failure and stop before fixing
-   it. Investigate unexpected failures and record unresolved blockers.
-4. Save verification evidence in `verification/<step>.log`. For each completed
-   step, save a commit draft in `commits/<step>.txt` using the effective
-   attribution. Update `progress.toml` with the result and attribution snapshot.
-   Verification-only work can complete without a Git commit.
-5. Report the outcome, limitations, artifact paths and next eligible step.
-   Wait for the user's next instruction. Obtain authorization before staging,
-   committing, pushing, publishing, opening pull requests or modifying
-   remote issues or pull requests.
+1. Limit changes to the agreed scope. Run the required checks and inspect
+   the diff. For a red checkpoint, verify the intended failure and stop
+   before the fix. Investigate unexpected results and record blockers.
+2. Append evidence to `verification/<step>.log`. Update and validate
+   `progress.toml` using the
+   [progress transitions](references/execution.markdown#apply-transitions).
+3. For every completed step, save a UTF-8 draft in `commits/<step>.txt`
+   and record the effective attribution snapshot. Follow the
+   [draft rules](references/commit-messages.markdown#choose-the-draft-path)
+   for corrections. Planned verification-only steps also require a log
+   and draft.
+   Set `commit_required = false` when no tracked change needs a commit.
+   Never create an empty commit to advance.
+4. Report the step, expected and observed results, limitations, log and draft
+   paths and next eligible step. Wait for the user's next instruction.

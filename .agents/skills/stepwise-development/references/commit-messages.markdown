@@ -1,9 +1,8 @@
 # Prepare a commit message
 
-After each completed step, save a UTF-8 text draft in the issue's local
-`commits/` directory. Review the step's actual diff and verification evidence
-before describing the result. Keep unrelated changes out of the message.
-Drafting does not stage files, create a commit or authorize a push.
+Review the step's actual diff and verification evidence before describing
+the result. Keep unrelated changes out of the message. Follow the
+[checkpoint procedure](../SKILL.md#execute-one-step) for every draft.
 
 ## Initialize issue attribution
 
@@ -124,8 +123,7 @@ drafts before writing.
 | Correction after commit | Preserve the historical draft. Save the correction alone in `<step>-fix-1.txt`, then `<step>-fix-2.txt` and so on. Use the next unused suffix and the prompt that requested the correction. |
 | Verification only | Save the usual draft, set `commit_required = false` in the step record and state in the body what was verified and that no tracked commit is required. |
 
-Keep the draft path in the step report. Never infer that a draft was
-committed from its presence on disk.
+Never infer that a draft was committed from its presence on disk.
 
 ## Write the message
 
