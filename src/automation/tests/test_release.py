@@ -993,7 +993,7 @@ class VersionTests(unittest.TestCase):
         """
         Create a known release history with the actual build entry points.
         """
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (repo / 'src/automation').mkdir(parents=True)
         for filename in (
@@ -1068,7 +1068,7 @@ class VersionTests(unittest.TestCase):
         Reuse development dependencies and retry failed or stale installs.
         """
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        repository = Path(__file__).resolve().parents[2]
+        repository = Path(__file__).resolve().parents[3]
         shutil.copyfile(repository / 'Makefile', root / 'Makefile')
         inputs = (
             'requirements-dev.txt',
@@ -1153,7 +1153,7 @@ class VersionTests(unittest.TestCase):
         Check-only mode rejects formatting differences without rewriting source.
         """
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        repository = Path(__file__).resolve().parents[2]
+        repository = Path(__file__).resolve().parents[3]
         shutil.copyfile(repository / 'Makefile', root / 'Makefile')
         (root / 'pyproject.toml').write_text('[tool.ruff]\n')
         source = root / 'src' / 'example.py'

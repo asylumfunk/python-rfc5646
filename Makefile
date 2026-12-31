@@ -71,7 +71,7 @@ test.python.distribution: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
 
 test.python.automation: venv.ensure
-	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/tests
+	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/automation/tests -t src
 
 # Documentation
 .PHONY: docs.build

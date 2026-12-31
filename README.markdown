@@ -110,15 +110,16 @@ Make passes each selector literally to unittest. Single-quote a
 whitespace-separated list to combine selectors from either suite.
 Individual selectors cannot contain whitespace. Directory discovery is
 available through the suite targets.
-For automation tests, use paths from the repository root because bare
-module names such as `test_workflows` may be unavailable on `PYTHONPATH=src`.
+For automation tests, use a path relative to the repository root or a
+dotted name starting with `automation.tests`.
 
 ```sh
-make test.python TEST_TARGETS=src/tests/test_workflows.py
+make test.python TEST_TARGETS=src/automation/tests/test_workflows.py
+make test.python TEST_TARGETS=automation.tests.test_workflows
 make test.python TEST_TARGETS=rfc5646.tests.test_subtag_variant
 make test.python TEST_TARGETS=rfc5646.tests.test_subtag_variant.VariantSubtagTests
 make test.python TEST_TARGETS=rfc5646.tests.test_subtag_variant.VariantSubtagTests.test_renders_variant_preferred_value
-make test.python TEST_TARGETS="src/rfc5646/tests/test_subtag_variant.py src/tests/test_workflows.py"
+make test.python TEST_TARGETS="src/rfc5646/tests/test_subtag_variant.py src/automation/tests/test_workflows.py"
 ```
 
 Check the reported names and count. Overlapping selectors can run the

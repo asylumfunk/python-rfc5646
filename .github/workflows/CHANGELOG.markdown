@@ -33,6 +33,8 @@ including all breaking changes.
 
 ### Changed
 
+- Move automation tests from `src/tests/` to `src/automation/tests/`.
+  Select them by their new paths or by dotted names under `automation.tests`.
 - Run release and pull request commands as `automation.release` and
   `automation.pull_request` modules through the existing Make targets.
 - Reuse successful stepwise checks when inputs, environment and required

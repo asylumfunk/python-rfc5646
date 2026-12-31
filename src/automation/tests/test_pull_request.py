@@ -45,7 +45,7 @@ class PullRequestTests(TestCase):
         self.repo = self.root / 'repo'
         self.repo.mkdir()
         self.remote = self.root / 'remote'
-        self.source_root = Path(__file__).resolve().parents[1]
+        self.source_root = Path(__file__).resolve().parents[2]
         self.gh = self.root / 'gh'
         self.gh.write_text(
             '#!/bin/sh\n'
@@ -1287,7 +1287,7 @@ class MergeRequestTests(TestCase):
         """
         Serialize preparation, merge, and reconciliation jobs across workflows.
         """
-        workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
+        workflows = Path(__file__).resolve().parents[3] / '.github/workflows'
         for filename, job in (
             ('version.yml', 'prepare'),
             ('merge.yml', 'merge'),
