@@ -32,7 +32,7 @@ venv.ensure: venv requirements-dev.txt requirements.txt pyproject.toml
 	fi
 
 # Testing
-.PHONY: test test.format test.lint test.python \
+.PHONY: test test.check test.format test.lint test.python \
         test.python.distribution test.python.automation
 
 test:
@@ -40,15 +40,32 @@ test:
 	$(MAKE) test.lint
 	$(MAKE) test.python
 
+test.check:
+	$(MAKE) test FORMAT_CHECK_ONLY=1
+
+# Capture literal selectors before Make exports command-line variables.
+override TEST_FILES := $(or $(strip $(value TEST_FILES)),src/)
+# Explicit paths keep Ruff from treating @names as response files or - as stdin.
+test.format test.lint: export RUFF_PATHS := $(foreach path,$(TEST_FILES),\
+    $(if $(filter /% ./%,$(path)),$(path),./$(path)))
+
 test.format: venv.ensure
-	"$(PYTHON)" -m ruff format --no-cache $(if $(filter 1,$(FORMAT_CHECK_ONLY)),--check) src/
+	set -f; "$(PYTHON)" -m ruff format --no-cache $(if $(filter 1,$(FORMAT_CHECK_ONLY)),--check) -- $$RUFF_PATHS
 
 test.lint: venv.ensure
-	"$(PYTHON)" -m ruff check --no-cache src/
+	set -f; "$(PYTHON)" -m ruff check --no-cache --no-fix --no-fix-only -- $$RUFF_PATHS
 
+# Capture selectors literally before Make evaluates or exports them.
+override TEST_TARGETS := $(strip $(value TEST_TARGETS))
+ifneq ($(TEST_TARGETS),)
+export TEST_TARGETS
+test.python: venv.ensure
+	set -f; PYTHONPATH=src "$(PYTHON)" -B -m unittest -v -- $$TEST_TARGETS
+else
 test.python:
 	$(MAKE) test.python.distribution
 	$(MAKE) test.python.automation
+endif
 
 test.python.distribution: venv.ensure
 	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
