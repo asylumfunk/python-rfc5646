@@ -9,7 +9,7 @@ validation:
     anchors: warn
 
 hooks:
-  - src/docs_hooks.py
+  - src/automation/docs_hooks.py
 
 nav:
   - Home: README.markdown

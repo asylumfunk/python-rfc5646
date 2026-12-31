@@ -12,6 +12,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `is_grandfathered` and `is_redundant`. The [whole tags API](docs/api/subtag-whole-tag.markdown)
   also supports exact lookup, independent validation and canonical rendering.
 
+### Changed
+
+- Move the MkDocs hooks for guide generation and link validation to
+  `src/automation/docs_hooks.py`. Published guide URLs stay the same.
+
 ### Fixed
 
 - Treat complete grandfathered tags as a unit, even when they resemble

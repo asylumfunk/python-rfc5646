@@ -1,5 +1,8 @@
 """
 Register repository guides as MkDocs pages.
+
+Attributes:
+    REPOSITORY_ROOT: Checkout containing the guides and their link targets.
 """
 
 import logging
@@ -18,12 +21,14 @@ from mkdocs.structure.files import File
 from mkdocs.structure.files import Files
 from mkdocs.structure.pages import Page
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
 
 def on_files(files: Files, config: MkDocsConfig) -> Files:
     """
     Add the project README, changelog, and packaged guides to the site.
     """
-    root = Path(__file__).resolve().parents[1]
+    root = REPOSITORY_ROOT
     files.append(
         File.generated(
             config,
@@ -63,10 +68,10 @@ def on_page_markdown(
     """
     Resolve inline links in repository guides before MkDocs renders them.
     """
-    if page.file.generated_by != 'src/docs_hooks.py':
+    if page.file.generated_by != 'src/automation/docs_hooks.py':
         return markdown
 
-    root = Path(__file__).resolve().parents[1]
+    root = REPOSITORY_ROOT
     source = Path(page.file.abs_src_path)
     published = {
         Path(file.abs_src_path): file.src_uri
@@ -147,7 +152,7 @@ def on_page_content(html: str, page: Page, config: MkDocsConfig, files: Files) -
     if not parser.links:
         return html
 
-    root = Path(__file__).resolve().parents[1]
+    root = REPOSITORY_ROOT
     tracked = set(
         subprocess.check_output(('git', 'ls-files', '-z'), cwd=root, text=True).split(
             '\0'
