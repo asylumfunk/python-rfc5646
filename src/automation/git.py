@@ -183,6 +183,42 @@ def remote_branch_tip(branch: str) -> str:
     return ''
 
 
+def push_branch(
+    branch: str,
+    previous: str | None = None,
+    tag: str | None = None,
+    *,
+    source: str = 'HEAD',
+) -> None:
+    """
+    Push a revision to a branch on origin, optionally with an atomic tag.
+
+    Args:
+        branch: Destination branch name without the refs/heads/ prefix.
+        previous: Expected remote tip. An empty string requires the branch
+            to be absent. None omits the lease.
+        tag: Local tag name to publish atomically with the branch, if supplied.
+        source: Local revision to publish, defaulting to HEAD.
+
+    Raises:
+        ValueError: An empty source would request branch deletion.
+        subprocess.CalledProcessError: Git rejected the lease or push.
+    """
+    if not source:
+        raise ValueError('A branch push requires a source revision.')
+    ref = BRANCH_REF_FORMAT.format(branch=branch)
+    options = []
+    refs = [
+        f'{source}:{ref}',
+    ]
+    if tag is not None:
+        options.append('--atomic')
+        refs.append(TAG_REF_FORMAT.format(tag=tag))
+    if previous is not None:
+        options.append(f'--force-with-lease={ref}:{previous}')
+    run_bytes('push', *options, 'origin', *refs, remote=True)
+
+
 def current_branch() -> str:
     """
     Identify the checked-out local branch.

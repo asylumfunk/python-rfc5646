@@ -14,6 +14,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from automation import pull_request
+from automation.git import push_branch
 from automation.git import remote_branch_tip
 from automation.pull_request import check_hotfix_eligibility
 from automation.pull_request import check_integration_pull_request
@@ -25,7 +26,6 @@ from automation.pull_request import integrate_production
 from automation.pull_request import merge_pull_request
 from automation.pull_request import nominate_candidate
 from automation.pull_request import prepare_candidate
-from automation.pull_request import push_branch
 from automation.pull_request import report_release_eligibility
 from automation.pull_request import submit_release_pull_requests
 from automation.pull_request import validate_candidate_metadata
@@ -955,7 +955,7 @@ class PullRequestTests(TestCase):
             nonlocal winning_revision
             with (
                 chdir(winner),
-                patch('automation.pull_request.push_branch', push_branch),
+                patch('automation.git.push_branch', push_branch),
                 patch.dict(environ, {'GIT_COMMITTER_DATE': '2026-01-01T00:00:00Z'}),
             ):
                 submit_release_pull_requests()
@@ -974,7 +974,7 @@ class PullRequestTests(TestCase):
             patch(
                 'automation.pull_request.create_pull_request', side_effect=create
             ) as pr,
-            patch('automation.pull_request.push_branch', side_effect=overlap),
+            patch('automation.git.push_branch', side_effect=overlap),
         ):
             with self.assertRaises(CalledProcessError):
                 submit_release_pull_requests()
@@ -1506,7 +1506,7 @@ class MergeRequestTests(TestCase):
                 side_effect=('1.2.0', '1.1.0') * 2,
             ),
             patch('automation.git.is_ancestor', return_value=True),
-            patch('automation.pull_request.push_branch') as push,
+            patch('automation.git.push_branch') as push,
             patch(
                 'automation.pull_request.create_pull_request',
                 side_effect=(CalledProcessError(1, 'gh'), None),
@@ -1563,7 +1563,7 @@ class MergeRequestTests(TestCase):
                     'automation.pull_request.working_tree_version', return_value='1.1.0'
                 ),
                 patch('automation.pull_request.commit_automation_changes'),
-                patch('automation.pull_request.push_branch') as push,
+                patch('automation.git.push_branch') as push,
                 patch('automation.pull_request.create_pull_request') as create,
                 self.assertRaises(ValueError),
             ):
@@ -1595,7 +1595,7 @@ class MergeRequestTests(TestCase):
             patch('automation.pull_request.working_tree_version', return_value='1.2.2'),
             patch('automation.pull_request.commit_automation_changes'),
             patch(
-                'automation.pull_request.push_branch',
+                'automation.git.push_branch',
                 side_effect=CalledProcessError(1, 'git push'),
             ) as push,
             patch('automation.pull_request.create_pull_request') as create,
@@ -1655,7 +1655,7 @@ class MergeRequestTests(TestCase):
             patch('automation.release.reconcile_release_metadata'),
             patch('automation.pull_request.working_tree_version', return_value='1.2.2'),
             patch('automation.pull_request.commit_automation_changes') as commit,
-            patch('automation.pull_request.push_branch'),
+            patch('automation.git.push_branch'),
             patch(
                 'automation.pull_request.revision_version',
                 side_effect=lambda ref: {
@@ -1743,34 +1743,6 @@ class MergeRequestTests(TestCase):
                 verify_transition(pr, 'merge')
                 self.assertEqual(verify.call_count, 2)
                 verify.assert_called_with('production')
-
-    def test_push_branch_preserves_lease_and_atomic_tag(self) -> None:
-        """
-        Use the correct push options for creation, updates and production tags.
-        """
-        for previous, tag, options, tags in (
-            (None, None, (), ()),
-            ('', None, ('--force-with-lease=refs/heads/release/stable:',), ()),
-            (
-                'base',
-                'v1.2.3',
-                ('--atomic', '--force-with-lease=refs/heads/release/stable:base'),
-                ('refs/tags/v1.2.3',),
-            ),
-        ):
-            with (
-                self.subTest(previous=previous, tag=tag),
-                patch('automation.git.run_bytes') as git,
-            ):
-                push_branch('release/stable', previous, tag)
-                git.assert_called_once_with(
-                    'push',
-                    *options,
-                    'origin',
-                    'HEAD:refs/heads/release/stable',
-                    *tags,
-                    remote=True,
-                )
 
     def test_fetch_merge_rejects_changed_revision_and_parents(self) -> None:
         """
@@ -1967,7 +1939,7 @@ class MergeRequestTests(TestCase):
                 'automation.pull_request.revision_version', return_value='0.3.0'
             ) as version,
             patch('automation.git.run_bytes', return_value=b'- change') as git,
-            patch('automation.pull_request.push_branch'),
+            patch('automation.git.push_branch'),
         ):
             merge_pull_request({'comment': {'user': user}})
             version.assert_called_once_with('production')

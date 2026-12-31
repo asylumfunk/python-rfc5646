@@ -119,6 +119,84 @@ class GitCommandTests(TestCase):
             self.assertEqual(git.remote_branch_tip('missing'), '')
 
 
+class GitPushTests(TestCase):
+    """
+    Check push refspecs and failure handling without contacting a remote.
+    """
+
+    def test_push_without_lease(self) -> None:
+        """
+        Omit the lease when no previous tip was supplied.
+        """
+        with patch('automation.git.run_bytes') as command:
+            git.push_branch('main')
+        command.assert_called_once_with(
+            'push', 'origin', 'HEAD:refs/heads/main', remote=True
+        )
+
+    def test_create_branch_from_prepared_commit(self) -> None:
+        """
+        Require an absent branch and push the validated commit explicitly.
+        """
+        with patch('automation.git.run_bytes') as command:
+            git.push_branch('release/prepare', '', source='prepared')
+        command.assert_called_once_with(
+            'push',
+            '--force-with-lease=refs/heads/release/prepare:',
+            'origin',
+            'prepared:refs/heads/release/prepare',
+            remote=True,
+        )
+
+    def test_update_branch_and_tag_atomically(self) -> None:
+        """
+        Publish HEAD and the release tag together under the branch lease.
+        """
+        with patch('automation.git.run_bytes') as command:
+            git.push_branch('release/stable', 'base', 'v1.2.3')
+        command.assert_called_once_with(
+            'push',
+            '--atomic',
+            '--force-with-lease=refs/heads/release/stable:base',
+            'origin',
+            'HEAD:refs/heads/release/stable',
+            'refs/tags/v1.2.3',
+            remote=True,
+        )
+
+    def test_push_failure_preserves_lease(self) -> None:
+        """
+        Surface stale leases and other Git failures without retrying.
+        """
+        for status in (1, 128):
+            error = subprocess.CalledProcessError(status, 'git push')
+            with (
+                self.subTest(status=status),
+                patch('automation.git.run_bytes', side_effect=error) as command,
+                self.assertRaises(subprocess.CalledProcessError) as failure,
+            ):
+                git.push_branch('release/prepare', 'old', source='prepared')
+            self.assertIs(failure.exception, error)
+            command.assert_called_once_with(
+                'push',
+                '--force-with-lease=refs/heads/release/prepare:old',
+                'origin',
+                'prepared:refs/heads/release/prepare',
+                remote=True,
+            )
+
+    def test_empty_source_cannot_delete_branch(self) -> None:
+        """
+        Reject a missing revision before Git can interpret it as deletion.
+        """
+        with (
+            patch('automation.git.run_bytes') as command,
+            self.assertRaisesRegex(ValueError, 'source revision'),
+        ):
+            git.push_branch('main', 'old', source='')
+        command.assert_not_called()
+
+
 class GitCheckoutTests(TestCase):
     """
     Query an isolated repository with a known initial branch and commit.

@@ -33,6 +33,9 @@ including all breaking changes.
 
 ### Changed
 
+- Use one Git push helper for data refreshes, release candidates, integration
+  branches and merges. Keep candidate pushes pinned to the validated commit
+  and publish release tags atomically with their branch.
 - Share Git commands and repository queries across release and pull request
   automation. Preserve whitespace in Git output and redact credentials from
   remote diagnostics.

@@ -197,6 +197,14 @@ concurrent changes.
     Pass `remote=True` for operations against `origin` to enable the CI
     credential helper in GitHub Actions and redact credentials in diagnostics.
 
+    Use `automation.git.push_branch` to publish a branch to `origin`. Pass
+    the observed remote tip as `previous` to protect against concurrent
+    changes. An empty string requires the branch to be absent. Omitting
+    `previous` leaves the push without a lease. The source defaults to
+    `HEAD`. Candidate submission passes the validated commit as `source`.
+    Supplying a tag publishes it atomically with the branch. A rejected
+    push stops publication without retrying.
+
 - Develop and submit a feature PR.
 
     ```sh

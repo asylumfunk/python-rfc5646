@@ -231,25 +231,8 @@ def submit_prepared_changes(operation: PullRequestCommand) -> None:
     if git.diff_is_empty('--cached'):
         return
     commit_automation_changes(message)
-    push_branch(branch, previous)
+    git.push_branch(branch, previous)
     ensure_pull_request(branch, base, message, body)
-
-
-def push_branch(
-    branch: str, previous: str | None = None, tag: str | None = None
-) -> None:
-    """
-    Push HEAD, optionally comparing the remote tip and publishing a tag atomically.
-    """
-    ref = git.BRANCH_REF_FORMAT.format(branch=branch)
-    options = []
-    refs = [f'HEAD:{ref}']
-    if tag is not None:
-        options.append('--atomic')
-        refs.append(git.TAG_REF_FORMAT.format(tag=tag))
-    if previous is not None:
-        options.append(f'--force-with-lease={ref}:{previous}')
-    git.run_bytes('push', *options, 'origin', *refs, remote=True)
 
 
 def create_pull_request(head: str, base: str, title: str, body: str) -> None:
@@ -722,14 +705,7 @@ def submit_candidate(branch: str) -> None:
     if capture_submission_context(branch) != context:
         raise ValueError('Release revisions changed before submission.')
     if commit != previous:
-        target_ref = git.BRANCH_REF_FORMAT.format(branch=branch)
-        git.run_bytes(
-            'push',
-            f'--force-with-lease={target_ref}:{previous}',
-            'origin',
-            f'{commit}:{target_ref}',
-            remote=True,
-        )
+        git.push_branch(branch, previous, source=commit)
     if branch == NOMINATION_BRANCH:
         base = CANDIDATE_BRANCH
         transition = ReleaseTransition.NOMINATE
@@ -1034,7 +1010,7 @@ def integrate_production(production: str, target: str, branch: str) -> None:
     ):
         raise ValueError('Production or destination changed. Retry reconciliation.')
     if refresh:
-        push_branch(name, previous)
+        git.push_branch(name, previous)
     if branch == CANDIDATE_BRANCH:
         if refresh:
             revision = git.read_revision('rev-parse', 'HEAD')
@@ -1251,9 +1227,9 @@ def merge_pull_request(event: dict) -> None:
             format_tag_message(tag),
             '--cleanup=verbatim',
         )
-        push_branch(branch, base, tag)
+        git.push_branch(branch, base, tag)
     else:
-        push_branch(branch, base)
+        git.push_branch(branch, base)
         if branch == CANDIDATE_BRANCH:
             submit_release_pull_requests()
 
