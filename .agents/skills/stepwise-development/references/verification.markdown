@@ -58,20 +58,42 @@ If a change also affects whole-tag replacement, include its consumer tests:
 make test.python TEST_TARGETS="rfc5646.tests.test_subtag_private_use rfc5646.tests.test_subtag_whole_tag"
 ```
 
+## Reuse evidence
+
+Reuse a successful run for a planned check only when the evidence
+establishes all three conditions.
+
+- Relevant inputs match, including working tree edits, tests, data and
+  shared dependencies.
+- The environment and check behavior match, including interpreter, tools,
+  configuration and options.
+- The run covered the same acceptance criteria and every required case
+  with the expected outcome. A broader run qualifies when its output
+  confirms that coverage, including any required isolation or ordering.
+
+Investigate missing cases, skips and incomplete runs. If equivalence is
+uncertain, run the check. After corrections or formatter edits, rerun
+affected checks. Always perform required fresh runs, including CI and
+final verification.
+
+Label reused evidence in the current log. Cite the original log and
+specific attempt, identify the covered checks and explain the match.
+Report new runs separately. Never assign a fresh pass to a command that
+did not run.
+
 ## Establish and compare results
 
 1. **Baseline.** Record the revision, relevant local edits, commands and
-   measurements before changing behavior. Reuse earlier evidence only if
-   the inputs and scope still match. Identify pre-existing failures.
-2. **Red.** Compare the failing test names, assertions and observed values
-   with the expected failure. Check for unrelated errors, skipped tests and
-   suites that never ran. Run unaffected checks separately when necessary.
-   An unexpected pass also needs investigation. A verified red checkpoint
-   requires evidence that the intended behavior caused the failure.
-3. **Green.** Repeat the same measurement after each planned change. Compare
-   results with the baseline, including cases that must remain unchanged.
-   Check that the tests still run and that exclusions or suppressions have
-   not hidden failures. Recheck after any corrections.
+   measurements before changing behavior. Identify pre-existing failures.
+2. **Red.** Save the failing test IDs, assertions and expected and observed
+   values. Verify the intended behavior caused each failure. Reject an
+   unexpected pass or a matching failure count with the wrong assertion.
+   Investigate unrelated errors, skips and suites that never ran. Run
+   unaffected checks separately when necessary.
+3. **Green.** Rerun the recorded red cases on the corrected code. Compare
+   the same assertions and values with the red log. Confirm the fix explains
+   the pass and no exclusions or suppressions hid failures. Check unaffected
+   behavior against the baseline.
 
 [Red and green example](examples.markdown#red-and-green)
 
@@ -109,9 +131,10 @@ repository, distinguish checks from commands that can modify source files.
 For read-only requests, inspect results in memory and report without
 writing logs, drafts or progress.
 
-For each planned check, capture the command's own exit status before
-filtering output. In a batch, keep each result separate. A successful
-filter or later command cannot establish that an earlier check passed.
+Record relevant inputs and environment details alongside each run. Capture
+each command's own exit status before filtering output. In a batch, keep
+each result separate. A successful filter or later command cannot establish
+that an earlier check passed.
 
 Remove credentials and sensitive data before displaying or saving anything.
 Append the command, expected and observed results, exit status and complete

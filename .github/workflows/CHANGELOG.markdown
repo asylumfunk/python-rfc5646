@@ -32,6 +32,8 @@ including all breaking changes.
 
 ### Changed
 
+- Reuse successful stepwise checks when inputs, environment and required
+  coverage match. Cite the original evidence and run final checks afresh.
 - Group related edits and checks around one review decision in stepwise
   plans. Define shared checks once and reference them from each relevant step.
 - Plan verification by affected paths, tests and consumers in the
