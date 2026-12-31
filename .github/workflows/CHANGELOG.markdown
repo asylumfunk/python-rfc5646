@@ -15,6 +15,7 @@ including all breaking changes.
 
 ### Added
 
+- Add the checkout-only `automation` package for repository development tools.
 - Run formatting checks, lint and Python tests without rewriting source
   with `make test.check`. Combine `TEST_FILES` and `TEST_TARGETS` or use
   either selector independently.

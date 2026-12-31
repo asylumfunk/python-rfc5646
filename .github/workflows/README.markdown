@@ -178,6 +178,17 @@ concurrent changes.
     make venv.install
     ```
 
+- **Repository automation**
+
+    The `src/automation/` package is available from the checkout and excluded
+    from the published distributions. From the repository root, run a command
+    module with `PYTHONPATH=src .venv/bin/python -B -m automation.<module>`,
+    replacing `<module>` with its name. To check which package Python finds, run
+
+    ```sh
+    PYTHONPATH=src .venv/bin/python -B -c "import automation; print(automation.__file__)"
+    ```
+
 - Develop and submit a feature PR.
 
     ```sh
