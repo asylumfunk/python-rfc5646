@@ -15,8 +15,10 @@ including all breaking changes.
 
 ### Added
 
-- Save planned checks, prerequisites, affected files and test selectors
-  in stepwise progress records when known. Existing records remain usable.
+- Add [issue-drafting](../../.agents/skills/issue-drafting/SKILL.md) to
+  write GitHub issues with independently reviewable implementation steps.
+- Add [commit-drafting](../../.agents/skills/commit-drafting/SKILL.md) to
+  prepare editable Conventional Commit messages with Git trailers.
 - Add the checkout-only `automation` package for repository development tools.
 - Run formatting checks, lint and Python tests without rewriting source
   with `make test.check`. Combine `TEST_FILES` and `TEST_TARGETS` or use
@@ -26,21 +28,14 @@ including all breaking changes.
 - Limit `make test.format` and `make test.lint` to selected files or
   directories with `TEST_FILES`. Paths are literal, including `@list`, `-`
   and names containing dollar signs.
-- Add the [stepwise-development Codex skill](../../.agents/skills/stepwise-development/SKILL.md)
-  to plan GitHub issues, verify one step at a time and pause for review.
-  Local progress records, verification logs and commit drafts let contributors
-  resume work in a new conversation.
 - Add a Python style check that reports ternary expressions outside
   comprehensions and generator expressions by file, line, and column.
 
 ### Changed
 
-- Check intervening commits and outstanding edits from the last confirmed
-  checkout when resuming stepwise work. Keep the original issue baseline
-  for final review.
-- Reuse confirmed context when continuing a stepwise issue. Check the
-  checkout and relevant records first, and recover interrupted work before
-  advancing to a later step.
+- Let the developer select each issue step. The agent verifies that step,
+  saves a commit draft and stops. No progress record or routine review of
+  previous commits is required.
 - Prepare candidates and integrate production on clean, named branches.
   Local developers select branches and handle recovery. Preparation keeps
   the generated commit checked out, and each local integration command
@@ -58,19 +53,9 @@ including all breaking changes.
   Select them by their new paths or by dotted names under `automation.tests`.
 - Run release and pull request commands as `automation.release` and
   `automation.pull_request` modules through the existing Make targets.
-- Reuse successful stepwise checks when inputs, environment and required
-  coverage match. Cite the original evidence and run final checks afresh.
-- Group related edits and checks around one review decision in stepwise
-  plans. Define shared checks once and reference them from each relevant step.
-- Plan verification by affected paths, tests and consumers in the
-  stepwise-development skill. Consult the [scope examples](../../.agents/skills/stepwise-development/references/examples.markdown#verification-scopes)
-  when choosing selectors. Keep CI and final checks unfiltered.
 - Group development and delivery changes here so package release notes
   focus on library users. Apply the same rules when generating entries
   from commit history.
-- Load stepwise development guidance by action and stop after setup when
-  leaving Plan Mode. Summarize check results at review checkpoints and
-  keep complete sanitized output for each attempt in the local step log.
 - Keep `make test.lint` from rewriting source when Ruff autofixes are enabled.
 - Use explicit conditionals throughout the library, data refresh tools,
   release automation, and tests. Document the exceptions for comprehensions
