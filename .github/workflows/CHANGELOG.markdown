@@ -15,6 +15,8 @@ including all breaking changes.
 
 ### Added
 
+- Inspect local stepwise issue and checkout context with the read-only
+  `automation.stepwise context` command, optionally selecting an exact step ID.
 - Save planned checks, prerequisites, affected files and test selectors
   in stepwise progress records when known. Existing records remain usable.
 - Add the checkout-only `automation` package for repository development tools.
