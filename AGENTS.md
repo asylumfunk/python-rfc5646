@@ -564,18 +564,17 @@ implementation most consistent with the project architecture.
 Do not introduce new frameworks, dependencies, architectural patterns, or
 abstractions without a clear justification.
 
-### Step-by-step issue development
+### Stepwise development
 
-Use [`$stepwise-development`](.agents/skills/stepwise-development/SKILL.md)
-to plan a GitHub issue or work through an issue plan. Examples include
-`Plan #110`, `Implement #110, step 6.3` and `Continue #110`. Resolve short
-requests against the active issue. Ask when the issue is ambiguous.
-An incidental issue mention or a request for a step-by-step explanation
-alone does not activate this workflow.
+The user controls progression through the plan. Execute only the
+requested step, verify its changes, prepare its commit message and
+stop. Investigate prior work only when a concrete discrepancy affects
+the requested task.
 
-Load only the references needed for the request. Keep local artifacts in
-`var/issues/<issue-number>/`. Execute one requested step, run its relevant
-checks and stop for review. Run `make test` at finalization. Use
-`make test.format FORMAT_CHECK_ONLY=1` to check formatting without edits.
-Save a commit draft after each completed step. Obtain separate authorization
-before staging, committing or making remote changes.
+Use [`issue-drafting`](.agents/skills/issue-drafting/SKILL.md) when
+drafting or refining GitHub issues. Use
+[`commit-drafting`](.agents/skills/commit-drafting/SKILL.md) when
+preparing commit messages.
+
+Obtain separate authorization before staging, committing or making
+remote changes.
