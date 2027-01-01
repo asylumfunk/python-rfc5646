@@ -15,6 +15,8 @@ including all breaking changes.
 
 ### Added
 
+- Save planned checks, prerequisites, affected files and test selectors
+  in stepwise progress records when known. Existing records remain usable.
 - Add the checkout-only `automation` package for repository development tools.
 - Run formatting checks, lint and Python tests without rewriting source
   with `make test.check`. Combine `TEST_FILES` and `TEST_TARGETS` or use

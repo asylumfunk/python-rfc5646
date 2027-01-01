@@ -117,6 +117,9 @@ progress, historical attribution and drafts. Leave legacy artifacts in place.
 
 For a new plan, set the issue and each executable step to `pending`. Set
 `next_step` to the first eligible ID and omit `current_step` until work starts.
+Copy known [execution metadata](execution.markdown#optional-execution-metadata)
+from the agreed plan into each quoted step table in plan order. Omit fields
+the plan leaves open or that vary across checks.
 Follow the [progress transitions](execution.markdown#apply-transitions)
 when resuming existing plans.
 

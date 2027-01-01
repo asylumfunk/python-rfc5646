@@ -36,9 +36,11 @@ incrementing one. A request for the next step authorizes one eligible step.
 
 ## Check eligibility and protect the working tree
 
-1. Confirm prerequisites from the plan and evidence. A verified prerequisite
-   can suffice before commit unless the plan requires a commit. Report any
-   missing dependency and stop.
+1. Compare `next_step` and any [execution metadata](#optional-execution-metadata)
+   with the agreed plan. Resolve discrepancies through recovery before
+   editing. Check prerequisite evidence. A verified step can suffice
+   unless the plan requires a commit. Report any missing dependency
+   and stop.
 2. Check whether [existing evidence applies](verification.markdown#reuse-evidence)
    to the planned checks. Flag affected results when revising a step.
 3. Record the start before editing. If new scope emerges, describe it for
@@ -63,6 +65,25 @@ Update only the relevant fields and retain unrelated entries.
   and snapshot the effective values and sources under each completed step.
 
 [Example progress record](examples.markdown#progress-record)
+
+## Optional execution metadata
+
+Each step table can describe planned work. Read older records in place
+and use the agreed plan for missing fields. No backfill is required.
+
+- `profile` and `scope` name the planned [checks](verification.markdown#choose-the-evidence)
+  and their [coverage](verification.markdown#choose-the-scope).
+- `depends_on` lists exact prerequisite step IDs as strings.
+- `files` lists affected repository-relative paths.
+- `tests` lists unittest selectors accepted by `TEST_TARGETS`.
+
+Use these fields as starting points. Follow plan order and expand selectors
+when changed inputs or additional consumers require broader coverage.
+On an authorized update, correct only stale fields. Preserve unrelated
+entries, status, drafts, attribution and evidence. Record actual checks
+and outcomes separately in the step's `verification` table.
+
+[Example with dotted step IDs](examples.markdown#planned-checks)
 
 ## Apply transitions
 
