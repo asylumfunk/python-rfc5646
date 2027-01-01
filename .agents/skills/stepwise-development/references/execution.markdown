@@ -6,14 +6,22 @@ For a known issue in the same conversation, reuse confirmed context.
 Batch these checks before selecting work.
 
 1. Match the request to the active issue. Compare `git rev-parse HEAD` and
-   `git status --short --branch --untracked-files=all` with the known
-   checkout. Inspect relevant staged and unstaged diffs and untracked files.
-2. Check the issue, branch, current and next pointers and step statuses in
+   `git status --short --branch --untracked-files=all` with the
+   [confirmed checkout](#record-the-checkout). If the branch matches and
+   HEAD changed, require `git merge-base --is-ancestor <revision> HEAD`
+   to succeed before inspecting `git log --oneline <revision>..HEAD` and
+   relevant patches. Check individual commits even when the net diff is empty.
+   Switch to recovery on failure or incomplete history.
+2. Inspect relevant `git diff --cached`, `git diff` and non-ignored
+   untracked files against the recorded work. The same path and status
+   can hide new edits. Account for both committed and remaining changes
+   before deciding what still needs work.
+3. Check the issue, branch, current and next pointers and step statuses in
    `progress.toml` against the agreed order. Read only the candidate's plan
    section, applicable shared checks and prerequisite evidence that needs
    refreshing. Skip unrelated steps, historical logs and recovery instructions
    while the evidence agrees.
-3. [Select one action](#select-one-action) and check its eligibility.
+4. [Select one action](#select-one-action) and check its eligibility.
 
 At any mismatch, switch to the relevant [recovery procedure](recovery.markdown)
 before proceeding. This includes ambiguous identity, interrupted work,
@@ -65,6 +73,20 @@ Update only the relevant fields and retain unrelated entries.
   and snapshot the effective values and sources under each completed step.
 
 [Example progress record](examples.markdown#progress-record)
+
+## Record the checkout
+
+At preparation and each authorized checkpoint, record the confirmed
+checkout in a root `[checkpoint]` table in `progress.toml`. Set `revision`
+to the full output of `git rev-parse HEAD`. In `working_tree`, record
+`'clean'` or summarize relevant staged, unstaged and untracked paths and
+changes. Reference the step log for details. Keep sensitive content out.
+
+Update the checkpoint only after accounting for the changes. Preserve the
+previous evidence in the log and leave `baseline_commit` fixed for final
+review. A clean tree or matching commit proves neither verification nor
+approval. For older records without a checkpoint, use the last confirmed
+checkout from available evidence or [recover it](recovery.markdown#identify-the-issue-and-checkout).
 
 ## Optional execution metadata
 

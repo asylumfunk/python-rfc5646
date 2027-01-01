@@ -11,8 +11,9 @@ A status or review request alone does not authorize finalization edits.
    before proceeding. Do not silently complete other steps.
 2. Confirm the baseline and branch. If history has changed, follow
    [Recovery and continuation](recovery.markdown) before trusting the range.
-   Inspect the complete change from the confirmed baseline through the
-   working tree, including staged edits and relevant untracked additions.
+   Inspect the complete change from `baseline_commit` through the working
+   tree, including staged edits and relevant untracked additions. The
+   incremental checkpoint never shortens this range.
 3. Match each acceptance criterion to concrete evidence in the diff, tests
    or verification logs. Check compatibility, unintended behavior changes
    and scope. Record any gap and its impact.

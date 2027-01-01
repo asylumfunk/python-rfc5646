@@ -35,6 +35,9 @@ including all breaking changes.
 
 ### Changed
 
+- Check intervening commits and outstanding edits from the last confirmed
+  checkout when resuming stepwise work. Keep the original issue baseline
+  for final review.
 - Reuse confirmed context when continuing a stepwise issue. Check the
   checkout and relevant records first, and recover interrupted work before
   advancing to a later step.

@@ -68,7 +68,8 @@ without advancing.
 2. Append [sanitized evidence](references/verification.markdown#record-evidence-and-handle-failures)
    to `verification/<step>.log`. Update and validate
    `progress.toml` using the
-   [progress transitions](references/execution.markdown#apply-transitions).
+   [progress transitions](references/execution.markdown#apply-transitions)
+   and [record the confirmed checkout](references/execution.markdown#record-the-checkout).
 3. For every completed step, save a UTF-8 draft in `commits/<step>.txt`
    and record the effective attribution snapshot. Use the
    [draft procedure](references/commit-messages.markdown).

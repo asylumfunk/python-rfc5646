@@ -120,6 +120,7 @@ For a new plan, set the issue and each executable step to `pending`. Set
 Copy known [execution metadata](execution.markdown#optional-execution-metadata)
 from the agreed plan into each quoted step table in plan order. Omit fields
 the plan leaves open or that vary across checks.
+Record the [initial checkout](execution.markdown#record-the-checkout).
 Follow the [progress transitions](execution.markdown#apply-transitions)
 when resuming existing plans.
 
