@@ -55,8 +55,41 @@ Prompt: <original instruction>
 
 ## Validate the saved draft
 
-Run `git interpret-trailers --parse` with the draft path as its argument.
-Confirm Git recognizes the three trailers in order and treats continuation
-lines as part of the prompt. Git normalizes spacing and unfolds continuation
-lines when parsing. Check the original file separately for exact spacing,
-blank lines and prompt fidelity. Never replace the draft with parsed output.
+From the repository root, set `draft` to the actual saved path, including
+any correction suffix. Use the same file for all three checks.
+
+1. **Git trailers.** Run `git interpret-trailers --parse "$draft"`. Confirm
+   Git recognizes `Co-authored-by`, `Model` and `Prompt` in that order,
+   with all continuation lines belonging to the prompt. Check the output
+   even when Git exits successfully.
+2. **Original message.** Read the saved UTF-8 file directly. Git normalizes
+   spacing and unfolds continuations. Compare the author, model and effort
+   with the [required format](#write-the-message) and the step's attribution
+   snapshot. Compare the prompt with the initiating instruction, including
+   punctuation, indentation, blank lines and continuation prefixes. Check
+   the final newline. Never replace the draft with parsed output.
+3. **Release impact.** Determine the intended version change from the agreed
+   scope and plan. Run the project check below on the entire message.
+   A breaking-change footer can change the result even when the subject
+   alone would produce no bump.
+
+```sh
+PYTHONPATH=src .venv/bin/python -B -c '
+from pathlib import Path
+import sys
+
+from automation.release import commit_bump_level
+
+message = Path(sys.argv[1]).read_text(encoding="utf-8")
+print(commit_bump_level(message))
+' "$draft"
+```
+
+Compare the printed level with the intended change. Levels `0`, `1`, `2`
+and `3` mean no bump, patch, minor and major respectively. For example,
+a workflow-only change can expect `0` and a package feature can expect `2`.
+
+Record the expected and observed results with the step evidence. If a
+check fails or disagrees, preserve the draft and user edits, report the
+discrepancy and pause for review. Repeat all three checks after a revision.
+Validation never authorizes staging or committing.

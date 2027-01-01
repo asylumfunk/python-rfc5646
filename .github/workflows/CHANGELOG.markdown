@@ -38,6 +38,8 @@ including all breaking changes.
 
 ### Changed
 
+- Check saved stepwise commit drafts against the initiating prompt,
+  recorded attribution and intended version change before review.
 - Use the read-only context report for routine stepwise continuation.
   Keep manual checks for older revisions and reuse equivalent observations.
 - Check intervening commits and outstanding edits from the last confirmed
