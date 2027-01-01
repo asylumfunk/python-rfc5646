@@ -15,6 +15,8 @@ including all breaking changes.
 
 ### Added
 
+- Save planned checks, prerequisites, affected files and test selectors
+  in stepwise progress records when known. Existing records remain usable.
 - Add the checkout-only `automation` package for repository development tools.
 - Run formatting checks, lint and Python tests without rewriting source
   with `make test.check`. Combine `TEST_FILES` and `TEST_TARGETS` or use
@@ -33,6 +35,12 @@ including all breaking changes.
 
 ### Changed
 
+- Check intervening commits and outstanding edits from the last confirmed
+  checkout when resuming stepwise work. Keep the original issue baseline
+  for final review.
+- Reuse confirmed context when continuing a stepwise issue. Check the
+  checkout and relevant records first, and recover interrupted work before
+  advancing to a later step.
 - Prepare candidates and integrate production on clean, named branches.
   Local developers select branches and handle recovery. Preparation keeps
   the generated commit checked out, and each local integration command

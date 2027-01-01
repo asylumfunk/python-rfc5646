@@ -45,7 +45,7 @@ or required for correctness.
 | Status | [Progress fields](references/execution.markdown#record-progress). Report progress, Git discrepancies and next step. |
 | Review | Compare the requested diff and evidence with the step's acceptance criteria. Report findings and gaps. |
 | Verify | [Verification](references/verification.markdown). Run non-rewriting checks and report results. |
-| Begin, continue, implement or revise | [Execution](references/execution.markdown) and applicable [checks](references/verification.markdown). |
+| Begin, continue, implement or revise | [Check continuity](references/execution.markdown#check-continuity), then apply the planned [checks](references/verification.markdown). |
 | Finalize or last checkpoint | [Completion](references/completion.markdown) and [final verification](references/verification.markdown#select-repository-commands). |
 
 When leaving Plan Mode after planning an issue, “Implement the plan”
@@ -53,10 +53,11 @@ authorizes setup only. Treat “implement step-by-step” the same way.
 Report readiness and wait for a separate step request. Status, review,
 verification requests and questions are read-only.
 
-After compaction or in a new conversation, [confirm the checkout](references/recovery.markdown#identify-the-issue-and-checkout).
-Use the relevant [recovery procedures](references/recovery.markdown)
-for interruptions, conflicting evidence or unresolved state. Resume only
-the requested action. Handle [attribution changes](references/attribution.markdown#apply-attribution-overrides-and-preserve-history)
+After compaction, lost context or a new conversation, start with
+[recovery](references/recovery.markdown#identify-the-issue-and-checkout).
+Recovery preserves the requested action. For status, report discrepancies
+without repairing records or resuming work.
+Handle [attribution changes](references/attribution.markdown#apply-attribution-overrides-and-preserve-history)
 without advancing.
 
 ## Execute one step
@@ -67,7 +68,8 @@ without advancing.
 2. Append [sanitized evidence](references/verification.markdown#record-evidence-and-handle-failures)
    to `verification/<step>.log`. Update and validate
    `progress.toml` using the
-   [progress transitions](references/execution.markdown#apply-transitions).
+   [progress transitions](references/execution.markdown#apply-transitions)
+   and [record the confirmed checkout](references/execution.markdown#record-the-checkout).
 3. For every completed step, save a UTF-8 draft in `commits/<step>.txt`
    and record the effective attribution snapshot. Use the
    [draft procedure](references/commit-messages.markdown).

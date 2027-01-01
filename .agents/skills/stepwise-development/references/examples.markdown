@@ -115,6 +115,37 @@ reasoning_effort_source = 'configuration'
 status = 'pending'
 ```
 
+## Planned checks
+
+This excerpt keeps the agreed order and quotes each ID so TOML treats
+`4.10` as one key. The second step specifies only its prerequisite.
+
+```toml
+next_step = '4.2'
+
+[steps.'4.2']
+status = 'pending'
+profile = 'unit'
+scope = 'component'
+files = [
+    'src/rfc5646/subtag/variant.py',
+    'src/rfc5646/tests/test_subtag_variant.py',
+]
+tests = [
+    'rfc5646.tests.test_subtag_variant',
+]
+
+[steps.'4.10']
+status = 'pending'
+depends_on = [
+    '4.2',
+]
+```
+
+If `next_step` points to `4.10` while `4.2` is unfinished, check the plan
+and prerequisite evidence before proceeding. A missing `depends_on`
+entry cannot waive a prerequisite in the plan.
+
 ## Red and green
 
 At step 4, the new ternary check failed at 117 locations. An independent

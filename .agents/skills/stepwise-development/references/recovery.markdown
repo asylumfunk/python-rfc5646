@@ -24,6 +24,11 @@ Apply the [workflow safeguards](../SKILL.md#workflow-safeguards) during recovery
 
 ## Match commits to steps
 
+If the checkpoint revision is missing or no longer an ancestor, history
+is incomplete, or the branch changed, suspend incremental comparison.
+Recover the last reliable point from the issue baseline, logs and available
+history. Keep the old checkpoint intact until the discrepancy is resolved.
+
 Use Git to establish what was committed. Inspect candidate changes with
 `git log` and `git show`, comparing paths, actual changes and acceptance
 criteria. Treat subjects, prompt trailers and saved drafts as search hints.
@@ -41,6 +46,11 @@ A manual commit can cover several steps, or only part of one.
 - If the evidence is inconclusive, identify the unresolved step and ask
   before repeating work or replacing a reference. Never rewrite history
   to make it agree with the progress record.
+
+For a partial commit, compare its hunks with the outstanding edits and
+the step criteria. Preserve completed work and resume only confirmed gaps.
+If a revert removed verified behavior, flag the affected evidence for
+review. Stop on uncertain ownership, even when the path was already dirty.
 
 ## Recover the checkpoint
 
@@ -71,7 +81,5 @@ If there is a blocker or unexpected failure, address it within the current
 scope or stop with the reason. Never bypass an interrupted step by selecting
 a later pending one.
 
-Resume the unfinished step or select one eligible step using
-[Incremental execution and progress](execution.markdown). If the user named
-a completed step, report its evidence and stop unless they requested a
-revision. If no work remains, report the final state.
+With the checkout reconciled, [select one action](execution.markdown#select-one-action)
+within the original request. If no work remains, report the final state.
