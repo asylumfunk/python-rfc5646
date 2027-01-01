@@ -1,5 +1,25 @@
 # Incremental execution and progress
 
+## Check continuity
+
+For a known issue in the same conversation, reuse confirmed context.
+Batch these checks before selecting work.
+
+1. Match the request to the active issue. Compare `git rev-parse HEAD` and
+   `git status --short --branch --untracked-files=all` with the known
+   checkout. Inspect relevant staged and unstaged diffs and untracked files.
+2. Check the issue, branch, current and next pointers and step statuses in
+   `progress.toml` against the agreed order. Read only the candidate's plan
+   section, applicable shared checks and prerequisite evidence that needs
+   refreshing. Skip unrelated steps, historical logs and recovery instructions
+   while the evidence agrees.
+3. [Select one action](#select-one-action) and check its eligibility.
+
+At any mismatch, switch to the relevant [recovery procedure](recovery.markdown)
+before proceeding. This includes ambiguous identity, interrupted work,
+missing or malformed records, missing evidence, unexpected commits, branch
+changes and conflicting edits. Stop if uncertainty remains.
+
 ## Select one action
 
 Follow plan order. Never sort IDs numerically or infer the next ID by
@@ -8,7 +28,9 @@ incrementing one. A request for the next step authorizes one eligible step.
 - **Begin or continue** — Resume interrupted work first. Resolve blockers
   or unexpected failures before selecting the first eligible pending step.
 - **Implement a named step** — Check that exact ID. Ask which child to run
-  for a group. If complete, report its evidence and stop.
+  for a group. If complete, report its evidence and stop. If an earlier
+  step was interrupted, report what remains and stop before executing
+  either step.
 - **Revise** — Correct only the requested step, repeat its checks and flag
   downstream evidence that needs rechecking.
 

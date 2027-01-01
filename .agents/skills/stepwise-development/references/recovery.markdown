@@ -71,7 +71,5 @@ If there is a blocker or unexpected failure, address it within the current
 scope or stop with the reason. Never bypass an interrupted step by selecting
 a later pending one.
 
-Resume the unfinished step or select one eligible step using
-[Incremental execution and progress](execution.markdown). If the user named
-a completed step, report its evidence and stop unless they requested a
-revision. If no work remains, report the final state.
+With the checkout reconciled, [select one action](execution.markdown#select-one-action)
+within the original request. If no work remains, report the final state.

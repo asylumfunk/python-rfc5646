@@ -33,6 +33,9 @@ including all breaking changes.
 
 ### Changed
 
+- Reuse confirmed context when continuing a stepwise issue. Check the
+  checkout and relevant records first, and recover interrupted work before
+  advancing to a later step.
 - Prepare candidates and integrate production on clean, named branches.
   Local developers select branches and handle recovery. Preparation keeps
   the generated commit checked out, and each local integration command
