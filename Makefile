@@ -8,6 +8,7 @@ PUBLISH_CHECK_ONLY ?= 1
 FORMAT_CHECK_ONLY ?= 0
 VERSION_BUMP ?= auto
 export PUBLISH_CHECK_ONLY RELEASE_TAG
+export PYTHONPYCACHEPREFIX := $(CURDIR)/var/pycache
 
 # Environment setup
 .PHONY: venv venv.install venv.ensure
@@ -60,7 +61,7 @@ override TEST_TARGETS := $(strip $(value TEST_TARGETS))
 ifneq ($(TEST_TARGETS),)
 export TEST_TARGETS
 test.python: venv.ensure
-	set -f; PYTHONPATH=src "$(PYTHON)" -B -m unittest -v -- $$TEST_TARGETS
+	set -f; PYTHONPATH=src "$(PYTHON)" -m unittest -v -- $$TEST_TARGETS
 else
 test.python:
 	$(MAKE) test.python.distribution
@@ -68,10 +69,10 @@ test.python:
 endif
 
 test.python.distribution: venv.ensure
-	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/rfc5646/tests -t src
+	PYTHONPATH=src "$(PYTHON)" -m unittest discover -s src/rfc5646/tests -t src
 
 test.python.automation: venv.ensure
-	PYTHONPATH=src "$(PYTHON)" -B -m unittest discover -s src/automation/tests -t src
+	PYTHONPATH=src "$(PYTHON)" -m unittest discover -s src/automation/tests -t src
 
 # Documentation
 .PHONY: docs.build
