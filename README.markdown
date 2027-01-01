@@ -56,6 +56,13 @@ for usage guides and an API reference.
 
 ### Development checks
 
+Make sets `PYTHONPYCACHEPREFIX` to the absolute path of `var/pycache/`
+in this checkout, overriding the shell setting for its recipes. Python
+tests can populate the cache. Commands using `-B`, including documentation
+and release commands, can read cached bytecode but do not write it.
+If a same-size edit within one second appears to be missing from a test
+run, clear `var/pycache/` and rerun the tests.
+
 `make test` formats source, runs lint, then runs the distribution and
 automation suites in order. `make test.check` runs the same checks without
 rewriting source, equivalent to `make test FORMAT_CHECK_ONLY=1` in CI.

@@ -284,10 +284,9 @@ class PythonTargetTests(TestCase):
         (package.parent / '__init__.py').touch()
         (package / '__init__.py').touch()
         (package / 'test_example.py').write_text(
-            'import sys\n'
             'import unittest\n'
             'class Example(unittest.TestCase):\n'
-            '    def test_first(self): self.assertTrue(sys.dont_write_bytecode)\n'
+            '    def test_first(self): pass\n'
             '    def test_second(self): pass\n'
             'class Other(unittest.TestCase):\n'
             '    def test_other(self): pass\n'
@@ -323,6 +322,7 @@ class PythonTargetTests(TestCase):
         environment = os.environ.copy()
         for name in ('MAKEFLAGS', 'TEST_TARGETS', 'PYTHONDONTWRITEBYTECODE'):
             environment.pop(name, None)
+        environment['PYTHONPYCACHEPREFIX'] = str(self.root / 'user-cache')
         command = [
             'make',
             '--no-print-directory',
@@ -341,6 +341,41 @@ class PythonTargetTests(TestCase):
             text=True,
             check=False,
         )
+
+    def test_selected_tests_write_bytecode_in_the_checkout(self) -> None:
+        """
+        Override the inherited prefix without caching next to source files.
+        """
+        result = self.run_python_target('rfc5646.tests.test_example')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cache = self.root / 'var/pycache'
+        self.assertTrue(any(cache.rglob('test_example.*.pyc')))
+        self.assertFalse((self.root / 'user-cache').exists())
+        self.assertFalse(any((self.root / 'src').rglob('*.pyc')))
+
+    def test_discovery_caches_both_suites(self) -> None:
+        """
+        Populate the project cache through both recursive discovery targets.
+        """
+        result = self.run_python_target(None)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cache = self.root / 'var/pycache'
+        self.assertTrue(any(cache.rglob('test_example.*.pyc')))
+        self.assertTrue(any(cache.rglob('test_build.*.pyc')))
+
+    def test_docs_use_absolute_cache_prefix_without_writing(self) -> None:
+        """
+        Check the shared Make environment with a stand-in for MkDocs.
+        """
+        (self.root / 'mkdocs.py').write_text(
+            'import sys\n'
+            'from pathlib import Path\n'
+            'assert sys.pycache_prefix == str(Path.cwd() / "var/pycache")\n'
+            'assert sys.dont_write_bytecode\n'
+        )
+        result = self.run_python_target(None, 'docs.build')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / 'var/pycache').exists())
 
     def test_selectors_run_once_with_native_overlap(self) -> None:
         """
