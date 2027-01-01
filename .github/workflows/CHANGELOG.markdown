@@ -33,6 +33,8 @@ including all breaking changes.
 
 ### Changed
 
+- Reuse the initial Git history across pull request tests while keeping
+  each checkout and bare remote independent.
 - Direct Python bytecode caches for Make commands to `var/pycache/` in
   each checkout and allow test runners to populate the cache.
 - Let the developer select each issue step. The agent verifies that step,

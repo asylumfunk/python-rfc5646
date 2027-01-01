@@ -3,6 +3,7 @@ Exercise pull request publishing against a local Git remote.
 """
 
 import json
+import shutil
 import sys
 from contextlib import chdir
 from os import environ
@@ -11,6 +12,7 @@ from subprocess import CalledProcessError
 from subprocess import CompletedProcess
 from subprocess import run
 from tempfile import TemporaryDirectory
+from typing import ClassVar
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -33,19 +35,109 @@ from automation.pull_request import verify_transition
 from automation.release import next_version
 
 
+def _run_git(repository: Path, *args: str) -> str:
+    """
+    Run Git in a fixture checkout or bare remote.
+
+    Args:
+        repository: Working directory for the command.
+        *args: Git subcommand and arguments in command-line order.
+
+    Returns:
+        Standard output without surrounding whitespace.
+
+    Raises:
+        CalledProcessError: The Git command failed.
+    """
+    return run(
+        ('git', *args), cwd=repository, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
 class PullRequestTests(TestCase):
     """
     Verify branch updates and PR creation with a fake GitHub CLI.
+
+    Attributes:
+        template: Pristine checkout and bare remote retained until class cleanup.
+        root: Temporary directory private to one test.
+        repo: Independent working copy with a detached HEAD.
+        remote: Bare repository used only by this test.
+        source_root: Source directory for automation subprocesses.
+        gh: Fake GitHub CLI executable.
+        log: CLI log created on first use.
+        snapshot: Sample registry data file.
+        license_table: Licensing metadata for the sample data.
+        metadata: Project configuration in the copied checkout.
+        changelog: Package changelog in the copied checkout.
+        ci_changelog: Workflow changelog in the copied checkout.
+        last_error: Standard error from the most recent failed publication,
+            absent until a command fails.
     """
 
+    template: ClassVar[Path]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """
+        Build the initial Git history once per class run, before any test.
+        """
+        super().setUpClass()
+        cls.template = Path(cls.enterClassContext(TemporaryDirectory()))
+        repo = cls.template / 'repo'
+        remote = cls.template / 'remote'
+        snapshot = repo / 'src/rfc5646/data/snapshot.txt'
+        license_table = repo / 'LICENSES/README.markdown'
+        for path in (snapshot, license_table, repo / 'unrelated'):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('original\n', encoding='utf-8')
+        (repo / 'pyproject.toml').write_text(
+            '[project]\nversion = "1.0.0"\n[project.urls]\n'
+            'Repository = "https://example.com"\n'
+        )
+        (repo / 'CHANGELOG.markdown').write_text('# Changelog\n')
+        ci_changelog = repo / '.github/workflows/CHANGELOG.markdown'
+        ci_changelog.parent.mkdir(parents=True)
+        ci_changelog.write_text('# Changelog\n')
+        _run_git(repo, 'init', '-b', 'main')
+        (repo / '.git/info/exclude').write_text('/var/\n')
+        _run_git(repo, 'config', 'user.name', 'Test')
+        _run_git(repo, 'config', 'user.email', 'test@example.com')
+        _run_git(repo, 'init', '--bare', str(remote))
+        _run_git(repo, 'remote', 'add', 'origin', str(remote))
+        _run_git(repo, 'add', '.')
+        _run_git(repo, 'commit', '-m', 'Initial data')
+        _run_git(repo, 'push', 'origin', 'main')
+        _run_git(repo, 'checkout', '--detach', 'main')
+
+    def _copy_repositories(self, root: Path) -> tuple[Path, Path]:
+        """
+        Copy both repositories without sharing writable files with the template.
+
+        Args:
+            root: Fresh temporary directory for this pair.
+
+        Returns:
+            The checkout and its private bare remote.
+
+        Raises:
+            CalledProcessError: Git could not redirect the copied origin.
+        """
+        repo = shutil.copytree(self.template / 'repo', root / 'repo')
+        remote = shutil.copytree(self.template / 'remote', root / 'remote')
+        # The copied config still names the template's absolute remote path.
+        _run_git(repo, 'remote', 'set-url', 'origin', str(remote))
+        return repo, remote
+
     def setUp(self) -> None:
+        """
+        Give each test its own repositories, environment and fake GitHub CLI.
+        """
         self.enterContext(
             patch.dict(environ, {'GH_REPO': 'test/repo', 'GITHUB_ACTIONS': 'false'})
         )
         self.root = Path(self.enterContext(TemporaryDirectory()))
-        self.repo = self.root / 'repo'
-        self.repo.mkdir()
-        self.remote = self.root / 'remote'
+        self.repo, self.remote = self._copy_repositories(self.root)
         self.source_root = Path(__file__).resolve().parents[2]
         self.gh = self.root / 'gh'
         self.gh.write_text(
@@ -63,37 +155,57 @@ class PullRequestTests(TestCase):
         self.log = self.root / 'gh.log'
         self.snapshot = self.repo / 'src/rfc5646/data/snapshot.txt'
         self.license_table = self.repo / 'LICENSES/README.markdown'
-        for path in (self.snapshot, self.license_table, self.repo / 'unrelated'):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('original\n', encoding='utf-8')
         self.metadata = self.repo / 'pyproject.toml'
-        self.metadata.write_text(
-            '[project]\nversion = "1.0.0"\n[project.urls]\n'
-            'Repository = "https://example.com"\n'
-        )
         self.changelog = self.repo / 'CHANGELOG.markdown'
-        self.changelog.write_text('# Changelog\n')
         self.ci_changelog = self.repo / '.github/workflows/CHANGELOG.markdown'
-        self.ci_changelog.parent.mkdir(parents=True)
-        self.ci_changelog.write_text('# Changelog\n')
-        self.git('init', '-b', 'main')
-        (self.repo / '.git/info/exclude').write_text('/var/\n')
-        self.git('config', 'user.name', 'Test')
-        self.git('config', 'user.email', 'test@example.com')
-        self.git('init', '--bare', str(self.remote))
-        self.git('remote', 'add', 'origin', str(self.remote))
-        self.git('add', '.')
-        self.git('commit', '-m', 'Initial data')
-        self.git('push', 'origin', 'main')
-        self.git('checkout', '--detach', 'main')
 
     def git(self, *args: str) -> str:
         """
         Run Git in the temporary checkout.
+
+        Args:
+            *args: Git subcommand and arguments in command-line order.
+
+        Returns:
+            Standard output without surrounding whitespace.
+
+        Raises:
+            CalledProcessError: The Git command failed.
         """
-        return run(
-            ('git', *args), cwd=self.repo, check=True, capture_output=True, text=True
-        ).stdout.strip()
+        return _run_git(self.repo, *args)
+
+    def test_repository_copies_isolate_changes(self) -> None:
+        """
+        Keep staged edits, pushed branches and hooks out of other fixtures.
+        """
+        other_root = Path(self.enterContext(TemporaryDirectory()))
+        other_repo, other_remote = self._copy_repositories(other_root)
+        self.assertEqual(self.git('remote', 'get-url', 'origin'), str(self.remote))
+        self.assertEqual(
+            _run_git(other_repo, 'remote', 'get-url', 'origin'), str(other_remote)
+        )
+        initial_refs = self.git('show-ref')
+        initial_remote_refs = _run_git(self.remote, 'show-ref')
+        self.git('switch', '-c', 'fixture-change')
+        self.snapshot.write_text('changed\n')
+        self.git('commit', '-am', 'Change snapshot')
+        self.git('push', 'origin', 'fixture-change')
+        self.snapshot.write_text('staged\n')
+        self.git('add', str(self.snapshot))
+        (self.remote / 'hooks/pre-receive').write_text('#!/bin/sh\nexit 1\n')
+
+        for root in (other_root, self.template):
+            with self.subTest(root=root):
+                repo = root / 'repo'
+                remote = root / 'remote'
+                snapshot = repo / self.snapshot.relative_to(self.repo)
+                self.assertEqual(snapshot.read_text(), 'original\n')
+                self.assertEqual(
+                    _run_git(repo, '--no-optional-locks', 'status', '--porcelain'), ''
+                )
+                self.assertEqual(_run_git(repo, 'show-ref'), initial_refs)
+                self.assertEqual(_run_git(remote, 'show-ref'), initial_remote_refs)
+                self.assertFalse((remote / 'hooks/pre-receive').exists())
 
     def publish(
         self,
