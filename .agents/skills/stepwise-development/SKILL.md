@@ -32,31 +32,26 @@ description: >-
 
 ## Identify the requested action
 
-From the repository root, optionally collect local facts in one command.
+Resolve short requests against the active issue. Ask if ambiguous. Read
+only the sections needed for the selected action and step. Batch independent
+reads and reuse unchanged context. Refresh stale evidence and resolve
+prerequisites before dependent work. Consult external sources when requested
+or required for correctness.
+
+For routine continuation in the same conversation, start with the read-only
+context report from the repository root. Skip the command if a targeted
+batch already supplies equivalent facts or the helper is unavailable.
 
 ```sh
 PYTHONPATH=src .venv/bin/python -B -m automation.stepwise context 112
 PYTHONPATH=src .venv/bin/python -B -m automation.stepwise context 112 --step 4.2
 ```
 
-Omit `--step` to inspect the recorded next step, falling back to the current
-step. An exact ID can also inspect historical or blocked work. Exit 1 flags
-recovery reasons. Exit 0 conveys no approval. Check prose prerequisites and
-compare the reported metadata with the plan. Inspect actual diffs even when
-paths match the checkpoint.
-
-On older revisions or incomplete reports, follow the manual
-[continuity checks](references/execution.markdown#check-continuity).
-Read the issue's progress, relevant plan section and shared checks, then
-compare the branch, HEAD, staged, unstaged and non-ignored untracked work
-with the last confirmed checkout. Use [recovery](references/recovery.markdown)
-for discrepancies. Never repair or advance progress from the report alone.
-
-Resolve short requests against the active issue. Ask if ambiguous. Read
-only the sections needed for the selected action and step. Batch independent
-reads and reuse unchanged context. Refresh stale evidence and resolve
-prerequisites before dependent work. Consult external sources when requested
-or required for correctness.
+Use the issue number alone for the recorded next step, falling back to the
+current step. For a named step, pass its exact ID with `--step`. Follow the
+[continuity checks](references/execution.markdown#check-continuity) with
+the report or the manual fallback. Exit 1 calls for
+[recovery](references/recovery.markdown). Exit 0 grants no approval.
 
 | Request | Guidance and stopping point |
 |---|---|

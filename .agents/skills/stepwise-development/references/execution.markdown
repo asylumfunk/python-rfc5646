@@ -2,25 +2,33 @@
 
 ## Check continuity
 
-For a known issue in the same conversation, reuse confirmed context.
-Batch these checks before selecting work.
+For a known issue in the same conversation, use the
+[context report](../SKILL.md#identify-the-requested-action) to check the
+selected step and checkout together. Reuse confirmed observations and
+batch only the missing or stale reads. If the report flags recovery
+(exit 1), follow the [recovery procedure](recovery.markdown) before
+selecting work. Never repair records or advance progress from a report alone.
 
-1. Match the request to the active issue. Compare `git rev-parse HEAD` and
-   `git status --short --branch --untracked-files=all` with the
+On older revisions, when a report is incomplete or when a targeted batch
+already supplies the facts, apply the same checks manually. Read the issue's
+`progress.toml`, relevant plan section and shared checks. Get the revision
+with `git rev-parse HEAD` and the branch and paths with
+`git --no-optional-locks status --short --branch --untracked-files=all`.
+
+1. Match the request, issue and exact step ID. Compare the current and next
+   pointers, statuses and prerequisites with the written plan order.
+   Check prose requirements separately, including any required commits or
+   reviews. A recorded status or an existing log alone cannot prove approval.
+2. Compare the branch, HEAD and working tree with the
    [confirmed checkout](#record-the-checkout). If the branch matches and
    HEAD changed, require `git merge-base --is-ancestor <revision> HEAD`
    to succeed before inspecting `git log --oneline <revision>..HEAD` and
    relevant patches. Check individual commits even when the net diff is empty.
    Switch to recovery on failure or incomplete history.
-2. Inspect relevant `git diff --cached`, `git diff` and non-ignored
+3. Inspect relevant `git diff --cached`, `git diff` and non-ignored
    untracked files against the recorded work. The same path and status
    can hide new edits. Account for both committed and remaining changes
    before deciding what still needs work.
-3. Check the issue, branch, current and next pointers and step statuses in
-   `progress.toml` against the agreed order. Read only the candidate's plan
-   section, applicable shared checks and prerequisite evidence that needs
-   refreshing. Skip unrelated steps, historical logs and recovery instructions
-   while the evidence agrees.
 4. [Select one action](#select-one-action) and check its eligibility.
 
 At any mismatch, switch to the relevant [recovery procedure](recovery.markdown)

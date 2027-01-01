@@ -38,6 +38,8 @@ including all breaking changes.
 
 ### Changed
 
+- Use the read-only context report for routine stepwise continuation.
+  Keep manual checks for older revisions and reuse equivalent observations.
 - Check intervening commits and outstanding edits from the last confirmed
   checkout when resuming stepwise work. Keep the original issue baseline
   for final review.
