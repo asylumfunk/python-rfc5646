@@ -120,6 +120,77 @@ scope = 'component'
             self.assertIn(fact, output.getvalue())
         self.assertNotIn('Legacy verification', output.getvalue())
 
+    def test_fenced_headings_preserve_step_instructions(self) -> None:
+        """
+        Retain a Markdown example and the review instructions after it.
+        """
+        example = """```markdown
+## Example
+```
+Verify the result and stop for review."""
+        plan = self.plan.replace('Legacy verification instructions.', example)
+        (self.root / 'plan.markdown').write_text(plan, encoding='utf-8')
+        before = self.snapshot()
+        context = stepwise.collect_context(12, '4.2')
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse(context.recovery)
+        self.assertIn(example, context.render())
+        self.assertIn('Following in plan: 4.10', context.render())
+        self.assertNotIn('Requires 4.2.', context.render())
+
+    def test_fence_boundaries_in_shared_checks(self) -> None:
+        """
+        Ignore apparent steps and shared checks until a matching closer.
+        """
+        path = self.root / 'plan.markdown'
+        markers = {
+            '`': '~',
+            '~': '`',
+        }
+        for marker, other in markers.items():
+            with self.subTest(marker=marker):
+                example = f"""   {marker * 4}markdown
+{marker * 3}
+## 9. Short closer
+{other * 4}
+## Shared checks
+{marker * 4} trailing text
+#### 4.2. Duplicate
+    {marker * 4}
+## Still fenced
+  {marker * 5}\t
+Run the suite."""
+                plan = self.plan.replace('Run the suite.', example)
+                path.write_text(plan, encoding='utf-8')
+                context = stepwise.collect_context(12)
+                self.assertFalse(context.recovery)
+                self.assertIn(example, context.render())
+                self.assertIn('Selected: 4.10 (pending)', context.render())
+                self.assertEqual(context.render().count('## Shared checks'), 2)
+
+    def test_unclosed_fence_continues_to_end(self) -> None:
+        """
+        Keep apparent later headings inside an unfinished example.
+        """
+        example = '~~~\n## Example\n#### 5. Still code'
+        path = self.root / 'plan.markdown'
+        path.write_text(self.plan + example, encoding='utf-8')
+        context = stepwise.collect_context(12)
+        self.assertFalse(context.recovery)
+        self.assertTrue(context.render().endswith(example))
+
+    def test_invalid_fence_openers_leave_headings_visible(self) -> None:
+        """
+        Reject excessive indentation, short runs and backticks in backtick info.
+        """
+        path = self.root / 'plan.markdown'
+        for line in ('    ~~~', '``', '```lang`name'):
+            with self.subTest(line=line):
+                path.write_text(line + '\n' + self.plan, encoding='utf-8')
+                context = stepwise.collect_context(12)
+                self.assertFalse(context.recovery)
+                self.assertIn('Selected: 4.10 (pending)', context.render())
+
     def test_legacy_exact_selection(self) -> None:
         """
         Preserve exact IDs and prose checks when a checkpoint is absent.

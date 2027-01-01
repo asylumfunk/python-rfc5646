@@ -9,6 +9,7 @@ import argparse
 import re
 import subprocess
 import tomllib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from dataclasses import field
 from pathlib import Path
@@ -40,6 +41,34 @@ class Context:
         return '\n'.join(lines)
 
 
+def _iter_plan_headings(text: str) -> Iterator[re.Match[str]]:
+    """
+    Find plan headings outside backtick and tilde code fences.
+
+    Args:
+        text: Complete Markdown plan.
+
+    Yields:
+        Heading matches with offsets into the original text so the section
+        retains fenced examples. An unclosed fence extends to the end.
+    """
+    heading = re.compile(r'^(#{2,6}) +(.+)$', re.MULTILINE)
+    fence = ''
+    for line in re.finditer(r'^.*$', text, re.MULTILINE):
+        marker = re.match(r' {0,3}(`{3,}|~{3,})(.*)', line[0])
+        if marker:
+            run, suffix = marker.groups()
+            if fence:
+                if run.startswith(fence) and not suffix.strip(' \t'):
+                    fence = ''
+            elif run[0] == '~' or '`' not in suffix:
+                fence = run
+        elif not fence:
+            match = heading.match(text, line.start())
+            if match:
+                yield match
+
+
 def read_plan(path: Path, context: Context, records: dict) -> dict[str, str]:
     """
     Extract step sections in document order and retain shared checks.
@@ -54,7 +83,7 @@ def read_plan(path: Path, context: Context, records: dict) -> dict[str, str]:
     """
     text = path.read_text(encoding='utf-8')
     sections = {}
-    headings = list(re.finditer(r'^(#{2,6}) +(.+)$', text, re.MULTILINE))
+    headings = list(_iter_plan_headings(text))
     pattern = re.compile(r'((?:[A-Z]\.\d+|\d+)(?:\.\d+)*(?:-fix-\d+)?)\.?(?: +|$)')
     for index, heading in enumerate(headings):
         title = heading[2]
