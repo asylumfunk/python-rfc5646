@@ -15,6 +15,8 @@ including all breaking changes.
 
 ### Added
 
+- Document [local verification costs](verification.markdown) for matched
+  tests, full workflows and focused checks.
 - Add [issue-drafting](../../.agents/skills/issue-drafting/SKILL.md) to
   write GitHub issues with independently reviewable implementation steps.
 - Add [commit-drafting](../../.agents/skills/commit-drafting/SKILL.md) to
@@ -33,6 +35,9 @@ including all breaking changes.
 
 ### Changed
 
+- Explain how to select and review an issue step and when to run full
+  checks. Compare [agent guidance](verification.markdown#agent-context)
+  with the original workflow.
 - Reuse the initial Git history across pull request tests while keeping
   each checkout and bare remote independent.
 - Direct Python bytecode caches for Make commands to `var/pycache/` in
