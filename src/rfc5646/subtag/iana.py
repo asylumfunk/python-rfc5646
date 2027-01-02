@@ -86,9 +86,10 @@ class LanguageTag:
     untrusted input. Rendering leaves the original components available.
 
     A complete grandfathered tag is a single unit, including regular
-    forms such as `art-lojban`. Its language, script and region are `None`
-    and its collections are empty. Explicit components must validate in
-    their declared roles. A redundant registration retains its individual
+    forms such as `art-lojban`. Its primary language, extended language,
+    script and region are `None` and its collections are empty.
+    Explicit components must validate in their declared roles.
+    A redundant registration retains its individual
     components in either constructor form. See
     [RFC 5646 §2.2.8](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.8).
 
@@ -104,6 +105,7 @@ class LanguageTag:
         is_grandfathered: Whether the original tag is grandfathered.
         is_redundant: Whether the original tag has a redundant registration.
         language: Original primary language record or candidate, if present.
+        extlang: Original extended language record or candidate, if present.
         script: Original script or `None` when absent.
         region: Original region or `None` when absent.
         variants: Read-only mapping of variant codes to records.
@@ -176,6 +178,7 @@ class LanguageTag:
         )
         self._has_complete_tag_input = tag is not None
         self._language_code = language
+        self._extlang_code = extlang
         self._script_code = script
         self._region_code = region
         if variants is None:
@@ -365,6 +368,42 @@ class LanguageTag:
             code = parts.language
         if code is not None:
             return LanguageSubtag._from_code(code)
+        return None
+
+    @property
+    def extlang(self) -> ExtlangSubtag | None:
+        """
+        Return the original extended language before canonicalization.
+
+        Returns:
+            The shared registration or a candidate retaining the supplied
+                spelling, even when the tag is invalid. An explicit `extlang`
+                stays one component. Return `None` when absent or when a
+                complete tag has no identifiable single extended language.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('AR-AJP')
+            >>> str(tag), tag.language.code, tag.extlang.code
+            ('apc', 'ar', 'ajp')
+            >>> LanguageTag('zh-min').extlang is None
+            True
+        """
+        return self._extlang
+
+    @cached_property
+    def _extlang(self) -> ExtlangSubtag | None:
+        """
+        Cache the explicit candidate or the single parsed extended language.
+        """
+        code = self._extlang_code
+        if self._has_complete_tag_input:
+            parts = self._core_parts
+            if parts is None or not parts.extlang:
+                return None
+            code = parts.extlang
+        if code is not None:
+            return ExtlangSubtag._from_code(code)
         return None
 
     @property
