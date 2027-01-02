@@ -15,6 +15,8 @@ including all breaking changes.
 
 ### Added
 
+- Document [local verification costs](verification.markdown) for matched
+  tests, full workflows and focused checks.
 - Add [issue-drafting](../../.agents/skills/issue-drafting/SKILL.md) to
   write GitHub issues with independently reviewable implementation steps.
 - Add [commit-drafting](../../.agents/skills/commit-drafting/SKILL.md) to

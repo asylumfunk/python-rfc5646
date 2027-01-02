@@ -174,6 +174,9 @@ A hotfix dispatch uses the selected hotfix branch.
 
 ## Local Workflows
 
+See [Local verification costs](verification.markdown) for paired timings,
+check selection and commands to reproduce the comparison.
+
 - Authenticate the GitHub CLI, configure Git credentials for `origin`, and
   use a full checkout with tags. Local commits use your configured Git
   identity. CI-generated commits use the MERGE_TOKEN owner. Rocket-triggered
