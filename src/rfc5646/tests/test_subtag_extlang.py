@@ -16,7 +16,9 @@ from rfc5646.language import iso639_5
 from rfc5646.subtag import extlang
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
+from rfc5646.subtag import variant
 from rfc5646.subtag import whole_tag
+from rfc5646.subtag.extension.t import TransformedLanguageTag
 
 
 class ExtlangSyntaxTests(TestCase):
@@ -660,6 +662,184 @@ class ExtlangPrefixTests(TestCase):
                     self.assertIs(tag.whole_tag, iana.REDUNDANT[source])
                     self.assertIs(tag.language, language.LANGUAGES[primary])
                     self.assertIs(tag.extlang, extlang.EXTLANGS[code])
+
+
+class ExtlangIntegrationTests(TestCase):
+    """
+    Check promotion alongside scripts, variants, extensions and private use.
+    """
+
+    def test_variant_prefixes_must_match_before_and_after_promotion(self) -> None:
+        """
+        Check which variant prefixes remain valid after promotion.
+        """
+        compatible = iana.LanguageTag('sgn-ase-blasl')
+        self.assertTrue(compatible.variants.is_valid)
+        self.assertEqual(str(compatible), 'ase-blasl')
+
+        promoted_only = iana.LanguageTag('zh-yue-jyutping')
+        self.assertTrue(iana.LanguageTag('yue-jyutping').is_valid)
+        self.assertFalse(promoted_only.variants.is_valid)
+        self.assertFalse(promoted_only.is_valid)
+        with self.assertRaises(ValueError):
+            str(promoted_only)
+
+        original_only = iana.LanguageTag('zh-cmn-Latn-pinyin')
+        self.assertTrue(original_only.variants.is_valid)
+        self.assertTrue(original_only.is_valid)
+        with self.assertRaises(ValueError):
+            str(original_only)
+        original_only.canonicalize = False
+        self.assertEqual(str(original_only), 'zh-cmn-Latn-pinyin')
+
+    def test_only_the_final_primary_language_controls_script_suppression(self) -> None:
+        """
+        Follow ar-ajp through ajp to apc before deciding whether to omit Arab.
+        """
+        tag = iana.LanguageTag('ar-ajp-Arab-JO')
+        self.assertTrue(tag.language.suppresses_script('Arab'))
+        self.assertEqual(str(tag), 'apc-Arab-JO')
+        records = {
+            'ar': language.LANGUAGES['ar'],
+            'ajp': language.LANGUAGES['ajp'],
+            'apc': replace(language.LANGUAGES['apc'], suppress_script='Arab'),
+        }
+        with patch.object(language, 'LANGUAGES', records):
+            self.assertEqual(str(tag), 'apc-JO')
+            self.assertIs(tag.script, iana.SCRIPTS['Arab'])
+            tag.canonicalize = False
+            self.assertEqual(str(tag), 'ar-ajp-Arab-JO')
+
+    def test_promoted_language_keeps_a_script_required_by_a_variant(self) -> None:
+        """
+        Retain the default script when omission would invalidate the new prefix.
+        """
+        languages = {
+            'sgn': language.LANGUAGES['sgn'],
+            'ase': replace(language.LANGUAGES['ase'], suppress_script='Latn'),
+        }
+        prefixes = (
+            'sgn-ase',
+            'ase-Latn',
+        )
+        variants = {
+            'blasl': replace(variant.VARIANTS['blasl'], prefixes=prefixes),
+        }
+        with (
+            patch.object(language, 'LANGUAGES', languages),
+            patch.object(variant, 'VARIANTS', variants),
+        ):
+            self.assertEqual(str(iana.LanguageTag('sgn-ase-Latn')), 'ase')
+            tag = iana.LanguageTag('sgn-ase-Latn-blasl')
+            self.assertEqual(str(tag), 'ase-Latn-blasl')
+
+    def test_transformed_sources_preserve_original_records(self) -> None:
+        """
+        Promote a redundant source in both constructors and inside a t extension.
+        """
+        tag = iana.LanguageTag('en-t-zh-cmn-hans')
+        self.assertEqual(str(tag), 'en-t-cmn-hans')
+        self.assertIsNone(tag.extlang)
+        for source in (
+            TransformedLanguageTag('ZH-CMN-HANS'),
+            TransformedLanguageTag(language='zh', extlang='cmn', script='Hans'),
+            tag.extensions.t.source,
+        ):
+            self.assertTrue(source.is_valid)
+            self.assertEqual(str(source), 'cmn-Hans')
+            source.canonicalize = False
+            self.assertEqual(str(source), 'zh-cmn-Hans')
+            self.assertIs(source.language, language.LANGUAGES['zh'])
+            self.assertIs(source.extlang, extlang.EXTLANGS['cmn'])
+
+    def test_invalid_sources_prevent_rendering_in_both_modes(self) -> None:
+        """
+        Reject incompatible prefixes, reserved slots and invalid canonical sources.
+        """
+        for code in (
+            'en-cmn',
+            'zh-min',
+            'zh-cmn-yue',
+            'zh-cmn-Latn-pinyin',
+        ):
+            with self.subTest(code=code):
+                tag = iana.LanguageTag('en-t-' + code)
+                for item in (
+                    TransformedLanguageTag(code),
+                    tag.extensions.t,
+                    tag,
+                ):
+                    self.assertFalse(item.is_valid)
+                    with self.assertRaises(ValueError):
+                        str(item)
+                    item.canonicalize = False
+                    with self.assertRaises(ValueError):
+                        str(item)
+
+    def test_extensions_and_private_use_belong_to_the_outer_tag(self) -> None:
+        """
+        Allow suffixes on the outer tag while excluding them from source grammar.
+        """
+        for suffix in (
+            'u-kn',
+            'x-ajp',
+        ):
+            with self.subTest(suffix=suffix):
+                source = TransformedLanguageTag('zh-cmn-' + suffix)
+                self.assertFalse(source.is_well_formed)
+                self.assertFalse(source.is_valid)
+                tag = iana.LanguageTag('en-t-zh-cmn-' + suffix)
+                self.assertEqual(str(tag), 'en-t-cmn-' + suffix)
+                self.assertIs(tag.extensions.t.source.extlang, extlang.EXTLANGS['cmn'])
+
+    def test_invalid_locale_extension_prevents_promotion(self) -> None:
+        """
+        Reject an unknown calendar even when the language pair is valid.
+        """
+        tag = iana.LanguageTag('zh-cmn-u-ca-unknown')
+        self.assertFalse(tag.extensions.u.is_valid)
+        self.assertFalse(tag.is_valid)
+        self.assertIs(tag.extlang, extlang.EXTLANGS['cmn'])
+        with self.assertRaises(ValueError):
+            str(tag)
+
+    def test_promotions_preserve_extension_boundaries_and_private_use(self) -> None:
+        """
+        Promote two languages and sort extensions without rewriting private use.
+        """
+        conventional = 'sgn-ase-blasl-u-kn-true-t-ar-ajp-arab-jo-m0-names-x-ar-ajp'
+        canonical = 'ase-blasl-t-apc-arab-jo-m0-prprname-u-kn-x-ar-ajp'
+        variants = [
+            'blasl',
+        ]
+        extensions = [
+            ('u', 'kn-true'),
+            ('t', 'ar-ajp-arab-jo-m0-names'),
+        ]
+        private_use = [
+            'ar',
+            'ajp',
+        ]
+        for tag in (
+            iana.LanguageTag(conventional.upper()),
+            iana.LanguageTag(
+                language='sgn',
+                extlang='ase',
+                variants=variants,
+                extensions=extensions,
+                private_use=private_use,
+            ),
+        ):
+            source = tag.extensions.t.source
+            source.canonicalize = False
+            self.assertEqual(str(tag), canonical)
+            self.assertEqual(str(iana.LanguageTag(canonical)), canonical)
+            self.assertEqual(str(source), 'ar-ajp-Arab-JO')
+            tag.canonicalize = False
+            self.assertEqual(str(tag), conventional)
+            self.assertIs(tag.extlang, extlang.EXTLANGS['ase'])
+            self.assertIs(tag.extensions.t.source, source)
+            self.assertIs(source.extlang, extlang.EXTLANGS['ajp'])
 
 
 class ExtendedLanguageTests(TestCase):

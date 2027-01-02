@@ -130,10 +130,20 @@ class TransformedLanguageTag(LanguageTag):
     def is_valid(self) -> bool:
         """
         Require registered source subtags and a Unicode-compatible canonical source.
+
+        Returns:
+            True if the original and canonical forms meet the source requirements.
+                Return False if canonicalization fails, for example when promoting
+                `zh-cmn` to `cmn` removes the required `zh` in `zh-cmn-Latn-pinyin`.
         """
         if not self.is_well_formed or self.is_grandfathered or not super().is_valid:
             return False
-        canonical = TransformedLanguageTag(str(LanguageTag(self._tag)))
+        # Promotion can invalidate a variant prefix on an otherwise valid source.
+        try:
+            canonical_code = str(LanguageTag(self._tag))
+        except ValueError:
+            return False
+        canonical = TransformedLanguageTag(canonical_code)
         return (
             canonical._parts is not None
             and not canonical._parts.extlang
