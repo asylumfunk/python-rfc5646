@@ -10,7 +10,9 @@ from string import ascii_lowercase
 from unittest import TestCase
 from unittest.mock import patch
 
+from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
+from rfc5646.language import iso639_5
 from rfc5646.subtag import extlang
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
@@ -107,6 +109,116 @@ class ExtlangSyntaxTests(TestCase):
                 if 'Macrolanguage' in fields:
                     macrolanguage = fields['Macrolanguage'][0]
                 self.assertEqual(entry.macrolanguage, macrolanguage)
+
+
+class ExtlangRelationshipTests(TestCase):
+    """
+    Verify original IANA relationships and exact ISO 639 references.
+    """
+
+    def test_every_registration_links_to_its_original_primary_records(self) -> None:
+        """
+        Resolve the identifier, prefix and optional macrolanguage independently.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
+        for code, fields in records['extlang'].items():
+            with self.subTest(code=code):
+                self.assertIn(code, records['language'])
+                primary = language.LANGUAGES[code]
+                prefix = language.LANGUAGES[fields['Prefix'][0]]
+                macrolanguage = None
+                if 'Macrolanguage' in fields:
+                    macrolanguage = language.LANGUAGES[fields['Macrolanguage'][0]]
+                    self.assertTrue(macrolanguage.is_macrolanguage)
+                for subtag in (
+                    extlang.EXTLANGS[code],
+                    extlang.ExtlangSubtag(code.capitalize()),
+                ):
+                    self.assertIs(subtag.language_subtag, primary)
+                    self.assertIs(subtag.prefix, prefix)
+                    self.assertIs(subtag.macrolanguage_subtag, macrolanguage)
+                    self.assertIs(subtag.reference, primary.reference)
+
+    def test_three_letter_candidates_resolve_exact_primary_registrations(self) -> None:
+        """
+        Include primary-only registrations, private-use codes and unknown codes.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['language']
+        for letters in product(ascii_lowercase, repeat=3):
+            code = ''.join(letters)
+            with self.subTest(code=code):
+                candidate = extlang.ExtlangSubtag(code.upper())
+                if code in records:
+                    self.assertIs(candidate.language_subtag, language.LANGUAGES[code])
+                else:
+                    self.assertIsNone(candidate.language_subtag)
+
+    def test_three_letter_references_match_exact_iso_identifiers(self) -> None:
+        """
+        Index records by their own identifiers to exclude lookup aliases.
+
+        Prefer active assignments to retirements. The supplemental assignment
+        for asw fills the only gap among registered extended languages.
+        """
+        expected = {}
+        for source in (
+            iso639_2.LANGUAGES,
+            iso639_3.LANGUAGES,
+            iso639_5.LANGUAGES,
+            iso639_2.RETIREMENTS,
+            iso639_3.RETIREMENTS,
+        ):
+            for record in source.values():
+                expected.setdefault(record.code, record)
+
+        self.assertEqual(
+            extlang.EXTLANGS.keys() - expected.keys(),
+            {
+                'asw',
+            },
+        )
+        supplemental = language.LANGUAGES['asw'].reference
+        self.assertIsInstance(supplemental, language.ISO639SupplementalLanguage)
+        expected['asw'] = supplemental
+        for letters in product(ascii_lowercase, repeat=3):
+            code = ''.join(letters)
+            with self.subTest(code=code):
+                candidate = extlang.ExtlangSubtag(code.capitalize())
+                if code in expected:
+                    self.assertIs(candidate.reference, expected[code])
+                    self.assertEqual(candidate.reference.code, code)
+                else:
+                    with self.assertRaises(ValueError):
+                        _ = candidate.reference
+
+    def test_iso_membership_does_not_supply_extended_language_links(self) -> None:
+        """
+        Albanian membership and a primary macrolanguage do not register aae.
+        """
+        candidate = extlang.ExtlangSubtag('aae')
+        self.assertIn(candidate.reference, iso639_3.LANGUAGES['sqi'].members)
+        self.assertIs(
+            candidate.language_subtag.macrolanguage_subtag, language.LANGUAGES['sq']
+        )
+        self.assertFalse(candidate.is_valid)
+        self.assertIsNone(candidate.prefix)
+        self.assertIsNone(candidate.macrolanguage_subtag)
+
+    def test_unresolved_relationships_do_not_fall_back_to_other_fields(self) -> None:
+        """
+        Resolve only the links on the extended language registration.
+        """
+        candidate = extlang.ExtlangSubtag('cmn')
+        records = {
+            'cmn': replace(extlang.EXTLANGS['cmn'], macrolanguage=None),
+        }
+        with patch.object(extlang, 'EXTLANGS', records):
+            self.assertIs(candidate.prefix, language.LANGUAGES['zh'])
+            self.assertIsNone(candidate.macrolanguage_subtag)
+        with patch.object(language, 'LANGUAGES', {}):
+            self.assertIsNone(candidate.language_subtag)
+            self.assertIsNone(candidate.prefix)
+            self.assertIsNone(candidate.macrolanguage_subtag)
 
 
 class ExtlangSubtagTests(TestCase):
