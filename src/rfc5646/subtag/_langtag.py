@@ -7,7 +7,6 @@ uniqueness and extension contents. Callers handle private-use-only tags and
 grandfathered registrations outside this module.
 
 Attributes:
-    EXTLANGS: Shared extended language registrations.
     _TAG_PATTERN: Ordinary tag captures in grammar order.
     _EXTENSION_BLOCK: Extension singleton and hyphen-prefixed payload.
 """
@@ -22,10 +21,8 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from rfc5646.subtag import extlang as extlang_subtags
 from rfc5646.subtag import language as language_subtags
-from rfc5646.subtag._registry import RegistryCollection
-from rfc5646.subtag._registry import _load_bundled_registry
-from rfc5646.subtag._registry import _Subtag
 from rfc5646.subtag.language import LANGUAGE_SYNTAX
 from rfc5646.subtag.language import LanguageSubtag
 from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
@@ -39,18 +36,6 @@ from rfc5646.subtag.variant import VariantCollection
 if TYPE_CHECKING:
     from rfc5646.subtag.extension.t import TransformedExtension
     from rfc5646.subtag.extension.u import LocaleExtension
-
-
-class ExtlangSubtag(_Subtag):
-    """
-    Represent an extended language subtag.
-    """
-
-    __slots__ = ()
-    type = 'extlang'
-
-
-EXTLANGS = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
 
 _TAG_PATTERN = re.compile(
     rf'({LANGUAGE_SYNTAX})'
@@ -139,7 +124,7 @@ class TagParts:
         if not LanguageSubtag(self.language).is_valid:
             return False
         if self.extlang:
-            entry = EXTLANGS.get(self.extlang)
+            entry = extlang_subtags.EXTLANGS.get(self.extlang)
             if entry is None or self.language.lower() not in entry.prefixes:
                 return False
         if self.script and not ScriptSubtag._from_code(self.script).is_valid:
@@ -185,7 +170,7 @@ class TagParts:
         """
         primary = self.language
         extlang = self.extlang.lower()
-        if extlang and (preferred := EXTLANGS[extlang].preferred_value):
+        if extlang and (preferred := extlang_subtags.EXTLANGS[extlang].preferred_value):
             primary = preferred
             extlang = ''
         language = LanguageSubtag(primary).canonical_code

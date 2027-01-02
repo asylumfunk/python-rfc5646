@@ -13,12 +13,12 @@ import re
 from functools import cached_property
 
 from rfc5646.subtag import _langtag
+from rfc5646.subtag import extlang as extlang_subtags
 from rfc5646.subtag import language as language_subtags
 from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag import script as script_subtags
 from rfc5646.subtag import whole_tag
 from rfc5646.subtag._langtag import ExtensionCollection as ExtensionCollection
-from rfc5646.subtag._langtag import ExtlangSubtag as ExtlangSubtag
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH as BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
@@ -29,6 +29,7 @@ from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
+from rfc5646.subtag.extlang import ExtlangSubtag as ExtlangSubtag
 from rfc5646.subtag.language import (
     ISO639SupplementalLanguage as ISO639SupplementalLanguage,
 )
@@ -59,7 +60,7 @@ class IanaSubtagRegistry:
         Set up lazy collections for the bundled registry.
         """
         self.languages = language_subtags.LANGUAGES
-        self.extlangs = _langtag.EXTLANGS
+        self.extlangs = extlang_subtags.EXTLANGS
         self.scripts = script_subtags.SCRIPTS
         self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
