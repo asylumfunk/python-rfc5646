@@ -16,6 +16,7 @@ from rfc5646.language import iso639_5
 from rfc5646.subtag import extlang
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
+from rfc5646.subtag import whole_tag
 
 
 class ExtlangSyntaxTests(TestCase):
@@ -313,48 +314,185 @@ class ExtlangSubtagTests(TestCase):
         with self.assertRaises(ValueError):
             _ = extlang.ExtlangSubtag('ger').reference
 
+
+class ExtlangPromotionTests(TestCase):
+    """
+    Verify canonical promotion independently of original component validation.
+    """
+
+    def _assert_invalid_promotion(self, tag: iana.LanguageTag) -> None:
+        """
+        Check that replacement failures affect only canonical rendering.
+
+        Args:
+            tag: Valid ordinary tag with a broken replacement chain.
+        """
+        primary = tag.language
+        extended = tag.extlang
+        self.assertTrue(tag.is_valid)
+        self.assertTrue(extended.is_valid)
+        with self.assertRaises(ValueError):
+            _ = extended.canonical_code
+        with self.assertRaises(ValueError):
+            str(extended)
+        with self.assertRaises(ValueError):
+            str(tag)
+        tag.canonicalize = False
+        self.assertEqual(str(tag), primary.code + '-' + extended.code)
+        self.assertIs(tag.language, primary)
+        self.assertIs(tag.extlang, extended)
+
+    def test_all_extended_languages_preserve_both_original_records(self) -> None:
+        """
+        Keep both records in both constructors and rendering modes.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
+        for code, fields in records['extlang'].items():
+            prefix = fields['Prefix'][0]
+            source = prefix + '-' + code
+            with self.subTest(source=source):
+                original = language.LANGUAGES[prefix]
+                extended = extlang.EXTLANGS[code]
+                # The snapshot has at most one primary replacement after promotion.
+                promoted = fields['Preferred-Value'][0]
+                primary = records['language'][promoted]
+                expected = iana.registry_value(primary, 'Preferred-Value') or promoted
+                candidate = extlang.ExtlangSubtag(code.upper())
+                for subtag in (
+                    extended,
+                    candidate,
+                ):
+                    self.assertEqual(subtag.canonical_code, expected)
+                    self.assertEqual(str(subtag), expected)
+                    self.assertIs(subtag.language_subtag, language.LANGUAGES[code])
+                for tag in (
+                    iana.LanguageTag(source.upper(), canonicalize=False),
+                    iana.LanguageTag(
+                        language=prefix.upper(),
+                        extlang=code.capitalize(),
+                        canonicalize=False,
+                    ),
+                ):
+                    self.assertTrue(tag.is_valid)
+                    self.assertIs(tag.language, original)
+                    self.assertIs(tag.extlang, extended)
+                    for canonicalize, rendered in (
+                        (False, source),
+                        (True, expected),
+                        (False, source),
+                    ):
+                        tag.canonicalize = canonicalize
+                        self.assertEqual(str(tag), rendered)
+                        self.assertIs(tag.language, original)
+                        self.assertIs(tag.extlang, extended)
+                        self.assertEqual(str(tag.extlang), expected)
+
+    def test_deprecated_extended_language_follows_both_replacements(self) -> None:
+        """
+        Replace ar-ajp with ajp and then apc without losing the Arabic record.
+        """
+        tag = iana.LanguageTag('ar-ajp')
+        self.assertEqual(iana.EXTLANGS['ajp'].preferred_value, 'ajp')
+        self.assertEqual(language.LANGUAGES['ajp'].preferred_value, 'apc')
+        self.assertEqual(str(tag), 'apc')
+        self.assertIs(tag.language, language.LANGUAGES['ar'])
+
     def test_promotion_requires_a_matching_primary_registration(self) -> None:
         """
         Reject missing primary records and inconsistent preferred values.
         """
-        entry = extlang.EXTLANGS['cmn']
-        with patch.object(language, 'LANGUAGES', {}):
-            with self.assertRaises(ValueError):
-                _ = entry.canonical_code
-        invalid = {
-            'cmn': replace(entry, preferred_value='en'),
+        # Unlike zh-cmn, ar-ajp has no whole-tag replacement to bypass promotion.
+        languages = {
+            'ar': language.LANGUAGES['ar'],
         }
-        with patch.object(extlang, 'EXTLANGS', invalid):
-            with self.assertRaises(ValueError):
-                str(entry)
+        with patch.object(language, 'LANGUAGES', languages):
+            self._assert_invalid_promotion(iana.LanguageTag('ar-ajp'))
+        entry = extlang.EXTLANGS['ajp']
+        for preferred in (
+            None,
+            '',
+            'en',
+            'apc',
+            'ajp-Latn',
+        ):
+            records = {
+                'ajp': replace(entry, preferred_value=preferred),
+            }
+            with (
+                self.subTest(preferred=preferred),
+                patch.object(extlang, 'EXTLANGS', records),
+            ):
+                self._assert_invalid_promotion(iana.LanguageTag('ar-ajp'))
 
     def test_primary_replacements_must_end_at_a_registered_language(self) -> None:
         """
         Follow a chain after promotion and reject cycles or missing targets.
         """
-        candidate = extlang.ExtlangSubtag('cmn')
         records = {
-            'cmn': language.LanguageSubtag('cmn', preferred_value='BB'),
+            'ar': language.LANGUAGES['ar'],
+            'ajp': language.LanguageSubtag('ajp', preferred_value='BB'),
             'bb': language.LanguageSubtag('bb', preferred_value='cc'),
             'cc': language.LanguageSubtag('cc'),
             'ko': language.LanguageSubtag('ko'),
         }
         with patch.object(language, 'LANGUAGES', records):
-            self.assertEqual(str(candidate), 'cc')
+            tag = iana.LanguageTag('ar-ajp')
+            self.assertEqual(tag.extlang.canonical_code, 'cc')
+            self.assertEqual(str(tag.extlang), 'cc')
+            self.assertEqual(str(tag), 'cc')
+            self.assertIs(tag.extlang.language_subtag, records['ajp'])
             for target in (
-                'CMN',
+                'AJP',
+                'bB',
+                'Cc',
                 'missing',
                 'c1',
+                'bb-Latn',
                 'Ko',
             ):
                 with self.subTest(target=target):
                     records['cc'] = language.LanguageSubtag(
                         'cc', preferred_value=target
                     )
-                    with self.assertRaises(ValueError):
-                        str(candidate)
-                    with self.assertRaises(ValueError):
-                        _ = candidate.canonical_code
+                    self._assert_invalid_promotion(iana.LanguageTag('ar-ajp'))
+
+    def test_whole_tag_replacement_precedes_language_promotion(self) -> None:
+        """
+        Give the redundant tag a different target to make precedence observable.
+        """
+        replacement = replace(whole_tag.REDUNDANT['zh-cmn'], preferred_value='fr')
+        records = {
+            'zh-cmn': replacement,
+        }
+        with patch.object(whole_tag, 'REDUNDANT', records):
+            for tag in (
+                iana.LanguageTag('ZH-CmN'),
+                iana.LanguageTag(language='zh', extlang='cmn'),
+            ):
+                self.assertIs(tag.whole_tag, replacement)
+                self.assertEqual(str(tag), 'fr')
+                self.assertEqual(str(tag.extlang), 'cmn')
+                tag.canonicalize = False
+                self.assertEqual(str(tag), 'zh-cmn')
+                self.assertIs(tag.language, language.LANGUAGES['zh'])
+                self.assertIs(tag.extlang, extlang.EXTLANGS['cmn'])
+
+    def test_primary_replacement_cannot_repair_an_incompatible_prefix(self) -> None:
+        """
+        Reject en-cmn even if the primary language would be replaced by zh.
+        """
+        records = {
+            'en': replace(language.LANGUAGES['en'], preferred_value='zh'),
+            'zh': language.LANGUAGES['zh'],
+            'cmn': language.LANGUAGES['cmn'],
+        }
+        with patch.object(language, 'LANGUAGES', records):
+            tag = iana.LanguageTag('en-cmn')
+            self.assertEqual(tag.language.canonical_code, 'zh')
+            self.assertEqual(tag.extlang.canonical_code, 'cmn')
+            self.assertFalse(tag.is_valid)
+            with self.assertRaises(ValueError):
+                str(tag)
 
 
 class ExtlangPrefixTests(TestCase):
@@ -617,46 +755,6 @@ class ExtendedLanguageTests(TestCase):
         ):
             self.assertFalse(tag.is_valid)
             self.assertIs(tag.extlang, extlang.EXTLANGS['cmn'])
-
-    def test_all_extended_languages_preserve_both_original_records(self) -> None:
-        """
-        Keep both records in both constructors and rendering modes.
-        """
-        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
-        for code, fields in records['extlang'].items():
-            prefix = fields['Prefix'][0]
-            source = prefix + '-' + code
-            with self.subTest(source=source):
-                original = language.LANGUAGES[prefix]
-                extended = extlang.EXTLANGS[code]
-                preferred = fields['Preferred-Value'][0]
-                expected = language.LANGUAGES[preferred].canonical_code
-                for tag in (
-                    iana.LanguageTag(source.upper(), canonicalize=False),
-                    iana.LanguageTag(
-                        language=prefix.upper(),
-                        extlang=code.capitalize(),
-                        canonicalize=False,
-                    ),
-                ):
-                    self.assertTrue(tag.is_valid)
-                    self.assertIs(tag.language, original)
-                    self.assertIs(tag.extlang, extended)
-                    self.assertEqual(str(tag), source)
-                    tag.canonicalize = True
-                    self.assertEqual(str(tag), expected)
-                    self.assertIs(tag.language, original)
-                    self.assertIs(tag.extlang, extended)
-
-    def test_deprecated_extended_language_follows_both_replacements(self) -> None:
-        """
-        Replace ar-ajp with ajp and then apc without losing the Arabic record.
-        """
-        tag = iana.LanguageTag('ar-ajp')
-        self.assertEqual(iana.EXTLANGS['ajp'].preferred_value, 'ajp')
-        self.assertEqual(language.LANGUAGES['ajp'].preferred_value, 'apc')
-        self.assertEqual(str(tag), 'apc')
-        self.assertIs(tag.language, language.LANGUAGES['ar'])
 
     def test_long_primary_preserves_a_misplaced_extended_language(self) -> None:
         """
