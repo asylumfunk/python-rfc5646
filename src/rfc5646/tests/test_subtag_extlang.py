@@ -7,12 +7,16 @@ from datetime import date
 from itertools import product
 from string import ascii_letters
 from string import ascii_lowercase
+from subprocess import run
+from sys import executable
+from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
 from rfc5646.language import iso639_2
 from rfc5646.language import iso639_3
 from rfc5646.language import iso639_5
+from rfc5646.language.common import LanguageCollection
 from rfc5646.subtag import extlang
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
@@ -842,20 +846,142 @@ class ExtlangIntegrationTests(TestCase):
             self.assertIs(source.extlang, extlang.EXTLANGS['ajp'])
 
 
-class ExtendedLanguageTests(TestCase):
+class ExtlangLoadingTests(TestCase):
     """
-    Check extended language prefixes and replacements against the original language.
+    Isolate initial registry loading and verify shared extended language records.
     """
+
+    def test_first_registration_lookup_defers_iso_loading(self) -> None:
+        """
+        Start with empty caches and load the extended language index first.
+        """
+        program = dedent(
+            """
+            from unittest.mock import PropertyMock
+            from unittest.mock import patch
+            from rfc5646.language.common import LanguageCollection
+
+            with patch.object(
+                LanguageCollection,
+                '_languages',
+                PropertyMock(side_effect=AssertionError),
+            ):
+                from rfc5646.subtag import _registry
+                from rfc5646.subtag import extlang
+                from rfc5646.subtag import language
+
+                candidate = extlang.ExtlangSubtag('CmN')
+                assert candidate.is_well_formed
+                assert _registry._load_bundled_registry.cache_info().misses == 0
+                assert '_entries' not in vars(extlang.EXTLANGS)
+
+                assert candidate.is_valid
+                assert not extlang.ExtlangSubtag('aaa').is_valid
+                assert candidate.matches_prefix('ZH')
+                assert _registry._load_bundled_registry.cache_info().misses == 1
+                assert '_entries' in vars(extlang.EXTLANGS)
+                assert '_entries' not in vars(language.LANGUAGES)
+                original = extlang.EXTLANGS['cmn']
+
+                from rfc5646.subtag import iana
+
+                tag = iana.LanguageTag('zh-CMN')
+                assert tag.extlang is original
+                assert tag.language is original.prefix
+                assert tag.is_valid
+                assert str(tag) == 'cmn'
+                assert str(iana.LanguageTag('ar-ajp')) == 'apc'
+                assert _registry._load_bundled_registry.cache_info().misses == 1
+
+            from rfc5646.language import iso639_2
+            from rfc5646.language import iso639_3
+            from rfc5646.language import iso639_5
+
+            reference = extlang.EXTLANGS['min'].reference
+            assert reference is iso639_2.LANGUAGES['min']
+            assert '_languages' not in vars(iso639_3.LANGUAGES)
+            reference = original.reference
+            assert reference is iso639_3.LANGUAGES['cmn']
+            assert '_languages' not in vars(iso639_5.LANGUAGES)
+            assert '_languages' not in vars(iso639_2.RETIREMENTS)
+            assert '_languages' not in vars(iso639_3.RETIREMENTS)
+            """
+        )
+        run(
+            [
+                executable,
+                '-B',
+                '-c',
+                program,
+            ],
+            check=True,
+        )
+
+    def test_syntax_and_malformed_candidates_skip_both_registries(self) -> None:
+        """
+        Fail on lookups even if earlier tests have already populated the caches.
+        """
+        with (
+            patch.object(
+                iana.RegistryCollection, '__getitem__', side_effect=AssertionError
+            ),
+            patch.object(LanguageCollection, '__getitem__', side_effect=AssertionError),
+        ):
+            self.assertTrue(extlang.ExtlangSubtag('CmN').is_well_formed)
+            self.assertTrue(TransformedLanguageTag('zh-cmn').is_well_formed)
+            self.assertIsNone(iana.LanguageTag(language='zh').extlang)
+            malformed = iana.LanguageTag(language='zh', extlang='Kgi').extlang
+            self.assertFalse(malformed.is_well_formed)
+            self.assertFalse(malformed.is_valid)
+            with self.assertRaises(ValueError):
+                _ = malformed.reference
+
+    def test_exact_references_do_not_require_iana_lookups(self) -> None:
+        """
+        Resolve assignments and retirements even without access to IANA records.
+        """
+        with patch.object(
+            iana.RegistryCollection, '__getitem__', side_effect=AssertionError
+        ):
+            self.assertIs(
+                extlang.ExtlangSubtag('CmN').reference, iso639_3.LANGUAGES['cmn']
+            )
+            self.assertIs(
+                extlang.ExtlangSubtag('AjP').reference, iso639_3.RETIREMENTS['ajp']
+            )
+            self.assertIs(
+                extlang.ExtlangSubtag('ENG').reference, iso639_2.LANGUAGES['eng']
+            )
+            with self.assertRaises(ValueError):
+                _ = extlang.ExtlangSubtag('ger').reference
 
     def test_registry_shares_extended_language_records(self) -> None:
         """
-        Share the module's collection and record type through the IANA interface.
+        Reuse one record across registries, tag constructors and transformed sources.
         """
         registry = iana.IanaSubtagRegistry()
         self.assertIs(iana.ExtlangSubtag, extlang.ExtlangSubtag)
         self.assertIs(iana.EXTLANGS, extlang.EXTLANGS)
         self.assertIs(registry.extlangs, extlang.EXTLANGS)
-        self.assertIs(registry.extlangs['CMN'], extlang.EXTLANGS['cmn'])
+        original = registry.extlangs['CMN']
+        self.assertIs(iana.IanaSubtagRegistry().extlangs['cmn'], original)
+        for tag in (
+            iana.LanguageTag('zh-CmN'),
+            iana.LanguageTag(language='ZH', extlang='cmn'),
+            TransformedLanguageTag('zh-CMN'),
+            iana.LanguageTag('en-t-zh-cmn').extensions.t.source,
+        ):
+            self.assertIs(tag.extlang, original)
+            with patch.object(
+                iana.RegistryCollection, '__getitem__', side_effect=AssertionError
+            ):
+                self.assertIs(tag.extlang, original)
+
+
+class ExtendedLanguageTests(TestCase):
+    """
+    Check extended language prefixes and replacements against the original language.
+    """
 
     def test_independent_candidates_preserve_the_supplied_code(self) -> None:
         """
