@@ -83,8 +83,9 @@ assert not assembled.is_valid
 assert assembled.whole_tag is None
 ```
 
-Even a regular grandfathered tag has no separate language, script or
-region. Its variants, extensions and private use are empty. Supplying
+Even a regular grandfathered tag has no separate primary language,
+extended language, script or region. Its variants, extensions and
+private use are empty. Supplying
 components separately asks the library to validate each in its declared
 role. Here, `lojban` is unregistered as a variant. A transformed extension
 also excludes grandfathered tags as source languages.
@@ -202,18 +203,121 @@ assert LANGUAGES['zh'].is_macrolanguage
 
 ## Extended language subtags
 
-When a tag includes an extended language subtag, `LanguageTag.is_valid`
-checks its registration and requires the primary language to match its
-registered prefix. For example,
-`zh-cmn` passes this check and `en-cmn` fails it. Canonical rendering
-replaces `zh-cmn` with `cmn`, while `tag.language` still identifies `zh`.
+Use [`LanguageTag.extlang`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.extlang)
+to inspect the original extended language. In `zh-cmn`, the primary language
+is Chinese (`zh`) and the extended language is Mandarin Chinese (`cmn`).
+Rendering can shorten the tag to `cmn`. Both read-only properties keep
+their original records.
 
-**Future work.** [RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.8)
-recommends prefix matching. The validity criteria in
-[§2.2.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.2.9)
-do not list it as a requirement. When designing the extended language
-API, reconsider whether a mismatch should invalidate the tag or appear
-as a separate diagnostic.
+```python
+from rfc5646.subtag.extlang import EXTLANGS
+from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.language import LANGUAGES
+
+tag = LanguageTag(language='ZH', extlang='CmN')
+assert tag.is_valid and str(tag) == 'cmn'
+assert tag.language is LANGUAGES['zh']
+assert tag.extlang is EXTLANGS['cmn']
+assert tag.extlang.language_subtag is LANGUAGES['cmn']
+tag.canonicalize = False
+assert str(tag) == 'zh-cmn'
+assert str(tag.extlang) == 'cmn'
+```
+
+An [extended language](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.2)
+has three ASCII letters and immediately follows a two- or three-letter
+primary language. The second and third extended language positions in
+the grammar are permanently reserved. A complete tag such as `zh-cmn-yue`
+is invalid and exposes no single extended language. An explicit
+`extlang='cmn-yue'` stays one malformed candidate for inspection.
+
+Complete grandfathered tags such as `zh-min` have no separate extended
+language. With explicit `language='zh', extlang='min'`, the library checks
+the components separately and rejects the pair because `min` requires
+`ms`. Redundant tags such as `zh-cmn` retain their components.
+
+### Strict prefix validation
+
+[RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646#section-3.1.8)
+recommends matching a registered prefix. The formal validity criteria in
+[§2.2.9](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.9) omit that
+check. **The library requires a prefix match** for extended languages and
+for variants with registered prefixes. A mismatch makes `LanguageTag.is_valid`
+false and `str(tag)` raises `ValueError` in either rendering mode.
+
+Each extended language registration has exactly one prefix. Check the
+individual subtag and its compatibility with the primary language separately.
+
+```python
+from rfc5646.subtag.extlang import ExtlangSubtag
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('en-cmn')
+assert tag.language.is_valid and tag.extlang.is_valid
+assert tag.extlang.matches_prefix('ZH')
+assert not tag.extlang.matches_prefix(tag.language.code)
+assert not tag.is_valid
+
+candidate = ExtlangSubtag('aAa')
+assert candidate.is_well_formed and not candidate.is_valid
+assert candidate.language_subtag.code == 'aaa'
+assert LanguageTag('zh-aAa').extlang.code == 'aAa'
+```
+
+### Registrations and references
+
+Each registered extended language has a primary registration with the
+same identifier. The reverse need not hold, as `aaa` illustrates. Use
+`EXTLANGS[code]` for shared registration metadata. Direct construction
+preserves the supplied spelling and leaves metadata at its defaults.
+
+| Property | Meaning for `EXTLANGS['ase']` (American Sign Language) |
+| --- | --- |
+| `prefix` | The required primary language record for `sgn` |
+| `language_subtag` | The primary language registration for `ase` |
+| `macrolanguage_subtag` | `None` because the extended language record has no IANA macrolanguage |
+| `reference` | The ISO 639 record for `ase` |
+
+The prefix controls placement. The IANA
+[Macrolanguage field](https://www.rfc-editor.org/rfc/rfc5646#section-3.1.10)
+and ISO 639-3 membership describe separate relationships. The library
+never infers one from the other. Only `reference` loads ISO 639 data.
+It looks up the exact original identifier, including retirements and
+the supplemental assignment for `asw`. A malformed identifier or a
+missing exact reference raises `ValueError`.
+
+### Canonical rendering
+
+After validating the original tag, the library applies any whole-tag
+preferred value first. Otherwise it promotes the extended language,
+dropping the original primary language. The extended language's identical
+`Preferred-Value` points to the primary registration. Further replacements
+follow that registration's preferred values. Deprecated codes remain valid.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('ar-ajp')
+assert tag.extlang.preferred_value == 'ajp'
+assert tag.extlang.language_subtag.preferred_value == 'apc'
+assert tag.extlang.reference.code == 'ajp'
+assert str(tag) == 'apc'
+
+transformed = LanguageTag('en-t-ar-ajp')
+assert transformed.extlang is None
+assert transformed.extensions.t.source.extlang is tag.extlang
+assert str(transformed) == 'en-t-apc'
+```
+
+The resulting tag must still satisfy variant prefixes. For example,
+`zh-cmn-Latn-pinyin` is valid as supplied, but `cmn-Latn-pinyin` loses
+the required `zh`. Canonical rendering raises `ValueError`. Use
+`canonicalize=False` to render the original form. A transformed source
+must also have a valid canonical form, so this example fails validation
+inside a `t` extension.
+
+See the [extended language subtag API](https://asylumfunk.github.io/python-rfc5646/api/subtag-extlang/)
+for candidate checks, registration fields and rendering errors.
 
 ## Script subtags
 
@@ -222,11 +326,12 @@ to inspect the original script even when rendering omits it. See the
 [Script subtag API](https://asylumfunk.github.io/python-rfc5646/api/subtag-script/)
 for validation, canonical rendering and ISO 15924 lookups.
 
-**Future work.** Canonical rendering currently retains a language's
-`Suppress-Script` value if omitting it would break a variant prefix
-match. Reconsider whether that recommendation alone warrants keeping
-the script in light of
-[RFC 5646 §3.1.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.9).
+Canonical rendering checks
+[`Suppress-Script`](https://www.rfc-editor.org/rfc/rfc5646#section-3.1.9)
+on the final primary language after promotion and preferred-value
+replacements. For example, `ar-ajp-Arab-JO` becomes `apc-Arab-JO`.
+The original `ar` suppresses `Arab`, but `apc` retains it. The library also
+keeps a default script when omitting it would break a variant prefix.
 
 ## Region subtags
 
@@ -258,13 +363,10 @@ assert tag.variants['ROZAJ'].code == 'rozaj'
 assert str(tag.variants) == 'rozaj-biske'
 ```
 
-**Future work.** Consider separating the prefix recommendations in
-[RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646.html#section-3.1.8)
-from the validity checks in
-[§2.2.9](https://www.rfc-editor.org/rfc/rfc5646.html#section-2.2.9).
-A read-only `VariantCollection.matches_prefixes` predicate could report
-whether each variant with registered prefixes matches at least one of
-them in the preceding subtags.
+Under [strict prefix validation](#strict-prefix-validation), a variant
+with registered prefixes must match at least one of them. A variant
+without prefixes imposes no such restriction. The library checks the
+original sequence before rendering and checks the canonical result again.
 
 ## Private use
 

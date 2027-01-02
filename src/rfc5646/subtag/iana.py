@@ -375,11 +375,19 @@ class LanguageTag:
         """
         Return the original extended language before canonicalization.
 
+        This read-only property caches the
+        [`ExtlangSubtag`][rfc5646.subtag.extlang.ExtlangSubtag] immediately
+        following the [`language`][LanguageTag.language]. A whole-tag
+        replacement or language promotion leaves both records intact.
+        Use [`matches_prefix`][rfc5646.subtag.extlang.ExtlangSubtag.matches_prefix]
+        to check whether the registered prefix matches the original language.
+
         Returns:
-            The shared registration or a candidate retaining the supplied
-                spelling, even when the tag is invalid. An explicit `extlang`
-                stays one component. Return `None` when absent or when a
-                complete tag has no identifiable single extended language.
+            The shared registration in registry casing or a candidate retaining
+                the supplied spelling, even when the tag is invalid. An explicit
+                `extlang=` stays one component. The result is `None` when absent
+                or when a complete tag is private-use-only, grandfathered,
+                unparseable or contains multiple extended languages.
 
         Examples:
             >>> from rfc5646.subtag.iana import LanguageTag
@@ -387,6 +395,13 @@ class LanguageTag:
             >>> str(tag), tag.language.code, tag.extlang.code
             ('apc', 'ar', 'ajp')
             >>> LanguageTag('zh-min').extlang is None
+            True
+            >>> LanguageTag('zh-aAa').extlang.code
+            'aAa'
+            >>> explicit = LanguageTag(language='zh', extlang='cmn-yue')
+            >>> explicit.extlang.code, explicit.is_valid
+            ('cmn-yue', False)
+            >>> LanguageTag('zh-cmn-yue').extlang is None
             True
         """
         return self._extlang
@@ -598,10 +613,22 @@ class LanguageTag:
         """
         Check the original tag for RFC 5646 syntax and compatible registrations.
 
+        The library requires matching extended language and variant prefixes
+        before rendering in either mode. This enforces the recommendation in
+        [RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646#section-3.1.8)
+        in addition to the formal validity criteria in
+        [§2.2.9](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.9).
+
         Returns:
             True for a recognized grandfathered tag, a well-formed private-use-only
                 tag or a regular tag whose components pass their checks. An
                 introducing `x` always requires at least one private-use code.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('en-cmn')
+            >>> tag.language.is_valid, tag.extlang.is_valid, tag.is_valid
+            (True, True, False)
         """
         tag = self._tag
         if not self._valid_shape or not tag.isascii():
@@ -622,6 +649,11 @@ class LanguageTag:
         Enable canonicalization to apply preferred values, script suppression
         and extension canonicalization. Disable it to retain the supplied
         subtags in conventional case.
+
+        A whole-tag preferred value takes precedence. Otherwise an extended
+        language replaces the original primary language and follows its own
+        [`canonical_code`][rfc5646.subtag.extlang.ExtlangSubtag.canonical_code].
+        The resulting tag must still satisfy variant prefix checks.
 
         Returns:
             The complete tag. Both modes lowercase private-use codes without
