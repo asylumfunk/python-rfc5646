@@ -40,6 +40,81 @@ assert str(tag) == 'en-t-de-de'
 assert str(source) == 'de-Latn-DE'
 ```
 
+## Whole tags
+
+Use [`LanguageTag.whole_tag`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.whole_tag)
+to inspect the IANA registration for the complete input. This read-only
+property returns the same record across changes to `canonicalize`. At most
+one of `is_grandfathered` and `is_redundant` can be true. Both are false
+when `whole_tag` is `None`, including for ordinary tags such as `en-US`.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.whole_tag import get_whole_tag
+
+tag = LanguageTag(language='bs', script='Latn')
+assert tag.is_redundant
+assert tag.whole_tag is get_whole_tag('BS-latn')
+assert str(tag) == 'bs'
+assert tag.script.code == 'Latn'
+tag.canonicalize = False
+assert str(tag) == 'bs-Latn'
+```
+
+Redundant tags retain their individual components. Script suppression
+alone tells you nothing about registration. For example, `en-Latn` renders
+as `en` and has no whole-tag record.
+
+### Grandfathered tags
+
+`LanguageTag` recognizes a grandfathered tag only as a complete identifier.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+
+tag = LanguageTag('art-lojban')
+assert tag.is_grandfathered and tag.is_valid
+assert tag.whole_tag.is_regular
+assert tag.language is None and not tag.variants
+assert str(tag) == 'jbo'
+
+assembled = LanguageTag(language='art', variants=('lojban',))
+assert not assembled.is_valid
+assert assembled.whole_tag is None
+```
+
+Even a regular grandfathered tag has no separate language, script or
+region. Its variants, extensions and private use are empty. Supplying
+components separately asks the library to validate each in its declared
+role. Here, `lojban` is unregistered as a variant. A transformed extension
+also excludes grandfathered tags as source languages.
+
+### Checking and rendering candidates
+
+Construct a candidate to preserve its spelling and check `is_well_formed`
+without loading the registry. Use `is_valid` to check registration and
+`get_whole_tag` for authoritative metadata. The [whole tags API](https://asylumfunk.github.io/python-rfc5646/api/subtag-whole-tag/)
+describes both registration types.
+
+Rendering follows preferred values for the complete identifier before
+replacing individual subtags. A matching prefix never triggers a whole-tag
+replacement. Invalid candidates, invalid replacements and replacement
+cycles raise `ValueError`.
+
+```python
+from rfc5646.subtag.iana import LanguageTag
+from rfc5646.subtag.whole_tag import GrandfatheredTag
+from rfc5646.subtag.whole_tag import RedundantTag
+
+candidate = RedundantTag('en-US')
+assert candidate.is_well_formed and not candidate.is_valid
+assert LanguageTag('en-US').is_valid
+assert str(GrandfatheredTag('en-GB-oed')) == 'en-GB-oxendict'
+assert str(RedundantTag('bs-Latn')) == 'bs'
+assert str(LanguageTag('bs-Latn', canonicalize=False)) == 'bs-Latn'
+assert str(LanguageTag('sgn-US-x-extra')) == 'sgn-US-x-extra'
+```
+
 ## Primary language subtags
 
 Use [`LanguageTag.language`](https://asylumfunk.github.io/python-rfc5646/api/subtag/#rfc5646.subtag.iana.LanguageTag.language)
@@ -98,10 +173,10 @@ assert LanguageTag('qaa').language.is_private_use
 ```
 
 Unparseable complete tags, private-use-only tags and grandfathered tags
-starting with `i-` have no primary language. Other grandfathered tags
-expose their first language. For example, `art-lojban` exposes `art` and
-renders as `jbo` under its whole-tag registration. Redundant registrations
-retain their ordinary components.
+have no separate primary language. Pass a grandfathered tag directly to
+`LanguageTag`. For example, `LanguageTag('art-lojban')` renders as `jbo`
+and exposes its original registration through `whole_tag`. Redundant
+registrations retain their ordinary components.
 
 ### Checking a language code
 
@@ -170,9 +245,11 @@ Variant registration and preferred values always use the bundled IANA registry.
 `VariantSubtag` records. It preserves input order and supports case-insensitive
 lookup. Use `variants.is_well_formed` to check syntax and uniqueness, and
 `variants.is_valid` to also check IANA registration and prefixes.
-`str(variants)` renders the canonical variant sequence. Grandfathered tags
-such as `art-lojban` have an empty variant collection even when constructed
-with `language='art'` and `variants=('lojban',)`.
+`str(variants)` renders the canonical variant sequence. A complete
+grandfathered tag such as `art-lojban` has an empty variant collection.
+Supplying `language='art'` and `variants=('lojban',)` separately produces
+an invalid tag because `lojban` is unregistered as a variant. The supplied
+variant remains available for inspection.
 
 ```python
 tag = LanguageTag('sl-ROZAJ-biske')

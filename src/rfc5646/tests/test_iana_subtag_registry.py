@@ -9,10 +9,12 @@ from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import patch
 
+from rfc5646.subtag import _langtag
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
 from rfc5646.subtag import region
 from rfc5646.subtag import script
+from rfc5646.subtag import whole_tag
 
 
 class IanaSubtagRegistryTests(TestCase):
@@ -30,12 +32,17 @@ class IanaSubtagRegistryTests(TestCase):
         def load() -> iana.Registry:
             return iana.read_registry(path, include_ranges=True)
 
-        self.enterContext(patch.object(iana, '_load_bundled_registry', load))
+        extlangs = iana.RegistryCollection(load, iana.ExtlangSubtag)
         languages = iana.RegistryCollection(load, language.LanguageSubtag)
         scripts = iana.RegistryCollection(load, script.ScriptSubtag)
         variants = iana.RegistryCollection(load, iana.VariantSubtag)
         regions = iana.RegistryCollection(load, region.RegionSubtag)
+        grandfathered = iana.RegistryCollection(load, whole_tag.GrandfatheredTag)
+        redundant = iana.RegistryCollection(load, whole_tag.RedundantTag)
         with (
+            patch.object(_langtag, 'EXTLANGS', extlangs),
+            patch.object(whole_tag, 'GRANDFATHERED', grandfathered),
+            patch.object(whole_tag, 'REDUNDANT', redundant),
             patch.object(language, 'LANGUAGES', languages),
             patch.object(region, 'REGIONS', regions),
             patch.object(script, 'SCRIPTS', scripts),
@@ -225,10 +232,10 @@ class IanaSubtagRegistryTests(TestCase):
             ),
         )
         self.assertIsInstance(
-            registry.grandfathered['I-KLINGON'], iana.GrandfatheredTag
+            registry.grandfathered['I-KLINGON'], whole_tag.GrandfatheredTag
         )
         self.assertEqual(registry.grandfathered['i-klingon'].preferred_value, 'tlh')
-        self.assertIsInstance(registry.redundant['zh-hant'], iana.RedundantTag)
+        self.assertIsInstance(registry.redundant['zh-hant'], whole_tag.RedundantTag)
         self.assertEqual(registry.redundant['zh-hant'].tag, 'zh-Hant')
 
     def test_rejects_an_invalid_snapshot_header(self) -> None:
@@ -277,14 +284,13 @@ class LanguageTagTests(TestCase):
 
     def test_constructs_from_components(self) -> None:
         """
-        Render structured and grandfathered keyword forms.
+        Render a structured tag and reject mixed constructor forms.
         """
         tag = iana.LanguageTag(
             language='SR', script='latn', region='rs', private_use=['EXAMPLE']
         )
         self.assertTrue(tag.is_valid)
         self.assertEqual(str(tag), 'sr-Latn-RS-x-example')
-        self.assertEqual(str(iana.LanguageTag(grandfathered='i-klingon')), 'tlh')
         with self.assertRaises(TypeError):
             iana.LanguageTag('en', region='US')
 

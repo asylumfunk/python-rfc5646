@@ -139,8 +139,10 @@ def read_registry_snapshot(
             code = registry_value(fields, 'Subtag') or registry_value(fields, 'Tag')
             if not kind or not code or not registry_value(fields, 'Description'):
                 raise ValueError(f'{path}: registry record is missing required fields.')
-            if kind in ('language', 'region'):
-                codes = expand_alpha_range(code, width=3 if kind == 'language' else 2)
+            if kind == 'language':
+                codes = expand_alpha_range(code, width=3)
+            elif kind == 'region':
+                codes = expand_alpha_range(code, width=2)
             else:
                 codes = (code,)
             seen = seen_codes.setdefault(kind, set())
@@ -180,7 +182,9 @@ def registry_value(fields: RegistryRecord, field: str) -> str:
             Access the list directly to retrieve all occurrences.
     """
     values = fields.get(field)
-    return values[0] if values else ''
+    if values:
+        return values[0]
+    return ''
 
 
 def registry_date(fields: RegistryRecord, field: str) -> date | None:
@@ -208,7 +212,9 @@ def registry_date(fields: RegistryRecord, field: str) -> date | None:
         '2010-02-07'
     """
     value = registry_value(fields, field)
-    return date.fromisoformat(value) if value else None
+    if value:
+        return date.fromisoformat(value)
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,7 +248,8 @@ class RegistryEntry:
         ('English',)
         >>> english.deprecated is None
         True
-        >>> iana.GRANDFATHERED['i-klingon'].preferred_value
+        >>> from rfc5646.subtag import whole_tag
+        >>> whole_tag.GRANDFATHERED['i-klingon'].preferred_value
         'tlh'
     """
 
@@ -295,46 +302,6 @@ class _Subtag(RegistryEntry):
 
         Returns:
             The individual code with its stored casing.
-        """
-        return self.code
-
-
-class _WholeTag(RegistryEntry):
-    """
-    Represent a grandfathered or redundant tag as a single registry record.
-
-    The identifier covers the entire tag. Fields specific to individual
-    subtags retain their empty defaults.
-
-    Attributes:
-        type: Either `'grandfathered'` or `'redundant'`.
-        code: Complete registered tag.
-        tag: Alias for `code` using the registry's field name.
-        descriptions: Descriptions in registry order.
-        added: Registration date, if recorded.
-        deprecated: Deprecation date, if any.
-        preferred_value: Recommended replacement tag, if any.
-        prefixes: Empty tuple for whole tags.
-        suppress_script: Normally `None` for whole tags.
-        macrolanguage: Normally `None` for whole tags.
-        scope: Normally `None` for whole tags.
-        comments: Additional registry notes.
-
-    Examples:
-        >>> from rfc5646.subtag import iana
-        >>> iana.GRANDFATHERED['I-KLINGON'].tag
-        'i-klingon'
-    """
-
-    __slots__ = ()
-
-    @property
-    def tag(self) -> str:
-        """
-        Return the record's `Tag` value.
-
-        Returns:
-            The complete identifier with its stored casing and separators.
         """
         return self.code
 

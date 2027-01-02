@@ -104,11 +104,9 @@ class ISO6393Language:
         """
         Return the published membership rows for this macrolanguage.
         """
-        return (
-            MACROLANGUAGES.get(self.code, ())
-            if self._scope is LanguageScope.MACROLANGUAGE
-            else ()
-        )
+        if self._scope is LanguageScope.MACROLANGUAGE:
+            return MACROLANGUAGES.get(self.code, ())
+        return ()
 
     @property
     def members(self) -> tuple[ISO6393Language, ...]:
@@ -194,7 +192,9 @@ class ISO6393Retirement:
         Return a single active replacement when every branch leads to it.
         """
         replacements, complete = _resolve_replacements(self.successor_codes)
-        return replacements[0] if complete and len(replacements) == 1 else None
+        if complete and len(replacements) == 1:
+            return replacements[0]
+        return None
 
 
 def _resolve_replacements(
@@ -234,7 +234,9 @@ def resolve_language(code: str) -> ISO6393Language | None:
     if (language := LANGUAGES.get(code)) is not None:
         return language
     retirement = RETIREMENTS.get(code)
-    return retirement.replacement if retirement is not None else None
+    if retirement is not None:
+        return retirement.replacement
+    return None
 
 
 def load_languages(path: Path = DEFAULT_PATH) -> dict[str, ISO6393Language]:
@@ -312,7 +314,9 @@ def _publisher_rows(
             raise ValueError(
                 f'{source}: invalid ISO 639-3 row on line {reader.line_num}.'
             )
-        yield reader.line_num, row if positions is None else [row[i] for i in positions]
+        if positions is not None:
+            row = [row[i] for i in positions]
+        yield reader.line_num, row
 
 
 def parse_macrolanguages(

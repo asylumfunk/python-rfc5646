@@ -556,18 +556,26 @@ class CountryDataTests(TestCase):
             ('029', 'Caribbean', '192', False),
             ('005', 'South America', '076', False),
         ):
+            if is_northern:
+                subregion_code = code
+                subregion_name = name
+                intermediate_code = ''
+                intermediate_name = ''
+            else:
+                subregion_code = '419'
+                subregion_name = 'Latin America and the Caribbean'
+                intermediate_code = code
+                intermediate_name = name
             self.un_records.append(
                 dict(
                     self.un_records[1],
                     m49_code=country_code,
                     region_code='019',
                     region_name='Americas',
-                    subregion_code=code if is_northern else '419',
-                    subregion_name=name
-                    if is_northern
-                    else 'Latin America and the Caribbean',
-                    intermediate_region_code='' if is_northern else code,
-                    intermediate_region_name='' if is_northern else name,
+                    subregion_code=subregion_code,
+                    subregion_name=subregion_name,
+                    intermediate_region_code=intermediate_code,
+                    intermediate_region_name=intermediate_name,
                 ),
             )
         self.write_un_snapshot(self.un_records)

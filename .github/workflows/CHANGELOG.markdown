@@ -1,26 +1,81 @@
 # Changelog
 
-This file records notable changes to CI/CD workflows within `rfc5646`.
+This file records changes to development and delivery workflows for
+`rfc5646`, including CI/CD, agent instructions, skills, development tools,
+test infrastructure and code style.
 It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Changes here generally relate to commits with the following conventional
-commit prefixes:
-
-- `ci`
-- `ci(*)`
-- `build(ci)`
-- `*(ci)`
-
-but _exclude_ changes that would require a package version increment:
-
-- `fix(ci)`
-- `feat(ci)`
-- `*!(ci)`
-- `ci!`
-- `ci!(*)`
+Include commits with type `ci` or scope `ci`, `agents`, `skill`, `dev`,
+`test`, `style`, `make` or `venv` unless they trigger a version increment.
+The [package changelog](../../CHANGELOG.markdown) covers all other commits,
+including all breaking changes.
 
 ## [Unreleased]
+
+## [0.9.0] - 2027-01-02
+
+### Added
+
+- Document [local verification costs](verification.markdown) for matched
+  tests, full workflows and focused checks.
+- Add [issue-drafting](../../.agents/skills/issue-drafting/SKILL.md) to
+  write GitHub issues with independently reviewable implementation steps.
+- Add [commit-drafting](../../.agents/skills/commit-drafting/SKILL.md) to
+  prepare editable Conventional Commit messages with Git trailers.
+- Add the checkout-only `automation` package for repository development tools.
+- Run formatting checks, lint and Python tests without rewriting source
+  with `make test.check`. Combine `TEST_FILES` and `TEST_TARGETS` or use
+  either selector independently.
+- Run selected unittest files, modules, classes or methods with
+  `make test.python TEST_TARGETS=...`.
+- Limit `make test.format` and `make test.lint` to selected files or
+  directories with `TEST_FILES`. Paths are literal, including `@list`, `-`
+  and names containing dollar signs.
+- Add a Python style check that reports ternary expressions outside
+  comprehensions and generator expressions by file, line, and column.
+
+### Changed
+
+- Explain how to select and review an issue step and when to run full
+  checks. Compare [agent guidance](verification.markdown#agent-context)
+  with the original workflow.
+- Reuse the initial Git history across pull request tests while keeping
+  each checkout and bare remote independent.
+- Direct Python bytecode caches for Make commands to `var/pycache/` in
+  each checkout and allow test runners to populate the cache.
+- Let the developer select each issue step. The agent verifies that step,
+  saves a commit draft and stops. No progress record or routine review of
+  previous commits is required.
+- Prepare candidates and integrate production on clean, named branches.
+  Local developers select branches and handle recovery. Preparation keeps
+  the generated commit checked out, and each local integration command
+  handles one destination. CI sets up all eligible branches explicitly.
+- Share GitHub API access and pull request publication across repository
+  tools. Check all pages for same-repository matches and preserve existing
+  descriptions when recovering a pull request.
+- Use one Git push helper for data refreshes, release candidates, integration
+  branches and merges. Keep candidate pushes pinned to the validated commit
+  and publish release tags atomically with their branch.
+- Share Git commands and repository queries across release and pull request
+  automation. Preserve whitespace in Git output and redact credentials from
+  remote diagnostics.
+- Move automation tests from `src/tests/` to `src/automation/tests/`.
+  Select them by their new paths or by dotted names under `automation.tests`.
+- Run release and pull request commands as `automation.release` and
+  `automation.pull_request` modules through the existing Make targets.
+- Group development and delivery changes here so package release notes
+  focus on library users. Apply the same rules when generating entries
+  from commit history.
+- Keep `make test.lint` from rewriting source when Ruff autofixes are enabled.
+- Use explicit conditionals throughout the library, data refresh tools,
+  release automation, and tests. Document the exceptions for comprehensions
+  and generator expressions in `AGENTS.md`.
+
+### Fixed
+
+- Configure a commit identity in each temporary Git checkout so the checkout
+  tests run on CI workers without a Git user name or email.
 
 ## [0.8.0] - 2026-12-28
 
@@ -101,7 +156,8 @@ but _exclude_ changes that would require a package version increment:
 
 ## [0.1.0] - 2026-12-13
 
-[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/asylumfunk/python-rfc5646/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/asylumfunk/python-rfc5646/compare/v0.5.0...v0.6.0

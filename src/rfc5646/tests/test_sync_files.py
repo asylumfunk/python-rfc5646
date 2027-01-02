@@ -30,7 +30,10 @@ def call_command(command: str, *, stdout: StringIO, **options: str | Path) -> No
     data.add_path_arguments(parser, 'Output')
     arguments = vars(parser.parse_args([]))
     for name, value in options.items():
-        key = name if name in arguments else name.removesuffix('_path')
+        if name in arguments:
+            key = name
+        else:
+            key = name.removesuffix('_path')
         arguments[key] = value
     refresh_data.SnapshotRefresh().run(
         arguments, report=lambda message: stdout.write(message + '\n')

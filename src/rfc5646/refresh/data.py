@@ -243,7 +243,10 @@ def load_iso_country_reserved(fetch: Download) -> bytes:
         ):
             continue
         numeric = record.get('numeric_code')
-        numeric = str(numeric).zfill(3) if numeric is not None else ''
+        if numeric is not None:
+            numeric = str(numeric).zfill(3)
+        else:
+            numeric = ''
         if (
             not re.fullmatch(r'[A-Z]{2}', code or '')
             or (alpha3 and not re.fullmatch(r'[A-Z]{3}', alpha3))
@@ -488,12 +491,15 @@ def load_m49_history(fetch: Download) -> bytes:
                 not re.fullmatch(r'[0-9]{3}', code) for code in m49_codes
             ):
                 raise ValueError(f'Invalid UN M49 history entry for {codes!r}.')
+            date_of_change = None
+            if details:
+                date_of_change = details[0]
             history.append(
                 {
                     'change_type': change_type,
                     'm49_codes': m49_codes,
                     'country_or_area': name,
-                    'date_of_change': details[0] if details else None,
+                    'date_of_change': date_of_change,
                     'note': note,
                 },
             )
@@ -590,7 +596,10 @@ def load_iso_639_5(fetch: Download) -> bytes:
         row.pop('name_fr')
         row['iso_639_2'] = next(iter(str(record['iso_639_2']).splitlines()), '')
         note_ref = str(record['notes']).strip().lower()
-        row['footnote'] = footnotes[note_ref] if note_ref else ''
+        if note_ref:
+            row['footnote'] = footnotes[note_ref]
+        else:
+            row['footnote'] = ''
         writer.writerow(row)
     return output.getvalue().encode('utf-8')
 
@@ -664,7 +673,12 @@ def github_file_revision(contents: bytes) -> tuple[str, str]:
 
 
 def _bcp47_dataset(filename: str) -> Dataset:
-    registry = t if filename in t.SNAPSHOT_NAMES else u
+    if filename in t.SNAPSHOT_NAMES:
+        registry = t
+        registry_name = 'transform'
+    else:
+        registry = u
+        registry_name = 'locale'
     url = f'{CLDR_BCP47_BASE}/{filename}'
     query = urlencode(dict(sha='main', path=f'common/bcp47/{filename}', per_page=1))
     history_url = f'https://api.github.com/repos/unicode-org/cldr/commits?{query}'
@@ -690,7 +704,7 @@ def _bcp47_dataset(filename: str) -> Dataset:
         f'cldr-{filename.removesuffix(".xml").replace("_", "-")}',
         f'cldr/common/bcp47/{filename}',
         load,
-        ((f'CLDR {"transform" if registry is t else "locale"} registry', url),),
+        ((f'CLDR {registry_name} registry', url),),
         'XML, UTF-8',
         'Copy',
         commit_history_url=history_url,

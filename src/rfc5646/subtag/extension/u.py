@@ -212,14 +212,18 @@ class LocaleExtension(BaseExtension):
         ):
             return None
         fields = self._parse_fields(parts[boundary:], _KEY, allow_empty=True)
-        return (attributes, fields) if fields is not None else None
+        if fields is not None:
+            return (attributes, fields)
+        return None
 
     @property
     def attributes(self) -> tuple[str, ...]:
         """
         Return locale attributes in input order.
         """
-        return self._parsed[0] if self._parsed else ()
+        if self._parsed:
+            return self._parsed[0]
+        return ()
 
     @staticmethod
     def _select_values(

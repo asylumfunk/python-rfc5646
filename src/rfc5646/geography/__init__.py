@@ -38,35 +38,45 @@ class Country:
         """
         if self._iso3166_1 is not None:
             return self._iso3166_1.name
-        return self._unm49.name if self._unm49 is not None else None
+        if self._unm49 is not None:
+            return self._unm49.name
+        return None
 
     @property
     def planet(self) -> unm49.Planet | None:
         """
         Return the planet from the UN M49 record, if present.
         """
-        return self._unm49.planet if self._unm49 is not None else None
+        if self._unm49 is not None:
+            return self._unm49.planet
+        return None
 
     @property
     def region(self) -> unm49.Region | None:
         """
         Return the region from the UN M49 record, if present.
         """
-        return self._unm49.region if self._unm49 is not None else None
+        if self._unm49 is not None:
+            return self._unm49.region
+        return None
 
     @property
     def subregion(self) -> unm49.SubRegion | None:
         """
         Return the subregion from the UN M49 record, if present.
         """
-        return self._unm49.subregion if self._unm49 is not None else None
+        if self._unm49 is not None:
+            return self._unm49.subregion
+        return None
 
     @property
     def intermediate_region(self) -> unm49.IntermediateRegion | None:
         """
         Return the intermediate region from the UN M49 record, if present.
         """
-        return self._unm49.intermediate_region if self._unm49 is not None else None
+        if self._unm49 is not None:
+            return self._unm49.intermediate_region
+        return None
 
     @property
     def parent(
@@ -140,7 +150,9 @@ def _combine_countries(
 def _alpha3_code(country: Country) -> str | None:
     if country._iso3166_1 is not None and country._iso3166_1._alpha3_code:
         return country._iso3166_1._alpha3_code
-    return country._unm49._iso_alpha3_code if country._unm49 is not None else None
+    if country._unm49 is not None:
+        return country._unm49._iso_alpha3_code
+    return None
 
 
 class MetaCountryCollection(CountryCollection[Country]):
