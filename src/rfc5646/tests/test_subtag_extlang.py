@@ -3,6 +3,10 @@ Test extended language registrations and their use in language tags.
 """
 
 from dataclasses import replace
+from datetime import date
+from itertools import product
+from string import ascii_letters
+from string import ascii_lowercase
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -10,6 +14,99 @@ from rfc5646.language import iso639_3
 from rfc5646.subtag import extlang
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
+
+
+class ExtlangSyntaxTests(TestCase):
+    """
+    Compare extended language syntax and registration with the IANA snapshot.
+    """
+
+    def test_all_three_letter_codes_against_bundled_snapshot(self) -> None:
+        """
+        Check all 17,576 identifiers independently of primary language status.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['extlang']
+        for letters in product(ascii_lowercase, repeat=3):
+            code = ''.join(letters)
+            with self.subTest(code=code):
+                for spelling in (
+                    code,
+                    code.upper(),
+                    code.capitalize(),
+                ):
+                    candidate = extlang.ExtlangSubtag(spelling)
+                    self.assertTrue(candidate.is_well_formed, spelling)
+                    self.assertEqual(candidate.is_valid, code in records, spelling)
+
+    def test_only_ascii_letters_are_allowed_in_each_position(self) -> None:
+        """
+        Substitute every ASCII character at each position of a registered code.
+        """
+        for position in range(3):
+            for character in map(chr, range(128)):
+                code = 'cmn'[:position] + character + 'cmn'[position + 1 :]
+                with self.subTest(code=code):
+                    candidate = extlang.ExtlangSubtag(code)
+                    self.assertEqual(
+                        candidate.is_well_formed, character in ascii_letters
+                    )
+                    if character not in ascii_letters:
+                        self.assertFalse(candidate.is_valid)
+
+    def test_invalid_lengths_and_unicode_lookalikes(self) -> None:
+        """
+        Reject extra characters and non-ASCII letters before case conversion.
+        """
+        for code in (
+            '',
+            'c',
+            'cm',
+            'cmnn',
+            'cmn-yue',
+            ' cmn',
+            'cmn\n',
+            'Kgi',  # Lowercasing would produce the registered code kgi.
+            'İse',
+            'ıse',
+            'aſe',
+            'сmn',  # Cyrillic small letter es.
+            'ｃｍｎ',
+            'cén',
+        ):
+            with self.subTest(code=code):
+                candidate = extlang.ExtlangSubtag(code)
+                self.assertFalse(candidate.is_well_formed)
+                self.assertFalse(candidate.is_valid)
+
+    def test_all_extended_language_registrations_match_snapshot_metadata(self) -> None:
+        """
+        Verify each record, including deprecated entries and optional fields.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)['extlang']
+        self.assertEqual(len(records), 259)
+        self.assertEqual(set(extlang.EXTLANGS), set(records))
+        for code, fields in records.items():
+            with self.subTest(code=code):
+                entry = extlang.EXTLANGS[code.upper()]
+                self.assertTrue(entry.is_well_formed)
+                self.assertTrue(entry.is_valid)
+                self.assertEqual(entry.type, 'extlang')
+                self.assertEqual(entry.code, code)
+                self.assertEqual(entry.subtag, fields['Subtag'][0])
+                self.assertEqual(entry.descriptions, tuple(fields['Description']))
+                self.assertEqual(entry.added, date.fromisoformat(fields['Added'][0]))
+                deprecated = None
+                if 'Deprecated' in fields:
+                    deprecated = date.fromisoformat(fields['Deprecated'][0])
+                self.assertEqual(entry.deprecated, deprecated)
+                self.assertEqual(len(entry.prefixes), 1)
+                self.assertEqual(entry.prefixes, tuple(fields['Prefix']))
+                self.assertEqual(entry.preferred_value, fields['Preferred-Value'][0])
+                self.assertEqual(entry.preferred_value, code)
+                macrolanguage = None
+                if 'Macrolanguage' in fields:
+                    macrolanguage = fields['Macrolanguage'][0]
+                self.assertEqual(entry.macrolanguage, macrolanguage)
 
 
 class ExtlangSubtagTests(TestCase):
@@ -249,7 +346,6 @@ class ExtendedLanguageTests(TestCase):
         Keep both records in both constructors and rendering modes.
         """
         records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
-        self.assertEqual(set(iana.EXTLANGS), set(records['extlang']))
         for code, fields in records['extlang'].items():
             prefix = fields['Prefix'][0]
             source = prefix + '-' + code
