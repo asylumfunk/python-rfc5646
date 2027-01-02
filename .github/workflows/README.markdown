@@ -174,8 +174,10 @@ A hotfix dispatch uses the selected hotfix branch.
 
 ## Local Workflows
 
-See [Local verification costs](verification.markdown) for paired timings,
-check selection and commands to reproduce the comparison.
+Start with the [development guide](../../README.markdown#development)
+for issue review and check selection. The [verification report](verification.markdown)
+compares local timings and agent guidance and records the outcomes of
+[the development workflow project](https://github.com/asylumfunk/python-rfc5646/issues/114).
 
 - Authenticate the GitHub CLI, configure Git credentials for `origin`, and
   use a full checkout with tags. Local commits use your configured Git

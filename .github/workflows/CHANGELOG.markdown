@@ -35,6 +35,9 @@ including all breaking changes.
 
 ### Changed
 
+- Explain how to select and review an issue step and when to run full
+  checks. Compare [agent guidance](verification.markdown#agent-context)
+  with the original workflow.
 - Reuse the initial Git history across pull request tests while keeping
   each checkout and bare remote independent.
 - Direct Python bytecode caches for Make commands to `var/pycache/` in

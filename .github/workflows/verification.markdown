@@ -1,15 +1,19 @@
-# Local verification costs
+# Local verification costs and agent context
 
-[Phase J.1](https://github.com/asylumfunk/python-rfc5646/issues/137)
-compares Phase A (`5b813ea`) with `89e12f2`. These are local process
-measurements. They exclude provisioning, agent sessions and human review.
+[Phase J](https://github.com/asylumfunk/python-rfc5646/issues/137)
+compares Phase A (`5b813ea`) with `89e12f2`. The local timings exclude
+provisioning, agent sessions and human review. [Agent context](#agent-context)
+is evaluated separately.
 
 ## Results
 
 **Selecting two files and 28 tests saved 53.09 seconds per edit**
-(97.9% of elapsed time). This exceeds the 30–70% localized feedback
-goal by checking less work. Running the same module on both revisions
-showed no consistent improvement. Full verification took 22.05 seconds
+(97.9% of elapsed time) compared with a full check on J. This measures
+the effect of selecting less work. Phase A's original 1.216 s edit
+batch included a 29th test, a whitespace check and agent dispatch.
+Neither comparison establishes the original 30–70% reduction for that
+batch. Running the same module on both revisions showed no consistent
+improvement. Full verification took 22.05 seconds
 longer (68.8%). Almost all of that increase was in the expanded automation
 suite. These timings cannot isolate the cost of any individual change.
 
@@ -162,3 +166,111 @@ pair. Divide each difference by its own reference for percentage savings.
 Report medians and the median absolute deviation (MAD) from each median.
 Independent time medians can differ from the median paired difference.
 Treat changes that reverse sign across pairs as inconclusive.
+
+## Agent context
+
+**The repository contains 56.8% fewer bytes of guidance.** The amount
+an agent actually reads depends on the task, repeated reads, tool output
+and the instructions supplied by its client. The static reduction cannot
+establish token or quota savings.
+
+| Files counted once | A bytes | J bytes | Reduction |
+| --- | ---: | ---: | ---: |
+| `AGENTS.md` | 20,937 | 20,834 | 0.5% |
+| All files under `.agents/skills/` | 36,614 | 4,008 | 89.1% |
+| Combined | 57,551 | 24,842 | 56.8% |
+
+### Guidance by task
+
+For each task count all of `AGENTS.md` once and hold the issue text
+constant at 821 bytes, the size of the Phase A fixture. These common
+inputs total 21,758 bytes in A and 21,655 in J. The final section of
+`AGENTS.md` covers step selection and approval in both revisions
+(855 bytes in A, 534 in J). It is already included in the totals.
+
+| Task | A skill bytes | J skill bytes | A total | J total | Reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Draft reviewable steps | 8,873 | 1,476 | 30,631 | 23,131 | 24.5% |
+| Implement a selected step through commit draft | 23,185 | 2,532 | 44,943 | 24,187 | 46.2% |
+| Draft a commit for completed work | 11,968 | 2,532 | 33,726 | 24,187 | 28.3% |
+
+Count each applicable file once. These are alternative tasks and overlap.
+The implementation row assumes an ordinary intermediate step without
+recovery or finalization. J puts the steps in the issue, so the constant
+issue size deliberately excludes any growth from embedding the plan.
+
+- A uses `stepwise-development/SKILL.md` in each row. Under that skill's
+  `references/`, add `planning.markdown` for drafting steps,
+  `execution.markdown`, `verification.markdown` and `commit-messages.markdown`
+  for implementation, or just `commit-messages.markdown` for a draft.
+- J uses `issue-drafting/SKILL.md` for drafting steps and
+  `commit-drafting/SKILL.md` for each of the other tasks.
+- Separately, the A fixture's plan occupied 1,666 bytes. Its progress
+  records for continuation, editing and finalization occupied 424, 678
+  and 1,356 bytes respectively. These were alternative states. J requires
+  neither artifact. No savings are assigned to retired actions.
+
+Reproduce the guidance counts from Git object sizes. Add the same 821
+bytes to each task on each side. No agent sessions are needed.
+
+```sh
+for revision in 5b813ea 89e12f2; do
+    git ls-tree -rl "$revision" -- AGENTS.md .agents/skills/
+done
+```
+
+### Observed usage in Phase A
+
+Each series covered nine independent sessions. Matched administrative
+bytes include repeated reads of skill and issue material visible in
+command output. Matching was partial. Input tokens include cached input.
+
+| Phase A measure | Series 1 | Series 2 |
+| --- | ---: | ---: |
+| Matched skill bytes | 215,795 | 217,689 |
+| Matched issue and artifact bytes | 28,946 | 29,183 |
+| Total matched administrative bytes | 244,741 | 246,872 |
+| Continuation tool actions | 4 | 5 |
+| Input tokens | 1,669,501 | 1,749,740 |
+| Cached input tokens | 1,463,013 | 1,528,500 |
+| Uncached input tokens | 206,488 | 221,240 |
+| Output tokens | 12,722 | 12,619 |
+
+Skills accounted for about 88% of matched bytes. The 40–60% context
+goal used 245,806.5 matched bytes per series as its baseline. Static
+file counts use a different measure. The 30–50% continuation goal used
+4.5 actions per continuation. Preparing progress files, resuming from a
+checkpoint and recovering those files have no equivalent in J. Neither
+goal can be scored from these data. Current session time, token counts
+and tool actions are unavailable. No agent sessions were replayed.
+
+## Outcomes for #114
+
+[The original project](https://github.com/asylumfunk/python-rfc5646/issues/114)
+tracked A–I before this evaluation. The skill changes in E–G were
+superseded by [#134](https://github.com/asylumfunk/python-rfc5646/pull/134).
+
+| Phase | Outcome |
+| --- | --- |
+| [A](https://github.com/asylumfunk/python-rfc5646/issues/115) | Retained the original local and agent measurements as historical evidence. |
+| [B](https://github.com/asylumfunk/python-rfc5646/issues/116) | Retained independent Ruff and unittest selectors and check-only verification. Full discovery remains the default. |
+| [C](https://github.com/asylumfunk/python-rfc5646/issues/117) | Moved checkout tools and tests into `src/automation/`. Use `automation.release` and `automation.pull_request` through Make. |
+| [D](https://github.com/asylumfunk/python-rfc5646/issues/118) | Retained shared Git and GitHub operations, leased pushes and atomic tag publication. |
+| [E](https://github.com/asylumfunk/python-rfc5646/issues/119) | Replaced the old skill and its references with issue and commit drafting skills. |
+| [F](https://github.com/asylumfunk/python-rfc5646/issues/120) | Retired the skill's verification scopes and evidence reuse rules. Focused Make checks remain available. |
+| [G](https://github.com/asylumfunk/python-rfc5646/issues/121) | Retired automatic continuation and progress reconciliation. The user selects the next step. |
+| [H](https://github.com/asylumfunk/python-rfc5646/issues/122) | The context helper and progress and draft validation prototypes stayed on a separate branch. The current workflow has no dependency on them. |
+| [I](https://github.com/asylumfunk/python-rfc5646/issues/123) | Retained per-checkout bytecode caching and isolated copies of pristine Git fixtures. Automation remains the largest cost. |
+
+Phase I deferred Ruff caching because elapsed savings were small.
+Skipping environment checks missed a dependency change. Sharing syntax
+trees increased memory use and combining cache assertions did not improve
+the full suite. Same-size edits within a timestamp second can still
+produce stale bytecode. See the [development guide](../../README.markdown#development-checks)
+for recovery and the full verification commands.
+
+The package still has zero runtime dependencies. The requirements files,
+`pyproject.toml` and virtual environment setup are unchanged. No mandatory
+migration was introduced. The full checks and separate approvals remain
+in place. The [test mapping](#what-ran) identifies the remaining limit
+on coverage claims after the API refactor.

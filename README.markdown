@@ -54,6 +54,18 @@ for usage guides and an API reference.
   dependencies automatically when the requirements or `pyproject.toml` change.
 - Run `make venv.install` to explicitly reinstall development dependencies.
 
+### Working through an issue
+
+When working with an agent, use the
+[issue-drafting skill](.agents/skills/issue-drafting/SKILL.md) to put
+reviewable steps, acceptance criteria and checks in the issue. Choose
+one step by its ID. The agent implements and verifies that step, uses
+the [commit-drafting skill](.agents/skills/commit-drafting/SKILL.md)
+to save a message in `var/issues/<number>/commits/<step>.txt` and stops
+for review. Authorize staging, committing and remote changes separately.
+Select the next step explicitly. No separate plan, progress file or
+workflow migration is required.
+
 ### Development checks
 
 Make sets `PYTHONPYCACHEPREFIX` to the absolute path of `var/pycache/`
@@ -86,6 +98,13 @@ make test.check \
     TEST_FILES="src/rfc5646/subtag/variant.py src/rfc5646/tests/test_subtag_variant.py" \
     TEST_TARGETS=rfc5646.tests.test_subtag_variant
 ```
+
+Use focused checks for feedback while editing. For final verification,
+unset both selectors and run `make test` from the repository root.
+Review any formatting changes. Run `make test.format FORMAT_CHECK_ONLY=1`
+to confirm formatting without further edits and `make docs.build` to
+check documentation. See the [verification report](.github/workflows/verification.markdown)
+for timings and the limits of focused checks.
 
 ### Select files for Ruff
 
