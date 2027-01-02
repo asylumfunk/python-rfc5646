@@ -396,15 +396,15 @@ class LanguageTag:
         """
         Cache the explicit candidate or the single parsed extended language.
         """
-        code = self._extlang_code
-        if self._has_complete_tag_input:
-            parts = self._core_parts
-            if parts is None or not parts.extlang:
+        if not self._valid_shape:
+            # Invalid explicit components must keep their supplied boundaries.
+            if self._extlang_code is None:
                 return None
-            code = parts.extlang
-        if code is not None:
-            return ExtlangSubtag._from_code(code)
-        return None
+            return ExtlangSubtag._from_code(self._extlang_code)
+        parts = self._core_parts
+        if parts is None:
+            return None
+        return parts.extlang_subtag
 
     @property
     def script(self) -> script_subtags.ScriptSubtag | None:
@@ -656,6 +656,21 @@ class LanguageTag:
         """
         if not self.is_valid:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
+        return self._render_validated(canonicalize=canonicalize)
+
+    def _render_validated(self, *, canonicalize: bool) -> str:
+        """
+        Render the original components after validation without reparsing them.
+
+        Args:
+            canonicalize: Whether to apply whole-tag and component replacements.
+
+        Returns:
+            The rendered tag in the requested form.
+
+        Raises:
+            ValueError: A replacement is invalid or circular.
+        """
         if self._is_private_use_only:
             return str(self.private_use)
         record = self.whole_tag

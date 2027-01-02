@@ -120,7 +120,7 @@ class TransformedLanguageTag(LanguageTag):
         primary_length = len(parts.language)
         return (
             primary_length != 4
-            and (not parts.extlang or primary_length <= 3)
+            and parts.has_valid_extlang_position
             and not parts.extensions
             and not parts.private_use
             and are_variant_codes_well_formed(parts.variants.split('-')[1:])
@@ -140,7 +140,7 @@ class TransformedLanguageTag(LanguageTag):
             return False
         # Promotion can invalidate a variant prefix on an otherwise valid source.
         try:
-            canonical_code = str(LanguageTag(self._tag))
+            canonical_code = self._render_validated(canonicalize=True)
         except ValueError:
             return False
         canonical = TransformedLanguageTag(canonical_code)

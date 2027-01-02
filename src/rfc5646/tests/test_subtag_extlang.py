@@ -851,6 +851,40 @@ class ExtlangLoadingTests(TestCase):
     Isolate initial registry loading and verify shared extended language records.
     """
 
+    def test_inspection_validation_and_rendering_share_one_lookup(self) -> None:
+        """
+        Resolve the original extended language once per ordinary or transformed tag.
+        """
+        for tag in (
+            iana.LanguageTag('AR-AjP'),
+            iana.LanguageTag(language='ar', extlang='AjP'),
+            TransformedLanguageTag('AR-AjP'),
+            TransformedLanguageTag(language='ar', extlang='AjP'),
+        ):
+            with patch.object(
+                extlang.EXTLANGS, 'get', wraps=extlang.EXTLANGS.get
+            ) as lookup:
+                self.assertTrue(tag.is_valid)
+                self.assertIs(tag.extlang, extlang.EXTLANGS['ajp'])
+                self.assertEqual(str(tag), 'apc')
+                tag.canonicalize = False
+                self.assertEqual(str(tag), 'ar-ajp')
+                lookup.assert_called_once_with('ajp')
+
+    def test_missing_registration_is_cached_without_losing_spelling(self) -> None:
+        """
+        Reuse a failed lookup when validation follows component inspection.
+        """
+        tag = iana.LanguageTag('zh-aAa')
+        with patch.object(
+            extlang.EXTLANGS, 'get', wraps=extlang.EXTLANGS.get
+        ) as lookup:
+            self.assertEqual(tag.extlang.code, 'aAa')
+            self.assertFalse(tag.is_valid)
+            with self.assertRaises(ValueError):
+                str(tag)
+            lookup.assert_called_once_with('aaa')
+
     def test_first_registration_lookup_defers_iso_loading(self) -> None:
         """
         Start with empty caches and load the extended language index first.

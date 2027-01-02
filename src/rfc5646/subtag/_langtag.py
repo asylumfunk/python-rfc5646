@@ -61,6 +61,8 @@ class TagParts:
     Attributes:
         language: Original primary language.
         extlang: Extended language sequence, without the initial hyphen.
+        has_valid_extlang_position: Whether the primary length permits the sequence.
+        extlang_subtag: Resolved record or candidate for a single extended language.
         script: Script code, if supplied.
         region: Region code, if supplied.
         variants: Variant sequence in input order.
@@ -79,6 +81,26 @@ class TagParts:
     variants: str
     extensions: str
     private_use: str
+
+    @property
+    def has_valid_extlang_position(self) -> bool:
+        """
+        Allow extended languages only after two or three primary letters.
+        """
+        return not self.extlang or len(self.language) <= 3
+
+    @cached_property
+    def extlang_subtag(self) -> ExtlangSubtag | None:
+        """
+        Share a single lookup across inspection, validation and rendering.
+
+        Returns:
+            The original record or candidate, or `None` for an absent sequence
+                or multiple reserved positions.
+        """
+        if not self.extlang or '-' in self.extlang:
+            return None
+        return ExtlangSubtag._from_code(self.extlang)
 
     @cached_property
     def variant_collection(self) -> VariantCollection:
@@ -120,14 +142,14 @@ class TagParts:
         Returns:
             True if all original components are valid in their supplied roles.
         """
-        if self.extlang and len(self.language) > 3:
+        if not self.has_valid_extlang_position:
             return False
         if not LanguageSubtag(self.language).is_valid:
             return False
-        if self.extlang and not ExtlangSubtag(self.extlang).matches_prefix(
-            self.language
-        ):
-            return False
+        if self.extlang:
+            entry = self.extlang_subtag
+            if entry is None or not entry._matches_registered_prefix(self.language):
+                return False
         if self.script and not ScriptSubtag._from_code(self.script).is_valid:
             return False
         if self.region and not RegionSubtag._from_code(self.region).is_valid:
@@ -169,8 +191,8 @@ class TagParts:
         Raises:
             ValueError: A replacement is circular or produces an invalid tag.
         """
-        if self.extlang:
-            language = str(ExtlangSubtag(self.extlang))
+        if self.extlang_subtag is not None:
+            language = self.extlang_subtag._promote_language()
         else:
             language = LanguageSubtag(self.language).canonical_code
         script = ''
@@ -243,7 +265,7 @@ def parse_langtag(code: str) -> TagParts | None:
     if not code.isascii():
         return None
     parts = extract_tag_parts(code)
-    if parts and parts.extlang and len(parts.language) > 3:
+    if parts and not parts.has_valid_extlang_position:
         return None
     return parts
 

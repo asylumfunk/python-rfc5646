@@ -34,9 +34,22 @@ def _lookup_registration(code: str) -> ExtlangSubtag | None:
     Returns:
         The shared record or `None`. Malformed input skips registry access.
     """
-    if _EXTLANG_PATTERN.fullmatch(code):
+    if _is_extlang_code(code):
         return EXTLANGS.get(code.lower())
     return None
+
+
+def _is_extlang_code(code: str) -> bool:
+    """
+    Check individual extended language syntax before case conversion.
+
+    Args:
+        code: Original spelling of the candidate.
+
+    Returns:
+        True for exactly three ASCII letters.
+    """
+    return _EXTLANG_PATTERN.fullmatch(code) is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +100,7 @@ class ExtlangSubtag(_Subtag):
         Returns:
             True for exactly three ASCII letters, regardless of registration.
         """
-        return _EXTLANG_PATTERN.fullmatch(self.code) is not None
+        return _is_extlang_code(self.code)
 
     @property
     def is_valid(self) -> bool:
@@ -123,11 +136,22 @@ class ExtlangSubtag(_Subtag):
             True only when a registered prefix matches the entire code.
         """
         entry = _lookup_registration(self.code)
+        return entry is not None and entry._matches_registered_prefix(code)
+
+    def _matches_registered_prefix(self, code: str) -> bool:
+        """
+        Compare a resolved record's prefix without another registry lookup.
+
+        Args:
+            code: Original primary language in any ASCII letter case.
+
+        Returns:
+            True for a matching prefix. An unresolved candidate has no prefixes.
+        """
         return (
-            entry is not None
-            and bool(entry.prefixes)
+            bool(self.prefixes)
             and code.isascii()
-            and code.lower() == entry.prefixes[0].lower()
+            and code.lower() == self.prefixes[0].lower()
         )
 
     @property
