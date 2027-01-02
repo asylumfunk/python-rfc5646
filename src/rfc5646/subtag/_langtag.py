@@ -7,7 +7,6 @@ uniqueness and extension contents. Callers handle private-use-only tags and
 grandfathered registrations outside this module.
 
 Attributes:
-    EXTLANGS: Shared extended language registrations.
     _TAG_PATTERN: Ordinary tag captures in grammar order.
     _EXTENSION_BLOCK: Extension singleton and hyphen-prefixed payload.
 """
@@ -23,9 +22,8 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from rfc5646.subtag import language as language_subtags
-from rfc5646.subtag._registry import RegistryCollection
-from rfc5646.subtag._registry import _load_bundled_registry
-from rfc5646.subtag._registry import _Subtag
+from rfc5646.subtag.extlang import EXTLANG_SYNTAX
+from rfc5646.subtag.extlang import ExtlangSubtag
 from rfc5646.subtag.language import LANGUAGE_SYNTAX
 from rfc5646.subtag.language import LanguageSubtag
 from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
@@ -40,21 +38,9 @@ if TYPE_CHECKING:
     from rfc5646.subtag.extension.t import TransformedExtension
     from rfc5646.subtag.extension.u import LocaleExtension
 
-
-class ExtlangSubtag(_Subtag):
-    """
-    Represent an extended language subtag.
-    """
-
-    __slots__ = ()
-    type = 'extlang'
-
-
-EXTLANGS = RegistryCollection(_load_bundled_registry, ExtlangSubtag)
-
 _TAG_PATTERN = re.compile(
     rf'({LANGUAGE_SYNTAX})'
-    r'(?:-([a-z]{3}(?:-[a-z]{3}){0,2}))?'
+    rf'(?:-({EXTLANG_SYNTAX}(?:-{EXTLANG_SYNTAX}){{0,2}}))?'
     rf'(?:-({SCRIPT_SYNTAX}))?'
     rf'(?:-({REGION_SYNTAX}))?'
     rf'((?:-{VARIANT_SYNTAX})*)'
@@ -75,6 +61,8 @@ class TagParts:
     Attributes:
         language: Original primary language.
         extlang: Extended language sequence, without the initial hyphen.
+        has_valid_extlang_position: Whether the primary length permits the sequence.
+        extlang_subtag: Resolved record or candidate for a single extended language.
         script: Script code, if supplied.
         region: Region code, if supplied.
         variants: Variant sequence in input order.
@@ -93,6 +81,26 @@ class TagParts:
     variants: str
     extensions: str
     private_use: str
+
+    @property
+    def has_valid_extlang_position(self) -> bool:
+        """
+        Allow extended languages only after two or three primary letters.
+        """
+        return not self.extlang or len(self.language) <= 3
+
+    @cached_property
+    def extlang_subtag(self) -> ExtlangSubtag | None:
+        """
+        Share a single lookup across inspection, validation and rendering.
+
+        Returns:
+            The original record or candidate, or `None` for an absent sequence
+                or multiple reserved positions.
+        """
+        if not self.extlang or '-' in self.extlang:
+            return None
+        return ExtlangSubtag._from_code(self.extlang)
 
     @cached_property
     def variant_collection(self) -> VariantCollection:
@@ -134,13 +142,13 @@ class TagParts:
         Returns:
             True if all original components are valid in their supplied roles.
         """
-        if self.extlang and len(self.language) > 3:
+        if not self.has_valid_extlang_position:
             return False
         if not LanguageSubtag(self.language).is_valid:
             return False
         if self.extlang:
-            entry = EXTLANGS.get(self.extlang)
-            if entry is None or self.language.lower() not in entry.prefixes:
+            entry = self.extlang_subtag
+            if entry is None or not entry._matches_registered_prefix(self.language):
                 return False
         if self.script and not ScriptSubtag._from_code(self.script).is_valid:
             return False
@@ -183,12 +191,10 @@ class TagParts:
         Raises:
             ValueError: A replacement is circular or produces an invalid tag.
         """
-        primary = self.language
-        extlang = self.extlang.lower()
-        if extlang and (preferred := EXTLANGS[extlang].preferred_value):
-            primary = preferred
-            extlang = ''
-        language = LanguageSubtag(primary).canonical_code
+        if self.extlang_subtag is not None:
+            language = self.extlang_subtag._promote_language()
+        else:
+            language = LanguageSubtag(self.language).canonical_code
         script = ''
         if self.script:
             script = str(ScriptSubtag._from_code(self.script))
@@ -201,10 +207,6 @@ class TagParts:
             for key, _ in sorted(self.extension_blocks)
         )
         suffix = extensions + self.private_use.lower()
-        prefix = (
-            language,
-            extlang,
-        )
         trailing = (
             region,
             variants,
@@ -213,12 +215,12 @@ class TagParts:
             entry = language_subtags.LANGUAGES.get(language)
             if entry is not None and entry.suppresses_script(script):
                 # A variant prefix can require the language's default script.
-                without_script = '-'.join(filter(None, prefix + trailing)) + suffix
+                without_script = '-'.join(filter(None, (language, *trailing))) + suffix
                 parts = parse_langtag(without_script)
                 if parts is not None and parts.is_valid:
                     return without_script
         core = (
-            *prefix,
+            language,
             script,
             *trailing,
         )
@@ -263,7 +265,7 @@ def parse_langtag(code: str) -> TagParts | None:
     if not code.isascii():
         return None
     parts = extract_tag_parts(code)
-    if parts and parts.extlang and len(parts.language) > 3:
+    if parts and not parts.has_valid_extlang_position:
         return None
     return parts
 

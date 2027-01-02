@@ -13,12 +13,12 @@ import re
 from functools import cached_property
 
 from rfc5646.subtag import _langtag
+from rfc5646.subtag import extlang as extlang_subtags
 from rfc5646.subtag import language as language_subtags
 from rfc5646.subtag import region as region_subtags
 from rfc5646.subtag import script as script_subtags
 from rfc5646.subtag import whole_tag
 from rfc5646.subtag._langtag import ExtensionCollection as ExtensionCollection
-from rfc5646.subtag._langtag import ExtlangSubtag as ExtlangSubtag
 from rfc5646.subtag._registry import BUNDLED_REGISTRY_PATH as BUNDLED_REGISTRY_PATH
 from rfc5646.subtag._registry import EntryT as EntryT
 from rfc5646.subtag._registry import Registry as Registry
@@ -29,6 +29,7 @@ from rfc5646.subtag._registry import read_registry as read_registry
 from rfc5646.subtag._registry import read_registry_snapshot as read_registry_snapshot
 from rfc5646.subtag._registry import registry_date as registry_date
 from rfc5646.subtag._registry import registry_value as registry_value
+from rfc5646.subtag.extlang import ExtlangSubtag as ExtlangSubtag
 from rfc5646.subtag.language import (
     ISO639SupplementalLanguage as ISO639SupplementalLanguage,
 )
@@ -59,7 +60,7 @@ class IanaSubtagRegistry:
         Set up lazy collections for the bundled registry.
         """
         self.languages = language_subtags.LANGUAGES
-        self.extlangs = _langtag.EXTLANGS
+        self.extlangs = extlang_subtags.EXTLANGS
         self.scripts = script_subtags.SCRIPTS
         self.regions = region_subtags.REGIONS
         self.variants = VARIANTS
@@ -85,9 +86,10 @@ class LanguageTag:
     untrusted input. Rendering leaves the original components available.
 
     A complete grandfathered tag is a single unit, including regular
-    forms such as `art-lojban`. Its language, script and region are `None`
-    and its collections are empty. Explicit components must validate in
-    their declared roles. A redundant registration retains its individual
+    forms such as `art-lojban`. Its primary language, extended language,
+    script and region are `None` and its collections are empty.
+    Explicit components must validate in their declared roles.
+    A redundant registration retains its individual
     components in either constructor form. See
     [RFC 5646 §2.2.8](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.8).
 
@@ -103,6 +105,7 @@ class LanguageTag:
         is_grandfathered: Whether the original tag is grandfathered.
         is_redundant: Whether the original tag has a redundant registration.
         language: Original primary language record or candidate, if present.
+        extlang: Original extended language record or candidate, if present.
         script: Original script or `None` when absent.
         region: Original region or `None` when absent.
         variants: Read-only mapping of variant codes to records.
@@ -175,6 +178,7 @@ class LanguageTag:
         )
         self._has_complete_tag_input = tag is not None
         self._language_code = language
+        self._extlang_code = extlang
         self._script_code = script
         self._region_code = region
         if variants is None:
@@ -365,6 +369,57 @@ class LanguageTag:
         if code is not None:
             return LanguageSubtag._from_code(code)
         return None
+
+    @property
+    def extlang(self) -> ExtlangSubtag | None:
+        """
+        Return the original extended language before canonicalization.
+
+        This read-only property caches the
+        [`ExtlangSubtag`][rfc5646.subtag.extlang.ExtlangSubtag] immediately
+        following the [`language`][LanguageTag.language]. A whole-tag
+        replacement or language promotion leaves both records intact.
+        Use [`matches_prefix`][rfc5646.subtag.extlang.ExtlangSubtag.matches_prefix]
+        to check whether the registered prefix matches the original language.
+
+        Returns:
+            The shared registration in registry casing or a candidate retaining
+                the supplied spelling, even when the tag is invalid. An explicit
+                `extlang=` stays one component. The result is `None` when absent
+                or when a complete tag is private-use-only, grandfathered,
+                unparseable or contains multiple extended languages.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('AR-AJP')
+            >>> str(tag), tag.language.code, tag.extlang.code
+            ('apc', 'ar', 'ajp')
+            >>> LanguageTag('zh-min').extlang is None
+            True
+            >>> LanguageTag('zh-aAa').extlang.code
+            'aAa'
+            >>> explicit = LanguageTag(language='zh', extlang='cmn-yue')
+            >>> explicit.extlang.code, explicit.is_valid
+            ('cmn-yue', False)
+            >>> LanguageTag('zh-cmn-yue').extlang is None
+            True
+        """
+        return self._extlang
+
+    @cached_property
+    def _extlang(self) -> ExtlangSubtag | None:
+        """
+        Cache the explicit candidate or the single parsed extended language.
+        """
+        if not self._valid_shape:
+            # Invalid explicit components must keep their supplied boundaries.
+            if self._extlang_code is None:
+                return None
+            return ExtlangSubtag._from_code(self._extlang_code)
+        parts = self._core_parts
+        if parts is None:
+            return None
+        return parts.extlang_subtag
 
     @property
     def script(self) -> script_subtags.ScriptSubtag | None:
@@ -558,10 +613,22 @@ class LanguageTag:
         """
         Check the original tag for RFC 5646 syntax and compatible registrations.
 
+        The library requires matching extended language and variant prefixes
+        before rendering in either mode. This enforces the recommendation in
+        [RFC 5646 §3.1.8](https://www.rfc-editor.org/rfc/rfc5646#section-3.1.8)
+        in addition to the formal validity criteria in
+        [§2.2.9](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.9).
+
         Returns:
             True for a recognized grandfathered tag, a well-formed private-use-only
                 tag or a regular tag whose components pass their checks. An
                 introducing `x` always requires at least one private-use code.
+
+        Examples:
+            >>> from rfc5646.subtag.iana import LanguageTag
+            >>> tag = LanguageTag('en-cmn')
+            >>> tag.language.is_valid, tag.extlang.is_valid, tag.is_valid
+            (True, True, False)
         """
         tag = self._tag
         if not self._valid_shape or not tag.isascii():
@@ -582,6 +649,11 @@ class LanguageTag:
         Enable canonicalization to apply preferred values, script suppression
         and extension canonicalization. Disable it to retain the supplied
         subtags in conventional case.
+
+        A whole-tag preferred value takes precedence. Otherwise an extended
+        language replaces the original primary language and follows its own
+        [`canonical_code`][rfc5646.subtag.extlang.ExtlangSubtag.canonical_code].
+        The resulting tag must still satisfy variant prefix checks.
 
         Returns:
             The complete tag. Both modes lowercase private-use codes without
@@ -616,6 +688,21 @@ class LanguageTag:
         """
         if not self.is_valid:
             raise ValueError(f'Invalid language tag: {self._tag!r}.')
+        return self._render_validated(canonicalize=canonicalize)
+
+    def _render_validated(self, *, canonicalize: bool) -> str:
+        """
+        Render the original components after validation without reparsing them.
+
+        Args:
+            canonicalize: Whether to apply whole-tag and component replacements.
+
+        Returns:
+            The rendered tag in the requested form.
+
+        Raises:
+            ValueError: A replacement is invalid or circular.
+        """
         if self._is_private_use_only:
             return str(self.private_use)
         record = self.whole_tag

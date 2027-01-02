@@ -8,9 +8,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Inspect the original extended language through `LanguageTag.extlang`,
+  even after rendering promotes it to the primary position. The
+  [extended language API](docs/api/subtag-extlang.markdown) supports
+  standalone candidates, prefix checks, links to primary language
+  records, exact ISO 639 references and canonical rendering.
+
 ### Changed
 
+- Import `ExtlangSubtag` and the shared `EXTLANGS` collection from
+  `rfc5646.subtag.extlang`. Both remain available from `rfc5646.subtag.iana`.
+
 ### Fixed
+
+- Return `False` from `TransformedLanguageTag.is_valid` when canonicalizing
+  a source such as `zh-cmn-Latn-pinyin` invalidates a variant prefix. This
+  also prevents validation of a containing `t` extension from raising
+  `ValueError`.
 
 ## [0.9.0] - 2027-01-02
 

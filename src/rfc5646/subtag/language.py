@@ -5,8 +5,9 @@ The [primary language](https://www.rfc-editor.org/rfc/rfc5646#section-2.2.1)
 starts a regular tag. In `zh-yue`, the primary language is `zh` even though
 the tag renders canonically as `yue`. Use
 [`LanguageTag.language`][rfc5646.subtag.iana.LanguageTag.language] to inspect
-the original identifier or construct a [`LanguageSubtag`][LanguageSubtag]
-to check a candidate on its own.
+`zh` and [`LanguageTag.extlang`][rfc5646.subtag.iana.LanguageTag.extlang] to
+inspect `yue`. Construct a [`LanguageSubtag`][LanguageSubtag] to check a
+primary language on its own.
 
 * [`is_well_formed`][LanguageSubtag.is_well_formed] checks spelling and length
   without loading any registry.
