@@ -89,7 +89,9 @@ def _resolve_iso_region(
     former = [
         record for record in iso3166_3.COUNTRIES.values() if record._alpha_2 == code
     ]
-    return former[0] if len(former) == 1 else None
+    if len(former) == 1:
+        return former[0]
+    return None
 
 
 def _resolve_unm49_country(code: str) -> unm49.UNM49Country | None:

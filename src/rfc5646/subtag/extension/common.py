@@ -261,7 +261,10 @@ class BaseExtension(Mapping[str, SelectedValue]):
         if self._parsed is not None:
             for code, value in self._parsed[1].items():
                 key = self._allowed_keys.get(code)
-                selected[code] = self._select_values(key, value) if key else None
+                if key:
+                    selected[code] = self._select_values(key, value)
+                else:
+                    selected[code] = None
         return MappingProxyType(selected)
 
     def __getitem__(self, code: str) -> SelectedValue:
@@ -274,11 +277,9 @@ class BaseExtension(Mapping[str, SelectedValue]):
         values = self._selected[code]
         if values is None:
             raise ValueError(f'Invalid selected value for {code!r}.')
-        return (
-            values
-            if key.value_type in (ExtensionValueType.MULTIPLE, ExtensionValueType.ANY)
-            else values[0]
-        )
+        if key.value_type in (ExtensionValueType.MULTIPLE, ExtensionValueType.ANY):
+            return values
+        return values[0]
 
     def __iter__(self) -> Iterator[str]:
         return (code for code, values in self._selected.items() if values is not None)

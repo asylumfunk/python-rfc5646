@@ -95,6 +95,17 @@ def allowed_keys() -> ExtensionKeyCollection:
 class TransformedLanguageTag(LanguageTag):
     """
     Represent the source language of a transformation.
+
+    Grandfathered tags cannot serve as sources, even when they have a
+    valid preferred value. Redundant registrations must satisfy the
+    source grammar and ordinary component checks.
+
+    Examples:
+        >>> from rfc5646.subtag.extension.t import TransformedLanguageTag
+        >>> TransformedLanguageTag('art-lojban').is_valid
+        False
+        >>> TransformedLanguageTag('bs-Latn').is_valid
+        True
     """
 
     @property
@@ -120,7 +131,7 @@ class TransformedLanguageTag(LanguageTag):
         """
         Require registered source subtags and a Unicode-compatible canonical source.
         """
-        if not self.is_well_formed or self._is_grandfathered or not super().is_valid:
+        if not self.is_well_formed or self.is_grandfathered or not super().is_valid:
             return False
         canonical = TransformedLanguageTag(str(LanguageTag(self._tag)))
         return (
@@ -162,14 +173,18 @@ class TransformedExtension(BaseExtension):
             if not source.is_well_formed:
                 return None
         fields = self._parse_fields(parts[boundaries[0] :], _KEY, allow_empty=False)
-        return (source, fields) if fields is not None else None
+        if fields is not None:
+            return (source, fields)
+        return None
 
     @property
     def source(self) -> TransformedLanguageTag | None:
         """
         Return the parsed source language, when present.
         """
-        return self._parsed[0] if self._parsed else None
+        if self._parsed:
+            return self._parsed[0]
+        return None
 
     @staticmethod
     def _select_values(
@@ -178,8 +193,13 @@ class TransformedExtension(BaseExtension):
         selected = select_registered_value(key, value)
         if selected is None and key.value_type == ExtensionValueType.ANY:
             marker = key._allowed.get('PRIVATE_USE')
-            selected = replace(marker, code=value) if marker else ExtensionValue(value)
-        return (selected,) if selected is not None else None
+            if marker:
+                selected = replace(marker, code=value)
+            else:
+                selected = ExtensionValue(value)
+        if selected is not None:
+            return (selected,)
+        return None
 
     @property
     def is_valid(self) -> bool:

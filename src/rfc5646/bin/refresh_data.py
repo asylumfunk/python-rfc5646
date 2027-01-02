@@ -114,7 +114,10 @@ class SnapshotRefresh:
 
     def _update_sil_checksums(self, downloaded: dict[str, str]) -> None:
         path = data.REFERENCE_DIRECTORY / data.SIL_CHECKSUMS_FILENAME
-        previous = path.read_bytes() if path.exists() else b'{}'
+        if path.exists():
+            previous = path.read_bytes()
+        else:
+            previous = b'{}'
         checksums = json.loads(previous)
         if not isinstance(checksums, dict):
             raise ValueError('expected a JSON object of SIL checksums')
@@ -179,7 +182,10 @@ class SnapshotRefresh:
             # The table describes the bundled snapshot; custom paths are used
             # only when no bundled copy exists (as in isolated command tests).
             bundled = data.REFERENCE_DIRECTORY / dataset.filename
-            timestamp_path = bundled if bundled.exists() else path
+            if bundled.exists():
+                timestamp_path = bundled
+            else:
+                timestamp_path = path
             local_time = ''
             if timestamp_path.resolve() not in changed_paths:
                 local_time = sync_dates.get(dataset.filename, '')

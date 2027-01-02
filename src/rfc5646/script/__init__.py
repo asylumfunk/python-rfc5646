@@ -27,7 +27,9 @@ class Script:
         """
         if self._iso15924 is not None:
             return self._iso15924.name
-        return self._unicode_cldr.name if self._unicode_cldr is not None else None
+        if self._unicode_cldr is not None:
+            return self._unicode_cldr.name
+        return None
 
 
 def _combine_scripts(

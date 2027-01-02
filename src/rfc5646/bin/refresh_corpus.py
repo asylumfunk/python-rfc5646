@@ -34,7 +34,10 @@ class LanguageDeclarations(HTMLParser):
         """
         for name, value in attrs:
             if name in ('lang', 'xml:lang', 'hreflang') and value is not None:
-                field = 'html.lang' if tag == 'html' and name == 'lang' else name
+                if tag == 'html' and name == 'lang':
+                    field = 'html.lang'
+                else:
+                    field = name
                 self.counts[field, value] += 1
 
 

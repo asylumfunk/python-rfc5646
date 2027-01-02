@@ -97,8 +97,9 @@
     - In CI, the merge author is the owner of `MERGE_TOKEN` and the committer
       is the approving user, using GitHub usernames and ID-based noreply addresses.
 - Development merges approved changes into `main`.
-- Nomination prepares a frozen source revision from `main` in isolation,
-  creating one metadata commit when a version increase is needed.
+- Nomination starts on `release/prepare` at the current `origin/main` revision.
+  Preparation commits the version and both changelogs directly on that branch
+  when a version increase is needed. It leaves `main` unchanged.
     - Preparation commits for nominations and hotfixes use
       `chore(release): prepare release candidate, vX.Y.Z`.
     - Preflight blocks while an active candidate or nomination PR exists,
@@ -149,6 +150,13 @@ repository-wide `release-production` concurrency group with `queue: max`.
 Preflight pins revisions, and pushes use Git leases to protect against
 concurrent changes.
 
+In GitHub Actions, the preparation, merge and post-publication jobs set
+`CI_RELEASE_BRANCHES=true` when submitting release PRs. This allows a fresh
+runner to create the required integration branches at pinned destination
+commits and process each eligible transition. For a scheduled nomination
+the runner then creates `release/prepare` from the triggering main commit.
+A hotfix dispatch uses the selected hotfix branch.
+
 ### Errors
 
 - Failed API requests propagate as errors.
@@ -166,6 +174,11 @@ concurrent changes.
 
 ## Local Workflows
 
+Start with the [development guide](../../README.markdown#development)
+for issue review and check selection. The [verification report](verification.markdown)
+compares local timings and agent guidance and records the outcomes of
+[the development workflow project](https://github.com/asylumfunk/python-rfc5646/issues/114).
+
 - Authenticate the GitHub CLI, configure Git credentials for `origin`, and
   use a full checkout with tags. Local commits use your configured Git
   identity. CI-generated commits use the MERGE_TOKEN owner. Rocket-triggered
@@ -177,6 +190,41 @@ concurrent changes.
     git fetch origin --tags
     make venv.install
     ```
+
+- **Repository automation**
+
+    The `src/automation/` package is available from the checkout and excluded
+    from the published distributions. The Make targets below run the release
+    and pull request modules. From the repository root, you can also calculate
+    the next version or list the available pull request commands directly.
+
+    ```sh
+    PYTHONPATH=src .venv/bin/python -B -m automation.release next-version auto
+    PYTHONPATH=src .venv/bin/python -B -m automation.pull_request --help
+    ```
+
+    Repository tools can import `automation.git` independently of the release
+    and pull request commands. Use `run_bytes` for binary data, `read_text` for
+    exact file and message contents, and `read_revision` for trimmed revision
+    output. Predicate queries distinguish a negative result from a Git error.
+    Pass `remote=True` for operations against `origin` to enable the CI
+    credential helper in GitHub Actions and redact credentials in diagnostics.
+
+    Use `automation.git.push_branch` to publish a branch to `origin`. Pass
+    the observed remote tip as `previous` to protect against concurrent
+    changes. An empty string requires the branch to be absent. Omitting
+    `previous` leaves the push without a lease. The source defaults to
+    `HEAD`. Candidate submission passes the validated commit as `source`.
+    Supplying a tag publishes it atomically with the branch. A rejected
+    push stops publication without retrying.
+
+    Use `automation.github` for GitHub API reads and pull request publishing.
+    Both branch-pair lookups and integration searches read all pages of open
+    requests and exclude forks and deleted source repositories. A failed
+    lookup stops publication. If creation fails, the publisher checks for
+    a matching request again before reporting failure. Reusing a request
+    updates its title only when necessary and preserves its description.
+    Release automation decides which requests qualify for each transition.
 
 - Develop and submit a feature PR.
 
@@ -190,27 +238,45 @@ concurrent changes.
     gh pr create --base main --head feat/example --fill
     ```
 
-- Calculate the next version, check eligibility, prepare and nominate from
-  an up-to-date `main` checkout with an empty staging area.
+- Before preparation or integration, finish any pending Git operation.
+  Commit your changes or stash them yourself with `git stash -u`. Staged,
+  unstaged and untracked files block execution. Ignored files are allowed.
+  Keep this checkout dedicated to the command while it runs.
+
+- Create and switch branches yourself. If a branch already exists, inspect
+  it with `git log` and `git diff` before deciding whether to reuse it.
+  Preserve old work under a different name with `git branch -m` if you need
+  to create a fresh branch. Local release commands stay on the selected branch.
+
+- Calculate the next version, check eligibility and prepare a nomination.
 
     ```sh
     git switch main
     git pull --ff-only
+    git switch -c release/prepare
     make release.version.next VERSION_BUMP=auto
     make release.preflight
     make release.candidate.prepare
+    git log main..HEAD
+    git diff main...HEAD
     make release.candidate.submit
     ```
 
     - Preflight reports `ready`, `recover` or `blocked`. Prepare when ready,
       submit directly when recovering, and resolve blockers before retrying.
     - To pin revisions locally, supply `EXPECTED_HEAD`, `EXPECTED_PRODUCTION`,
-      `EXPECTED_BASE` and `EXPECTED_TARGET` from preflight output.
+      `EXPECTED_BASE` and `EXPECTED_TARGET` from preflight output to both
+      preparation and submission. `EXPECTED_HEAD` identifies the original
+      source, even after preparation advances the local branch.
+    - A failed build leaves the commit available for inspection. Retry
+      preparation on the same commit to validate it without another bump.
+      Submission checks the branch, prepared HEAD and remote tips against
+      `var/release/prepared.json`. Re-run preparation for a stale record.
     - If PR creation fails after a push, retry submission. Recovery reuses
       the local validation record when available and rebuilds the exact
       remote commit when no record exists.
 
-- Prepare and escalate a hotfix with an empty staging area.
+- Prepare and escalate a committed hotfix on the exact `HOTFIX_BRANCH`.
 
     ```sh
     git fetch origin
@@ -232,18 +298,28 @@ concurrent changes.
     gh pr comment 124 --body '🚀'
     ```
 
-- Recover missing promotion, synchronization or reconciliation PRs.
+- Submit one eligible release PR per invocation. Fetch first and choose
+  **one** branch for the transition you need.
+
+    | Transition | Local branch setup after `git fetch origin` |
+    |---|---|
+    | Reconcile production into main | `git switch --no-track -c release/reconcile/current origin/main` |
+    | Synchronize the candidate | `git switch --no-track -c release/sync/current origin/release/candidate` |
+    | Promote a current candidate | `git switch release/candidate` and fast-forward to `origin/release/candidate` |
 
     ```sh
     make release.prs.submit
     ```
 
-    - Integration requires a clean working tree. Commit or stash staged,
-      unstaged and untracked changes with `git stash -u` before retrying.
-      Ignored development files are allowed.
-    - Resolve manual integration conflicts on the reusable integration
-      branch, incorporating the current production and destination revisions,
-      then push the resolved branch and retry submission.
+    - Reconciliation and synchronization merge production, commit the
+      reconciled metadata and publish under the observed branch lease.
+      Promotion opens a PR without a local merge.
+    - After a conflict, inspect `git status`. Resolve and commit the merge
+      manually, then publish the resolved branch and retry submission.
+      To abandon an in-progress merge yourself, use `git merge --abort`.
+      The command preserves manual commits and refuses stale inputs.
+    - If PR creation failed after a push, retry from the published integration
+      commit or the pinned destination. A current integration is reused.
 
 - Validate distributions from a specific prepared revision and check tagged
   distributions from a checkout of the release tag.
@@ -396,8 +472,13 @@ gitGraph
 
 Release preparation and reconciliation maintain the root changelog and
 `.github/workflows/CHANGELOG.markdown` with synchronized versions, dates and
-comparison links. Manually authored notes are preserved independently. When
-notes are empty, fallback entries come from commit history: non-version-bumping
-commits with type or scope `ci` belong in the CI changelog. All other commits,
-including breaking changes declared in subjects or footers, belong in the root
-changelog. Release notes and tag annotations use the root changelog exclusively.
+comparison links. Release notes and tag annotations use the root changelog
+exclusively. Each changelog preserves its own manually authored notes and
+falls back to commit history only when its Unreleased section is empty.
+
+Version-bumping commits always go in the root changelog, including breaking
+changes declared in subjects or footers. Among the remaining commits, the
+[workflows changelog](CHANGELOG.markdown) covers development and delivery
+work with type `ci` or scope `ci`, `agents`, `skill`, `dev`, `test`, `style`,
+`make` or `venv`. Matching is exact. All other commits go in the root
+changelog, including component tests such as `test(whole-tag)`.
