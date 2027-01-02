@@ -2,11 +2,150 @@
 Test extended language registrations and their use in language tags.
 """
 
+from dataclasses import replace
 from unittest import TestCase
+from unittest.mock import patch
 
+from rfc5646.language import iso639_3
 from rfc5646.subtag import extlang
 from rfc5646.subtag import iana
 from rfc5646.subtag import language
+
+
+class ExtlangSubtagTests(TestCase):
+    """
+    Check individual candidates independently of their surrounding tags.
+    """
+
+    def test_registered_candidate_resolves_original_relationships(self) -> None:
+        """
+        Resolve mixed-case input through the shared IANA records.
+        """
+        candidate = extlang.ExtlangSubtag('CmN')
+        self.assertTrue(candidate.is_well_formed)
+        self.assertTrue(candidate.is_valid)
+        self.assertIs(candidate.prefix, language.LANGUAGES['zh'])
+        self.assertTrue(candidate.matches_prefix('Zh'))
+        self.assertFalse(candidate.matches_prefix('en'))
+        self.assertFalse(candidate.matches_prefix('zh-Hans'))
+        self.assertIs(candidate.language_subtag, language.LANGUAGES['cmn'])
+        self.assertIs(candidate.macrolanguage_subtag, language.LANGUAGES['zh'])
+        self.assertIs(candidate.reference, iso639_3.LANGUAGES['cmn'])
+        self.assertEqual(candidate.canonical_code, 'cmn')
+        self.assertEqual(str(candidate), 'cmn')
+
+    def test_sign_language_prefix_does_not_imply_macrolanguage(self) -> None:
+        """
+        Preserve raw registry fields alongside resolved relationships.
+        """
+        entry = extlang.EXTLANGS['ase']
+        (prefix,) = entry.prefixes
+        self.assertEqual(prefix, 'sgn')
+        self.assertIs(entry.prefix, language.LANGUAGES['sgn'])
+        self.assertIsNone(entry.macrolanguage)
+        self.assertIsNone(entry.macrolanguage_subtag)
+
+    def test_primary_registration_does_not_imply_extended_registration(self) -> None:
+        """
+        Retain the primary record and exact reference for an unknown extlang.
+        """
+        candidate = extlang.ExtlangSubtag('AaA')
+        self.assertTrue(candidate.is_well_formed)
+        self.assertFalse(candidate.is_valid)
+        self.assertIsNone(candidate.prefix)
+        self.assertFalse(candidate.matches_prefix('zh'))
+        self.assertIsNone(candidate.macrolanguage_subtag)
+        self.assertIs(candidate.language_subtag, language.LANGUAGES['aaa'])
+        self.assertIs(candidate.reference, iso639_3.LANGUAGES['aaa'])
+        self.assertEqual(candidate.canonical_code, 'aaa')
+        with self.assertRaises(ValueError):
+            str(candidate)
+
+    def test_malformed_codes_have_no_registration_or_reference(self) -> None:
+        """
+        Reject even a valid two-letter primary code or a Unicode lookalike.
+        """
+        for code in (
+            '',
+            'EN',
+            'a1b',
+            'aBcD',
+            'Kok',
+        ):
+            with self.subTest(code=code):
+                candidate = extlang.ExtlangSubtag(code)
+                self.assertFalse(candidate.is_well_formed)
+                self.assertFalse(candidate.is_valid)
+                self.assertIsNone(candidate.language_subtag)
+                self.assertEqual(candidate.canonical_code, code.lower())
+                with self.assertRaises(ValueError):
+                    _ = candidate.reference
+                with self.assertRaises(ValueError):
+                    str(candidate)
+
+    def test_references_use_exact_original_codes(self) -> None:
+        """
+        Resolve retirements and supplemental records without following aliases.
+        """
+        retired = extlang.ExtlangSubtag('AJp')
+        self.assertTrue(retired.is_valid)
+        self.assertIs(retired.language_subtag, language.LANGUAGES['ajp'])
+        self.assertIs(retired.reference, iso639_3.RETIREMENTS['ajp'])
+        self.assertEqual(retired.canonical_code, 'apc')
+        self.assertEqual(str(retired), 'apc')
+        supplemental = extlang.ExtlangSubtag('asw')
+        self.assertIsInstance(
+            supplemental.reference, language.ISO639SupplementalLanguage
+        )
+        self.assertIs(supplemental.reference, language.LANGUAGES['asw'].reference)
+        unknown = extlang.ExtlangSubtag('eng')
+        self.assertIsNone(unknown.language_subtag)
+        self.assertEqual(unknown.reference.code, 'eng')
+        with self.assertRaises(ValueError):
+            _ = extlang.ExtlangSubtag('ger').reference
+
+    def test_promotion_requires_a_matching_primary_registration(self) -> None:
+        """
+        Reject missing primary records and inconsistent preferred values.
+        """
+        entry = extlang.EXTLANGS['cmn']
+        with patch.object(language, 'LANGUAGES', {}):
+            with self.assertRaises(ValueError):
+                _ = entry.canonical_code
+        invalid = {
+            'cmn': replace(entry, preferred_value='en'),
+        }
+        with patch.object(extlang, 'EXTLANGS', invalid):
+            with self.assertRaises(ValueError):
+                str(entry)
+
+    def test_primary_replacements_must_end_at_a_registered_language(self) -> None:
+        """
+        Follow a chain after promotion and reject cycles or missing targets.
+        """
+        candidate = extlang.ExtlangSubtag('cmn')
+        records = {
+            'cmn': language.LanguageSubtag('cmn', preferred_value='BB'),
+            'bb': language.LanguageSubtag('bb', preferred_value='cc'),
+            'cc': language.LanguageSubtag('cc'),
+            'ko': language.LanguageSubtag('ko'),
+        }
+        with patch.object(language, 'LANGUAGES', records):
+            self.assertEqual(str(candidate), 'cc')
+            for target in (
+                'CMN',
+                'missing',
+                'c1',
+                'Ko',
+            ):
+                with self.subTest(target=target):
+                    records['cc'] = language.LanguageSubtag(
+                        'cc', preferred_value=target
+                    )
+                    with self.assertRaises(ValueError):
+                        str(candidate)
+                    with self.assertRaises(ValueError):
+                        _ = candidate.canonical_code
 
 
 class ExtendedLanguageTests(TestCase):

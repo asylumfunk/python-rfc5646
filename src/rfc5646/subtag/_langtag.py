@@ -21,8 +21,9 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from rfc5646.subtag import extlang as extlang_subtags
 from rfc5646.subtag import language as language_subtags
+from rfc5646.subtag.extlang import EXTLANG_SYNTAX
+from rfc5646.subtag.extlang import ExtlangSubtag
 from rfc5646.subtag.language import LANGUAGE_SYNTAX
 from rfc5646.subtag.language import LanguageSubtag
 from rfc5646.subtag.private_use import PRIVATE_USE_SYNTAX
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
 
 _TAG_PATTERN = re.compile(
     rf'({LANGUAGE_SYNTAX})'
-    r'(?:-([a-z]{3}(?:-[a-z]{3}){0,2}))?'
+    rf'(?:-({EXTLANG_SYNTAX}(?:-{EXTLANG_SYNTAX}){{0,2}}))?'
     rf'(?:-({SCRIPT_SYNTAX}))?'
     rf'(?:-({REGION_SYNTAX}))?'
     rf'((?:-{VARIANT_SYNTAX})*)'
@@ -123,10 +124,10 @@ class TagParts:
             return False
         if not LanguageSubtag(self.language).is_valid:
             return False
-        if self.extlang:
-            entry = extlang_subtags.EXTLANGS.get(self.extlang)
-            if entry is None or self.language.lower() not in entry.prefixes:
-                return False
+        if self.extlang and not ExtlangSubtag(self.extlang).matches_prefix(
+            self.language
+        ):
+            return False
         if self.script and not ScriptSubtag._from_code(self.script).is_valid:
             return False
         if self.region and not RegionSubtag._from_code(self.region).is_valid:
@@ -168,12 +169,10 @@ class TagParts:
         Raises:
             ValueError: A replacement is circular or produces an invalid tag.
         """
-        primary = self.language
-        extlang = self.extlang.lower()
-        if extlang and (preferred := extlang_subtags.EXTLANGS[extlang].preferred_value):
-            primary = preferred
-            extlang = ''
-        language = LanguageSubtag(primary).canonical_code
+        if self.extlang:
+            language = str(ExtlangSubtag(self.extlang))
+        else:
+            language = LanguageSubtag(self.language).canonical_code
         script = ''
         if self.script:
             script = str(ScriptSubtag._from_code(self.script))
@@ -186,10 +185,6 @@ class TagParts:
             for key, _ in sorted(self.extension_blocks)
         )
         suffix = extensions + self.private_use.lower()
-        prefix = (
-            language,
-            extlang,
-        )
         trailing = (
             region,
             variants,
@@ -198,12 +193,12 @@ class TagParts:
             entry = language_subtags.LANGUAGES.get(language)
             if entry is not None and entry.suppresses_script(script):
                 # A variant prefix can require the language's default script.
-                without_script = '-'.join(filter(None, prefix + trailing)) + suffix
+                without_script = '-'.join(filter(None, (language, *trailing))) + suffix
                 parts = parse_langtag(without_script)
                 if parts is not None and parts.is_valid:
                     return without_script
         core = (
-            *prefix,
+            language,
             script,
             *trailing,
         )

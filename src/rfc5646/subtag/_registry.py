@@ -436,29 +436,42 @@ class RegistryCollection(Mapping[str, EntryT]):
         return len(self._entries)
 
 
-def _preferred_code(code: str, entries: Mapping[str, RegistryEntry]) -> str:
+def _preferred_code(
+    code: str, entries: Mapping[str, RegistryEntry], *, require_registered: bool = False
+) -> str:
     """
     Follow successive IANA preferred values until the chain ends.
 
     Args:
         code: Starting identifier in any letter case.
         entries: Registry records accessible by lowercase identifier.
+        require_registered: Require an ASCII registration at every step,
+            including the starting identifier during language promotion.
 
     Returns:
-        The last replacement with its stored casing, even if it has no record.
-            If there is no replacement, the input spelling is preserved.
+        The last replacement with its stored casing, or the original spelling
+            if there is no replacement. Unknown targets are retained by default.
 
     Raises:
-        ValueError: The chain revisits an identifier ignoring case.
+        ValueError: The chain revisits an identifier ignoring case or a
+            required registration is missing.
     """
     seen: set[str] = set()
-    while (entry := entries.get(code.lower())) is not None and entry.preferred_value:
+    while True:
+        if require_registered and not code.isascii():
+            raise ValueError(f"Invalid preferred identifier '{code}'.")
         key = code.lower()
+        entry = entries.get(key)
+        if entry is None:
+            if require_registered:
+                raise ValueError(f"Unregistered preferred identifier '{code}'.")
+            return code
+        if not entry.preferred_value:
+            return code
         if key in seen:
             raise ValueError('IANA Preferred-Value cycle.')
         seen.add(key)
         code = entry.preferred_value
-    return code
 
 
 @cache
