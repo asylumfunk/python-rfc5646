@@ -357,6 +357,173 @@ class ExtlangSubtagTests(TestCase):
                         _ = candidate.canonical_code
 
 
+class ExtlangPrefixTests(TestCase):
+    """
+    Check strict prefix compatibility and original component boundaries.
+    """
+
+    def _assert_invalid_in_both_modes(self, tag: iana.LanguageTag) -> None:
+        """
+        Require rejection before either rendering mode can alter the input.
+
+        Args:
+            tag: Invalid complete tag or explicitly assembled components.
+        """
+        for canonicalize in (
+            False,
+            True,
+        ):
+            with self.subTest(canonicalize=canonicalize):
+                tag.canonicalize = canonicalize
+                self.assertFalse(tag.is_valid)
+                with self.assertRaises(ValueError):
+                    str(tag)
+
+    def test_each_registration_matches_only_its_own_prefix(self) -> None:
+        """
+        Try every registered prefix with each individually valid extended language.
+        """
+        registry = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
+        records = registry['extlang']
+        prefixes = sorted({fields['Prefix'][0] for fields in records.values()})
+        for code, fields in records.items():
+            candidate = extlang.ExtlangSubtag(code.capitalize())
+            for prefix in prefixes:
+                with self.subTest(code=code, prefix=prefix):
+                    matches = prefix == fields['Prefix'][0]
+                    primary = prefix.capitalize()
+                    self.assertEqual(candidate.matches_prefix(primary), matches)
+                    self.assertEqual(
+                        extlang.EXTLANGS[code].matches_prefix(primary), matches
+                    )
+                    tags = [
+                        iana.LanguageTag(language=primary, extlang=candidate.code),
+                    ]
+                    source = primary + '-' + candidate.code
+                    if source.lower() not in registry['grandfathered']:
+                        tags.append(iana.LanguageTag(source))
+                    for tag in tags:
+                        self.assertTrue(tag.language.is_valid)
+                        self.assertTrue(tag.extlang.is_valid)
+                        if matches:
+                            self.assertTrue(tag.is_valid)
+                        else:
+                            self._assert_invalid_in_both_modes(tag)
+
+    def test_prefix_requires_one_complete_ascii_primary_code(self) -> None:
+        """
+        Reject partial, padded, compound and non-ASCII forms of kok.
+        """
+        entry = extlang.EXTLANGS['gom']
+        self.assertTrue(entry.matches_prefix('KoK'))
+        for prefix in (
+            '',
+            'ko',
+            'kokk',
+            ' kok',
+            'kok\n',
+            'kok-Deva',
+            'Kok',
+            'koK',
+        ):
+            with self.subTest(prefix=prefix):
+                self.assertFalse(entry.matches_prefix(prefix))
+                self._assert_invalid_in_both_modes(
+                    iana.LanguageTag(language=prefix, extlang='gom')
+                )
+
+    def test_grandfathered_tags_have_no_extended_language(self) -> None:
+        """
+        Keep complete grandfathered tags atomic even when they resemble subtags.
+        """
+        for source in iana.GRANDFATHERED:
+            with self.subTest(source=source):
+                tag = iana.LanguageTag(source.swapcase())
+                self.assertTrue(tag.is_grandfathered)
+                self.assertTrue(tag.is_valid)
+                self.assertIsNone(tag.extlang)
+
+        explicit = iana.LanguageTag(language='zh', extlang='min')
+        self.assertIsNone(explicit.whole_tag)
+        self.assertIs(explicit.extlang, extlang.EXTLANGS['min'])
+        self.assertTrue(explicit.extlang.matches_prefix('ms'))
+        self.assertFalse(explicit.extlang.matches_prefix('zh'))
+        self._assert_invalid_in_both_modes(explicit)
+
+    def test_invalid_extended_languages_preserve_the_primary_record(self) -> None:
+        """
+        Distinguish a mismatched prefix from a primary-only registration.
+        """
+        for source in (
+            'en-cmn',
+            'zh-aaa',
+        ):
+            prefix, code = source.split('-')
+            with self.subTest(source=source):
+                for tag in (
+                    iana.LanguageTag(source),
+                    iana.LanguageTag(language=prefix, extlang=code),
+                ):
+                    self._assert_invalid_in_both_modes(tag)
+                    self.assertIs(tag.language, language.LANGUAGES[prefix])
+                    self.assertTrue(tag.extlang.is_well_formed)
+                    self.assertEqual(tag.extlang.is_valid, code == 'cmn')
+                    self.assertFalse(tag.extlang.matches_prefix(prefix))
+
+    def test_reserved_positions_are_not_one_extended_language(self) -> None:
+        """
+        Reject additional slots while keeping an explicit argument intact.
+        """
+        for sequence in (
+            'CmN-Yue',
+            'CmN-Yue-Gan',
+        ):
+            with self.subTest(sequence=sequence):
+                complete = iana.LanguageTag('zh-' + sequence)
+                self._assert_invalid_in_both_modes(complete)
+                self.assertIsNone(complete.language)
+                self.assertIsNone(complete.extlang)
+                explicit = iana.LanguageTag(language='zh', extlang=sequence)
+                self._assert_invalid_in_both_modes(explicit)
+                self.assertIs(explicit.language, language.LANGUAGES['zh'])
+                self.assertEqual(explicit.extlang.code, sequence)
+                self.assertFalse(explicit.extlang.is_well_formed)
+
+    def test_explicit_components_cannot_borrow_redundant_tag_boundaries(self) -> None:
+        """
+        Reject inputs spelling zh-cmn-Hans across the wrong component boundaries.
+        """
+        for tag in (
+            iana.LanguageTag(language='zh-cmn', script='Hans'),
+            iana.LanguageTag(language='zh', extlang='cmn-Hans'),
+            iana.LanguageTag(language='zh', script='cmn-Hans'),
+        ):
+            self._assert_invalid_in_both_modes(tag)
+            self.assertIsNone(tag.whole_tag)
+
+    def test_redundant_tags_retain_their_extended_language(self) -> None:
+        """
+        Inspect each redundant extended language with or without its script.
+        """
+        records = iana.read_registry(iana.BUNDLED_REGISTRY_PATH)
+        for source in records['redundant']:
+            primary, code, *scripts = source.split('-')
+            if code not in records['extlang']:
+                continue
+            with self.subTest(source=source):
+                script = None
+                if scripts:
+                    (script,) = scripts
+                for tag in (
+                    iana.LanguageTag(source.swapcase()),
+                    iana.LanguageTag(language=primary, extlang=code, script=script),
+                ):
+                    self.assertTrue(tag.is_valid)
+                    self.assertIs(tag.whole_tag, iana.REDUNDANT[source])
+                    self.assertIs(tag.language, language.LANGUAGES[primary])
+                    self.assertIs(tag.extlang, extlang.EXTLANGS[code])
+
+
 class ExtendedLanguageTests(TestCase):
     """
     Check extended language prefixes and replacements against the original language.
@@ -416,7 +583,6 @@ class ExtendedLanguageTests(TestCase):
             iana.LanguageTag('zh-x-cmn'),
             iana.LanguageTag('en-t-zh-cmn'),
             iana.LanguageTag('zh-cmn-'),
-            iana.LanguageTag('zh-cmn-yue-gan'),
             iana.LanguageTag(language='zh-cmn'),
             iana.LanguageTag(language='zh', region='cmn'),
         ):
@@ -431,7 +597,6 @@ class ExtendedLanguageTests(TestCase):
             'US',
             'Hans',
             'cm1',
-            'cmn-yue',
             'cmn-Hans',
             'Kmn',
         ):
@@ -493,42 +658,11 @@ class ExtendedLanguageTests(TestCase):
         self.assertEqual(str(tag), 'apc')
         self.assertIs(tag.language, language.LANGUAGES['ar'])
 
-    def test_invalid_extended_languages_preserve_the_primary_record(self) -> None:
+    def test_long_primary_preserves_a_misplaced_extended_language(self) -> None:
         """
-        Reject a mismatched prefix and a code registered only as a language.
-        """
-        for source in (
-            'en-cmn',
-            'zh-aaa',
-        ):
-            prefix, code = source.split('-')
-            for canonicalize in (
-                False,
-                True,
-            ):
-                with self.subTest(source=source, canonicalize=canonicalize):
-                    for tag in (
-                        iana.LanguageTag(source, canonicalize=canonicalize),
-                        iana.LanguageTag(
-                            language=prefix,
-                            extlang=code,
-                            canonicalize=canonicalize,
-                        ),
-                    ):
-                        self.assertFalse(tag.is_valid)
-                        with self.assertRaises(ValueError):
-                            str(tag)
-                        self.assertIs(tag.language, language.LANGUAGES[prefix])
-
-    def test_extended_language_inspection_preserves_component_boundaries(self) -> None:
-        """
-        Inspect a misplaced single code without merging reserved extlang slots.
+        Inspect a single extended language even after a four-letter primary.
         """
         misplaced = iana.LanguageTag('abcd-cmn')
         self.assertFalse(misplaced.is_valid)
         self.assertEqual(misplaced.language.code, 'abcd')
         self.assertIs(misplaced.extlang, extlang.EXTLANGS['cmn'])
-        reserved = iana.LanguageTag('zh-cmn-yue')
-        self.assertFalse(reserved.is_valid)
-        self.assertIsNone(reserved.language)
-        self.assertIsNone(reserved.extlang)
